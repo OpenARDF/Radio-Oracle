@@ -30,8 +30,33 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 class SportIdentTimeSyncProtocolTest {
+    @Test
+    fun lastBatteryReadAcceptsOnlyValidDataFromTheSyncedSerial() {
+        fun voltage(word: Int = 0xa800, serial: Int = 42, offset: Int = 0, length: Int = 0x52, crc: Boolean = true) =
+            SportIdentTimeSyncProtocol.readLastBatteryVoltage(42, { assertEquals(1_000L, it) }) { step ->
+                assertEquals(SportIdentProtocol.GET_SYSTEM_INFO, step.command)
+                assertContentEquals(byteArrayOf(0, 0x52), step.payload)
+                val data = ByteArray(3 + 0x52)
+                data[2] = offset.toByte()
+                data[6] = serial.toByte()
+                data[3 + 0x50] = (word ushr 8).toByte()
+                data[3 + 0x51] = word.toByte()
+                SportIdentFrame(step.command, data.copyOf(3 + length), byteArrayOf(), extended = true, crcValid = crc)
+            }
+        assertEquals(3.28125, voltage())
+        assertNull(voltage(serial = 43))
+        assertNull(voltage(offset = 1))
+        assertNull(voltage(length = 0x51))
+        assertNull(voltage(crc = false))
+        assertNull(voltage(word = 0))
+        assertNull(voltage(word = 0xffff))
+        assertNull(SportIdentTimeSyncProtocol.readLastBatteryVoltage(42, {}) { null })
+        assertNull(SportIdentTimeSyncProtocol.readLastBatteryVoltage(42, {}) { throw java.io.IOException("disconnected") })
+    }
+
     @Test
     fun sharedProtocolBuildsCapturedRemoteTimeSyncFrames() {
         assertContentEquals(

@@ -58,7 +58,8 @@ data class AndroidSportIdentTimeSyncResult(
     val confirmedStationMinusComputerMillis: Long?,
     val attempts: Int,
     val stationPowerStateWrite: AndroidSportIdentStationPowerStateWriteResult?,
-    val historyEraseConfirmed: Boolean? = null
+    val historyEraseConfirmed: Boolean? = null,
+    val lastBatteryVoltageAfterSync: Double? = null
 )
 
 data class AndroidSportIdentStationPowerStateWriteResult(
@@ -268,7 +269,10 @@ internal class AndroidSportIdentTimeSyncController(
                 computerTimeAfterSync = computerTimeAfterSync,
                 confirmedStationMinusComputerMillis = postSyncDelta,
                 attempts = attempt,
-                stationPowerStateWrite = null
+                stationPowerStateWrite = null,
+                lastBatteryVoltageAfterSync = SportIdentTimeSyncProtocol.readLastBatteryVoltage(stationInfo.serialNumber, sleepMillis) { step ->
+                    transport.sendCommand(step).replyOrNull()
+                }
             )
         }
     }

@@ -139,6 +139,7 @@ object SportIdentStationInfoParser {
             batteryDate = frame.data.readSystemInfoDate(SYS_VAL_BATTERY_DATE_OFFSET),
             memorySizeKb = frame.data.readSystemInfoUInt8(SYS_VAL_MEMORY_SIZE_OFFSET),
             batteryVoltage = frame.data.readSystemInfoUInt16(SYS_VAL_BATTERY_VOLTAGE_OFFSET)
+                ?.takeUnless { it == 0 || it == 0xffff } // Empty/uninitialized words are not voltages.
                 ?.let { it * 5.0 / 65_536.0 },
             activeTimeMinutes = frame.data.readSystemInfoUInt16(SYS_VAL_ACTIVE_TIME_OFFSET)
                 ?.takeIf { it in 0..MAX_ACTIVE_TIME_MINUTES },

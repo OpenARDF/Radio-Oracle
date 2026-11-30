@@ -397,6 +397,9 @@
     <string name="sportident_time_sync_syncing">Synchronizace času zařízení se stanicí…</string>
     <string name="sportident_time_sync_sleep_after">Po synchronizaci uspat stanici</string>
     <string name="sportident_time_sync_erase_history">Po synchronizaci vymazat historii ražení ve stanici</string>
+    <string name="sportident_clock_battery">Odchylka času: %1$s\u2003 Poslední napětí: %2$s</string>
+    <string name="sportident_voltage">%1$.2f V</string>
+    <string name="sportident_voltage_unavailable">není k dispozici</string>
     <string name="sportident_time_sync_confirm_erase">Synchronizovat čas a vymazat všechny uložené záznamy čipů ve stanici %1$d?</string>
     <string name="sportident_history_empty">Ověřeno, historie stanice %1$d je prázdná.</string>
     <string name="sportident_history_unconfirmed">Vymazání historie stanice %1$d se nepodařilo ověřit.</string>

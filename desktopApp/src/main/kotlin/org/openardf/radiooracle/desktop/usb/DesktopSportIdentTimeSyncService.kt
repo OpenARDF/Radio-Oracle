@@ -35,6 +35,7 @@ import org.openardf.radiooracle.shared.sportident.SportIdentProtocol
 import org.openardf.radiooracle.shared.sportident.SportIdentStationBackupProtocol
 import org.openardf.radiooracle.shared.sportident.SportIdentStationInfo
 import org.openardf.radiooracle.shared.sportident.SportIdentStationInfoParser
+import org.openardf.radiooracle.shared.sportident.SportIdentTimeSyncProtocol
 import org.openardf.radiooracle.shared.sportident.SportIdentTimeSyncRetryPolicy
 
 data class DesktopSportIdentTimeSyncInspection(
@@ -84,7 +85,8 @@ data class DesktopSportIdentTimeSyncResult(
     val secondBoundaryWaitMillis: Long?,
     val secondBoundaryLeadMillis: Long?,
     val stationPowerStateWrite: DesktopSportIdentStationPowerStateWriteResult?,
-    val historyEraseConfirmed: Boolean? = null
+    val historyEraseConfirmed: Boolean? = null,
+    val lastBatteryVoltageAfterSync: Double? = null
 )
 
 data class DesktopSportIdentStationPowerStateWriteResult(
@@ -381,7 +383,10 @@ internal class DesktopSportIdentTimeSyncService(
                 attempts = attemptCount,
                 secondBoundaryWaitMillis = targetTimeSelection.secondBoundaryWaitMillis,
                 secondBoundaryLeadMillis = targetTimeSelection.secondBoundaryLeadMillis,
-                stationPowerStateWrite = null
+                stationPowerStateWrite = null,
+                lastBatteryVoltageAfterSync = SportIdentTimeSyncProtocol.readLastBatteryVoltage(stationInfo.serialNumber, sleepMillis) { step ->
+                    commandClient.sendCommand(port, step.command, step.payload)
+                }
             )
             val shouldDeferPowerOffForCorrection =
                 sourceTime == null &&

@@ -72,6 +72,33 @@ object SportIdentTimeSyncProtocol {
         payload = byteArrayOf()
     )
 
+    // Start at zero to get the serial number and the last battery ADC word in the same reply.
+    // Reading SYS_VAL is not evidence that the firmware performed a new conversion.
+    fun readLastBatteryStep() = SportIdentTimeSyncCommandStep(
+        label = "Read last station battery voltage",
+        command = SportIdentProtocol.GET_SYSTEM_INFO,
+        payload = byteArrayOf(0x00, 0x52)
+    )
+
+    fun readLastBatteryVoltage(
+        expectedSerial: Int,
+        sleepMillis: (Long) -> Unit,
+        send: (SportIdentTimeSyncCommandStep) -> SportIdentFrame?
+    ): Double? =
+        try {
+            // F9 01 already beeps after F6. On FW 656 it refreshed this word, but a read
+            // 150 ms after the beep was NAKed. Wait only AFTER the timing-sensitive F7.
+            sleepMillis(1_000L)
+            send(readLastBatteryStep())
+                ?.takeIf { it.crcValid == true && it.data.getOrNull(2) == 0.toByte() }
+                ?.let(SportIdentStationInfoParser::fromSystemInfoFrame)
+                ?.takeIf { it.serialNumber == expectedSerial }
+                ?.batteryVoltage
+        } catch (_: java.io.IOException) {
+            // Optional diagnostics must not retry the write or discard a successful clock sync.
+            null
+        }
+
     fun writeStationTimeStep(sourceTime: LocalDateTime) = SportIdentTimeSyncCommandStep(
         label = "Write station time",
         command = SET_STATION_TIME_COMMAND,

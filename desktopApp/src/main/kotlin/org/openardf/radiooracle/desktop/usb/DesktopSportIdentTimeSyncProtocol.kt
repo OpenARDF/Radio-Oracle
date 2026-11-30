@@ -64,6 +64,7 @@ internal object DesktopSportIdentTimeSyncProtocol {
             writeStationTimeStep(sourceTime),
             applyStationTimeStep(),
             readStationTimeStep("Read station time after apply"),
+            SportIdentTimeSyncProtocol.readLastBatteryStep(),
             exitRemoteModeStep()
         )
 

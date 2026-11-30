@@ -14602,7 +14602,7 @@ private fun SportIdentTimeSyncPanel(
     var isSyncing by remember { mutableStateOf(false) }
     var isSleeping by remember { mutableStateOf(false) }
     var putStationToSleepAfterSync by remember { mutableStateOf(true) }
-    var eraseStationHistory by remember { mutableStateOf(false) }
+    var eraseStationHistory by remember { mutableStateOf(DesktopAppSettingsPreferences.eraseHistoryAfterSync()) }
     val scope = rememberCoroutineScope()
     val localTimeText = remember(raceClockTick) {
         DesktopDateTimeText.displayIsoOrRaw(LocalDateTime.now().withNano(0).toString())
@@ -14631,7 +14631,10 @@ private fun SportIdentTimeSyncPanel(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(
                 checked = eraseStationHistory,
-                onCheckedChange = { eraseStationHistory = it },
+                onCheckedChange = {
+                    eraseStationHistory = it
+                    DesktopAppSettingsPreferences.setEraseHistoryAfterSync(it)
+                },
                 enabled = canInspect
             )
             Text("Erase station read history after sync", color = DesktopPalette.Black, fontSize = 13.sp)
@@ -14647,6 +14650,8 @@ private fun SportIdentTimeSyncPanel(
             Button(
                 onClick = {
                     isInspecting = true
+                    stationTimeDeltaText = null
+                    syncStatus = null
                     scope.launch {
                         val inspection = inspectSportIdentStation(siPortMutex)
                         inspectionStatus = sportIdentInspectionStatusText(inspection)
@@ -14662,6 +14667,9 @@ private fun SportIdentTimeSyncPanel(
             Button(
                 onClick = {
                     isSyncing = true
+                    stationTimeDeltaText = null
+                    siCodeText = null
+                    inspectionStatus = null
                     syncStatus = "Syncing current computer time to the station..."
                     syncStatusColor = DesktopPalette.Disconnected
                     scope.launch {
@@ -14671,8 +14679,10 @@ private fun SportIdentTimeSyncPanel(
                         syncStatus = outcome.fold(
                             onSuccess = { result ->
                                 siCodeText = result.stationInfo.stationCodeNumber?.let { "SI Station: $it" }
-                                stationTimeDeltaText = result.confirmedStationMinusComputerMillis
-                                    ?.let(::formatSportIdentTimeDeltaRow)
+                                val delta = result.confirmedStationMinusComputerMillis
+                                    ?.let(::formatSportIdentTimeDeltaRow) ?: "Time Error: unavailable"
+                                val volts = result.lastBatteryVoltageAfterSync?.let { "%.2f V".format(it) } ?: "unavailable"
+                                stationTimeDeltaText = "$delta    Last battery voltage: $volts"
                                 syncStatusColor = if (result.historyEraseConfirmed == false) {
                                     DesktopPalette.Error
                                 } else DesktopPalette.Connected
