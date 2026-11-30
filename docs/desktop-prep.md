@@ -714,6 +714,19 @@ opens the actual write transaction. This mirrors the more reliable Inspect
 Station wake behavior without sending a clock write until the target station has
 answered the normal read-only preflight.
 
+**Desktop station history:** In Settings > App Settings, choose **Open Station
+History** under SPORTident station history. The permanent tab-separated UTF-8
+file is named `SI Station History.txt` and its path is shown in Settings. It
+records the local date and time (with UTC offset), hardware serial, programmed
+SI code, voltage, model, firmware, battery installation date, and, when known,
+signed clock error, erase/sleep confirmation or number of punches read.
+Inspect and Read History report the cached station voltage; Time Sync records
+only its post-beep read. A dash means unavailable or not requested. The
+attached reader has its own entry when detected, not one per poll. Each
+explicit target read is retained, including repeat visits by the same unit.
+No SI-card numbers or competitor data are recorded. The file is independent
+of race files and rotating diagnostic logs; erasing a station cannot erase it.
+
 `Erase station read history after sync` defaults off on desktop and Android.
 The tool remembers either checkbox choice across app restarts on that device.
 Checking it does not erase anything until the operator runs Sync Time.

@@ -75,6 +75,7 @@ import androidx.compose.material.Text
 import androidx.compose.material.TextButton
 import androidx.compose.material.TextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -14620,6 +14621,7 @@ private fun SportIdentTimeSyncPanel(
         siReaderState.severity == DesktopSiReaderSeverity.CONNECTED
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        DesktopStationActivityLog.current.error.collectAsState().value?.let { Text(it, color = DesktopPalette.Error) }
         DetailRow("Computer time", localTimeText)
         DetailRow("SI station", siReaderState.statusText)
         SportIdentTimeSyncSettings(
@@ -14833,7 +14835,7 @@ private suspend fun inspectSportIdentStation(siPortMutex: Mutex): DesktopSportId
     withContext(Dispatchers.IO) {
         siPortMutex.withLock {
             desktopSportIdentTimeSyncService().inspectDownloadStation()
-        }
+        }.also(DesktopStationActivityLog.current::inspected)
     }
 
 private suspend fun syncSportIdentStationTime(
@@ -14847,7 +14849,7 @@ private suspend fun syncSportIdentStationTime(
                 putStationToSleepAfterSync = putStationToSleepAfterSync,
                 eraseStationHistory = eraseStationHistory
             )
-        }
+        }.also(DesktopStationActivityLog.current::synced)
     }
 
 private suspend fun sleepSportIdentStation(siPortMutex: Mutex): DesktopSportIdentStationPowerStateWriteResult =
@@ -15349,6 +15351,23 @@ private fun AppSettingsPanel(
                 color = Color.DarkGray,
                 fontSize = 13.sp
             )
+        }
+        AppSettingsSection("SPORTident station history") {
+            val history = DesktopStationActivityLog.current
+            val scope = rememberCoroutineScope()
+            var openError by remember { mutableStateOf<String?>(null) }
+            SelectionContainer { Text(history.path.toString(), fontSize = 13.sp) }
+            Button(onClick = {
+                scope.launch {
+                    openError = try {
+                        withContext(Dispatchers.IO) { Desktop.getDesktop().open(history.fileForOpening().toFile()) }
+                        null
+                    } catch (e: Exception) {
+                        "Could not open station history: ${e.message}"
+                    }
+                }
+            }) { ButtonLabel("Open Station History") }
+            (openError ?: history.error.collectAsState().value)?.let { Text(it, color = DesktopPalette.Error) }
         }
         AppSettingsSection("Cloudflare Pages publishing") {
             CloudflarePagesPublishSettingsPanel(
@@ -25566,11 +25585,12 @@ private fun Modifier.commitOnEnter(onCommit: () -> Unit): Modifier =
 
 private fun detectDesktopSiReaderState(): DesktopSiReaderUiState {
     val port = desktopSportIdentPortSelector().selectPort()
-        ?: return DesktopSiReaderUiState.disconnected()
+        ?: return DesktopSiReaderUiState.disconnected().also { DesktopStationActivityLog.current.readerDetected(null) }
 
     return runCatching {
         val connection = DesktopSportIdentStationProbe().connect(port)
         val stationInfo = connection.stationInfo
+        DesktopStationActivityLog.current.readerDetected(stationInfo)
         val modeLabel = stationInfo.stationModeLabel ?: "unknown"
         when (stationInfo.isReadoutMode) {
             false -> {
