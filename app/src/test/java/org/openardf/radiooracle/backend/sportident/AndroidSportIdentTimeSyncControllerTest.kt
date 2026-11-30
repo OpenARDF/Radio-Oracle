@@ -205,6 +205,32 @@ class AndroidSportIdentTimeSyncControllerTest {
     }
 
     @Test
+    fun syncErasesCoupledStationHistoryAndVerifiesBeforeSleep() {
+        val time = LocalDateTime.parse("2026-09-01T10:00:00")
+        val erase = 0xF5.toByte()
+        val select = frame(SportIdentProtocol.PROBE_COMMAND)
+        val target = systemInfoFrame(serial = 781234, stationCode = 45)
+        val emptyBackup = target.data.copyOf(120).also {
+            it[3 + 0x0D] = 32
+            it[3 + 0x21] = 1
+        }
+        val usedBackup = emptyBackup.copyOf().also { it[3 + 0x22] = 8 }
+        val readTime = stationTimeFrame(SportIdentTimeSyncProtocol.GET_STATION_TIME_COMMAND, time, 0)
+        val transport = FakeTransport(
+            select, target, readTime, stationTimeFrame(SportIdentTimeSyncProtocol.SET_STATION_TIME_COMMAND, time, 0),
+            frame(SportIdentTimeSyncProtocol.APPLY_STATION_TIME_COMMAND), readTime, select,
+            select, frame(SportIdentProtocol.GET_SYSTEM_INFO, usedBackup), frame(erase),
+            frame(SportIdentProtocol.GET_SYSTEM_INFO, emptyBackup), select,
+            select, target, frame(SportIdentTimeSyncProtocol.POWER_OFF_COMMAND), select
+        )
+        val result = controller(transport, listOf(time, time)).syncTime(writeEnabled = true, eraseStationHistory = true)
+        assertEquals(true, result.historyEraseConfirmed)
+        assertEquals(true, result.stationPowerStateWrite?.confirmed)
+        assertEquals(1, transport.commands.count { it == erase })
+        assertTrue(transport.commands.indexOf(erase) < transport.commands.indexOf(SportIdentTimeSyncProtocol.POWER_OFF_COMMAND))
+    }
+
+    @Test
     fun syncKeepsWriteAndApplyContiguousWhilePacingReadOnlyCommands() {
         val targetTime = LocalDateTime.parse("2026-09-01T10:00:00.500")
         val computerAfter = LocalDateTime.parse("2026-09-01T10:00:00.550")

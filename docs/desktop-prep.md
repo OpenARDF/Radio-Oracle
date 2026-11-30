@@ -714,13 +714,23 @@ opens the actual write transaction. This mirrors the more reliable Inspect
 Station wake behavior without sending a clock write until the target station has
 answered the normal read-only preflight.
 
+`Erase station read history after sync` defaults off on desktop and Android.
+When selected, the tool checks the synchronized station's serial number and
+backup metadata after the final clock write. For a nonempty history it sends
+one extended `F5` with an empty payload, as in `sportident-python`'s
+`erase_backup()`. A fresh system-information read from the same serial number
+confirms an empty history when the backup pointer is `0x100` and the overflow
+flag is clear. An already-empty station can be confirmed on the first read.
+The tool reports the verification result separately from the clock result and
+performs any requested sleep afterward.
+
 The Time Sync tool exposes `Put station to sleep after sync` as a checkbox that
 defaults on. This post-sync power-state write is sent only after the clock write
 has succeeded and any retry/correction pass has completed. Direct FTDI/RS232
 stations use extended `F8`; coupled remote stations enter remote mode with
 `F0 53` and then use the same extended `F8` command through the attached
-download station. Direct-station sleep is sent in the same open serial
-transaction as the final successful sync. Coupled-station sleep is sent after
+download station. With history erasure disabled, direct-station sleep is sent
+in the same open serial transaction as the final successful sync. Coupled-station sleep is sent after
 the sync transaction exits remote mode and closes, then Radio-Oracle opens a
 fresh remote-mode transaction for `F8`; field testing showed the coupled
 station did not accept same-session `F8` immediately after the time apply. If

@@ -676,6 +676,36 @@ class DesktopSportIdentTimeSyncServiceTest {
     }
 
     @Test
+    fun syncCanEraseDirectStationHistoryBeforeSleep() {
+        val time = LocalDateTime.parse("2026-06-28T20:32:49")
+        val erase = 0xF5.toByte()
+        val port = FakePort(info = ftdiPortInfo(), readChunks = listOf(
+            normalModeReply(), directSystemInfoReply(32), stationTimeReply(time, 0),
+            stationWriteReply(time, 0), applyReply(), stationTimeReply(time, 0),
+            normalModeReply(), directSystemInfoReply(32, 0x108),
+            SportIdentProtocol.buildExtendedMessage(erase, byteArrayOf()), directSystemInfoReply(32, 0x100),
+            normalModeReply(), powerOffReply()
+        ))
+        val service = DesktopSportIdentTimeSyncService(
+            portSelector = ftdiPortSelector(port),
+            connectStation = {
+                DesktopSportIdentStationConnection(
+                    SportIdentProtocol.BAUDRATE_LOW, byteArrayOf(),
+                    SportIdentStationInfo(serialNumber = 106128, extendedMode = true)
+                )
+            },
+            sleepMillis = {}
+        )
+        val result = service.syncTime(time, putStationToSleepAfterSync = true, eraseStationHistory = true)
+        assertEquals(true, result.historyEraseConfirmed)
+        assertEquals(true, result.stationPowerStateWrite?.confirmed)
+        val commands = port.writeRequests.map { SportIdentFrameParser.firstFrame(it)?.command }
+        assertEquals(1, commands.count { it == erase })
+        assertTrue(commands.indexOf(erase) > commands.indexOf(DesktopSportIdentTimeSyncProtocol.APPLY_STATION_TIME_COMMAND))
+        assertTrue(commands.indexOf(erase) < commands.indexOf(DesktopSportIdentTimeSyncProtocol.POWER_OFF_COMMAND))
+    }
+
+    @Test
     fun writeTimeWithReadBackCanPutDirectFtdiStationToSleepAfterSync() {
         val targetTime = LocalDateTime.parse("2026-06-28T20:32:49")
         val port = FakePort(
@@ -1225,7 +1255,7 @@ class DesktopSportIdentTimeSyncServiceTest {
             )
         }
 
-        fun directSystemInfoReply(stationCodeNumber: Int): ByteArray {
+        fun directSystemInfoReply(stationCodeNumber: Int, nextAddress: Int = 0x100): ByteArray {
             val data = ByteArray(131)
             data[1] = 0x06
             data[3] = 0x00
@@ -1235,6 +1265,9 @@ class DesktopSportIdentTimeSyncServiceTest {
             data[3 + 0x0B] = 0x81.toByte()
             data[3 + 0x0C] = 0x17
             data[17] = stationCodeNumber.toByte()
+            data[3 + 0x0D] = 32
+            data[3 + 0x21] = (nextAddress ushr 8).toByte()
+            data[3 + 0x22] = nextAddress.toByte()
             data[20] = 0x08
             data[119] = 0x01
             return SportIdentProtocol.buildExtendedMessage(

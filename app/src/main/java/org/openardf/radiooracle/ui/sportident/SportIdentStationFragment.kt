@@ -61,6 +61,8 @@ class SportIdentStationFragment :
     private lateinit var syncButton: Button
     private lateinit var sleepButton: Button
     private lateinit var sleepAfterCheckBox: MaterialCheckBox
+    private lateinit var eraseHistoryCheckBox: MaterialCheckBox
+    private lateinit var eraseResultView: TextView
 
     private var operationJob: Job? = null
     private var clockJob: Job? = null
@@ -83,6 +85,8 @@ class SportIdentStationFragment :
         syncButton = view.findViewById(R.id.sportident_time_sync_run)
         sleepButton = view.findViewById(R.id.sportident_station_sleep)
         sleepAfterCheckBox = view.findViewById(R.id.sportident_time_sync_sleep_after)
+        eraseHistoryCheckBox = view.findViewById(R.id.sportident_time_sync_erase_history)
+        eraseResultView = view.findViewById(R.id.sportident_time_sync_erase_result)
         statusNormalColor = stationStatusView.currentTextColor
         statusErrorColor = MaterialColors.getColor(
             stationStatusView,
@@ -164,7 +168,8 @@ class SportIdentStationFragment :
             .setTitle(R.string.sportident_time_sync_confirm_title)
             .setMessage(
                 getString(
-                    R.string.sportident_time_sync_confirm_message,
+                    if (eraseHistoryCheckBox.isChecked) R.string.sportident_time_sync_confirm_erase
+                    else R.string.sportident_time_sync_confirm_message,
                     inspection.stationInfo.serialNumber
                 )
             )
@@ -176,6 +181,9 @@ class SportIdentStationFragment :
     private fun runTimeSync() {
         val activeBinder = sportIdentBinder ?: return
         val inspectedStationSerialNumber = lastInspection?.stationInfo?.serialNumber ?: return
+        val eraseHistory = eraseHistoryCheckBox.isChecked
+        val sleepAfterSync = sleepAfterCheckBox.isChecked
+        eraseResultView.visibility = View.GONE
         operationJob?.cancel()
         operationJob = viewLifecycleOwner.lifecycleScope.launch {
             var inspectAgain = false
@@ -186,13 +194,23 @@ class SportIdentStationFragment :
                 withContext(Dispatchers.IO) {
                     activeBinder.syncTime(
                         writeEnabled = true,
-                        putStationToSleepAfterSync = sleepAfterCheckBox.isChecked,
-                        expectedStationSerialNumber = inspectedStationSerialNumber
+                        putStationToSleepAfterSync = sleepAfterSync,
+                        expectedStationSerialNumber = inspectedStationSerialNumber,
+                        eraseStationHistory = eraseHistory
                     )
                 }
             }.onSuccess { result ->
                 showStatus(result.successText())
-                inspectAgain = !sleepAfterCheckBox.isChecked
+                // Keep the verification visible when the automatic inspection refreshes station status.
+                result.historyEraseConfirmed?.let { confirmed ->
+                    eraseResultView.text = getString(
+                        if (confirmed) R.string.sportident_history_empty else R.string.sportident_history_unconfirmed,
+                        result.stationInfo.serialNumber
+                    )
+                    eraseResultView.setTextColor(if (confirmed) statusNormalColor else statusErrorColor)
+                    eraseResultView.visibility = View.VISIBLE
+                }
+                inspectAgain = !sleepAfterSync
             }.onFailure { error ->
                 showStatus(
                     getString(
@@ -260,6 +278,7 @@ class SportIdentStationFragment :
         syncButton.isEnabled = sportIdentBinder != null && lastInspection != null && !isBusy
         sleepButton.isEnabled = sportIdentBinder != null && lastInspection != null && !isBusy
         sleepAfterCheckBox.isEnabled = !isBusy
+        eraseHistoryCheckBox.isEnabled = !isBusy
     }
 
     private fun showStatus(@StringRes stringResource: Int, isError: Boolean = false) {

@@ -14583,7 +14583,7 @@ private fun SportIdentToolsPanel() {
     )
 }
 
-/** Shows SPORTident station time-sync readiness without writing station data yet. */
+/** Station settings and results for inspection, synchronization and sleep. */
 @Composable
 private fun SportIdentTimeSyncPanel(
     siReaderState: DesktopSiReaderUiState,
@@ -14602,6 +14602,7 @@ private fun SportIdentTimeSyncPanel(
     var isSyncing by remember { mutableStateOf(false) }
     var isSleeping by remember { mutableStateOf(false) }
     var putStationToSleepAfterSync by remember { mutableStateOf(true) }
+    var eraseStationHistory by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val localTimeText = remember(raceClockTick) {
         DesktopDateTimeText.displayIsoOrRaw(LocalDateTime.now().withNano(0).toString())
@@ -14627,6 +14628,14 @@ private fun SportIdentTimeSyncPanel(
             onSetPortDiscoveryMode = onSetPortDiscoveryMode,
             onPutStationToSleepAfterSyncChange = { putStationToSleepAfterSync = it }
         )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(
+                checked = eraseStationHistory,
+                onCheckedChange = { eraseStationHistory = it },
+                enabled = canInspect
+            )
+            Text("Erase station read history after sync", color = DesktopPalette.Black, fontSize = 13.sp)
+        }
         SportIdentTimeSyncReadouts(
             inspectionStatus = inspectionStatus,
             siCodeText = siCodeText,
@@ -14657,14 +14666,16 @@ private fun SportIdentTimeSyncPanel(
                     syncStatusColor = DesktopPalette.Disconnected
                     scope.launch {
                         val outcome = runCatching {
-                            syncSportIdentStationTime(siPortMutex, putStationToSleepAfterSync)
+                            syncSportIdentStationTime(siPortMutex, putStationToSleepAfterSync, eraseStationHistory)
                         }
                         syncStatus = outcome.fold(
                             onSuccess = { result ->
                                 siCodeText = result.stationInfo.stationCodeNumber?.let { "SI Station: $it" }
                                 stationTimeDeltaText = result.confirmedStationMinusComputerMillis
                                     ?.let(::formatSportIdentTimeDeltaRow)
-                                syncStatusColor = DesktopPalette.Connected
+                                syncStatusColor = if (result.historyEraseConfirmed == false) {
+                                    DesktopPalette.Error
+                                } else DesktopPalette.Connected
                                 sportIdentSyncSuccessStatusText(result)
                             },
                             onFailure = { error ->
@@ -14817,12 +14828,14 @@ private suspend fun inspectSportIdentStation(siPortMutex: Mutex): DesktopSportId
 
 private suspend fun syncSportIdentStationTime(
     siPortMutex: Mutex,
-    putStationToSleepAfterSync: Boolean
+    putStationToSleepAfterSync: Boolean,
+    eraseStationHistory: Boolean
 ): DesktopSportIdentTimeSyncResult =
     withContext(Dispatchers.IO) {
         siPortMutex.withLock {
             desktopSportIdentTimeSyncService().syncTime(
-                putStationToSleepAfterSync = putStationToSleepAfterSync
+                putStationToSleepAfterSync = putStationToSleepAfterSync,
+                eraseStationHistory = eraseStationHistory
             )
         }
     }
@@ -14894,9 +14907,14 @@ private fun sportIdentSyncSuccessStatusText(result: DesktopSportIdentTimeSyncRes
     val powerStateText = result.stationPowerStateWrite
         ?.let { " ${it.message}" }
         ?: ""
+    val historyText = when (result.historyEraseConfirmed) {
+        true -> " Station history verified empty."
+        false -> " Could not confirm that station history was erased."
+        null -> ""
+    }
     return "Synced station ${result.stationInfo.serialNumber} to $requested. " +
         "After sync, station is $delta. Previous station time: $before." +
-        offsetText + leadText + boundaryText + retryText + powerStateText
+        offsetText + leadText + boundaryText + retryText + historyText + powerStateText
 }
 
 private fun sportIdentSleepStatusColor(result: DesktopSportIdentStationPowerStateWriteResult): Color =

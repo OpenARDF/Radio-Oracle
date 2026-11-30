@@ -72,12 +72,14 @@ class SIReaderService :
         suspend fun syncTime(
             writeEnabled: Boolean,
             putStationToSleepAfterSync: Boolean,
-            expectedStationSerialNumber: Int
+            expectedStationSerialNumber: Int,
+            eraseStationHistory: Boolean = false
         ): AndroidSportIdentTimeSyncResult =
             requirePort().syncTime(
                 writeEnabled,
                 putStationToSleepAfterSync,
-                expectedStationSerialNumber
+                expectedStationSerialNumber,
+                eraseStationHistory
             )
 
         suspend fun sleepStation(
