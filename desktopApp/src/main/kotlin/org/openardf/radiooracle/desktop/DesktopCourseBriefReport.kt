@@ -1,12 +1,17 @@
 package org.openardf.radiooracle.desktop
 
-import org.openardf.radiooracle.shared.domain.RaceType
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import org.openardf.radiooracle.shared.domain.RaceType
 import org.openardf.radiooracle.shared.event.EventCategoryData
 import org.openardf.radiooracle.shared.event.EventProjectFile
 import org.openardf.radiooracle.shared.event.PrescribedCourseGeometry
 import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
 import org.openardf.radiooracle.shared.event.effectiveLengthMeters
+
+internal enum class CourseReportOrder(val label: String) {
+    REQUIRED("Required control order"), IDEAL("Ideal order"), SPECIFIED("Specified order")
+}
 
 internal data class DesktopCourseBriefReport(
     val categoryId: String,
@@ -23,8 +28,19 @@ internal data class DesktopCourseBriefReport(
     val assumedPaceMinutesPerKm: Double? = null,
     val elevationProfile: DesktopCourseElevationProfileSummary? = null,
     val idealRouteLegs: List<DesktopCourseBriefLeg> = emptyList(),
-    val prescribed: Boolean = false
-)
+    val orderKind: CourseReportOrder = CourseReportOrder.IDEAL,
+    // An imported track may visit controls in ideal order while taking a different path between them.
+    val followsIdealRoute: Boolean = orderKind == CourseReportOrder.IDEAL
+) {
+    val prescribed get() = orderKind == CourseReportOrder.REQUIRED
+    val timeLabel get() = if (followsIdealRoute) "Estimated ideal time" else "Estimated time"
+    val legsTitle get() = if (followsIdealRoute) "Ideal route legs" else "Course legs"
+    val legLabel get() = if (followsIdealRoute) "Ideal-order leg" else "Course leg"
+    val estimatedTimeText get() = estimatedIdealSeconds?.let { seconds ->
+        val pace = assumedPaceMinutesPerKm?.let { " (${String.format(Locale.ROOT, "%.1f", it)} min/km)" }.orEmpty()
+        "$timeLabel: ${DesktopCourseAnalyzer.summaryDurationText(seconds)}$pace"
+    }
+}
 
 /** A displayed course-object leg; mandatory waypoints shape its distance but never become table rows. */
 internal data class DesktopCourseBriefLeg(
@@ -72,7 +88,11 @@ internal object DesktopCourseBriefReports {
         val fallback = DesktopCourseBriefReport(
             category.id, category.name,
             routeMap = geometry?.routeMap("Course route"),
-            prescribed = prescribed,
+            orderKind = when {
+                prescribed -> CourseReportOrder.REQUIRED
+                importedRoute -> CourseReportOrder.SPECIFIED
+                else -> CourseReportOrder.IDEAL
+            },
             idealOrder = if (prescribed) DesktopCourseAnalyzer.prescribedVisitLabels(data, project.raceData.controls) else emptyList(),
             horizontalLengthMeters = category.lengthMeters.takeIf { it > 0 },
             climbMeters = category.climbMeters.takeIf { category.lengthMeters > 0 || it > 0 }
@@ -81,6 +101,7 @@ internal object DesktopCourseBriefReports {
             isLocked = category.encryptedCourseInfo != null,
             notice = if (category.encryptedCourseInfo != null) "Unlock course data to calculate this report."
                 else if (importedRoute) "This import supplies assignments and course facts without geographic route data."
+                else if (prescribed) "Import course locations to measure the legs and draw the course."
                 else "Import course locations and route data to calculate the ideal order and graphic."
         )
         if (geometry != null && geometry.stops.any { it == null }) return fallback.copy(
@@ -102,32 +123,48 @@ internal object DesktopCourseBriefReports {
                 controlIdentityMode = DesktopCourseControlIdentityMode.RESULT_CONTROLS,
                 allowFoxRenumbering = false
             )
-            // When both routes match, the analyzer's calculated section intentionally contains only a note.
-            val section = if (importedRoute || reviewedIof) summary.providedRouteSection else summary.calculatedRouteSection?.takeUnless { it.summaryOnly }
+            // A matching calculated section contains only a note. Its measurements live in the provided section.
+            val calculated = summary.calculatedRouteSection
+            val section = calculated?.takeUnless { importedRoute || reviewedIof || it.summaryOnly }
                 ?: summary.providedRouteSection
-            if (section == null) fallback.copy(notice = "The import does not contain enough geographic data to draw a route.".takeIf { importedRoute }
-                ?: "Course geometry is incomplete. Review this course in Course Analyzer.")
-            else DesktopCourseBriefReport(
+                ?: return fallback.copy(notice = if (importedRoute) "The import does not contain enough geographic data to draw a route."
+                    else "Course geometry is incomplete. Review this course in Course Analyzer.")
+            // IOF review selects the radio route using the XML leg distances, which can differ from drawn geometry.
+            val orderKind = when {
+                prescribed -> CourseReportOrder.REQUIRED
+                reviewedIof || section.isIdealOrder -> CourseReportOrder.IDEAL
+                else -> CourseReportOrder.SPECIFIED
+            }
+            val followsIdealRoute = orderKind == CourseReportOrder.IDEAL &&
+                (reviewedIof || section === calculated || summary.calculatedGeometryMatchesSource)
+            val legWarnings = if (reviewedIof) DesktopIofCourseAnalysis.legWarnings(info) else emptyList()
+            DesktopCourseBriefReport(
                 category.id, category.name,
                 if (reviewedIof) info.lengthMeters else section.routeLengthMeters,
                 if (reviewedIof) info.climbMeters else section.climbMeters,
                 if (reviewedIof) info.effectiveLengthMeters() else section.effectiveLengthMeters,
-                if (prescribed) fallback.idealOrder else section.routeOrder.takeIf { importedRoute || reviewedIof || summary.calculatedRouteSection != null }.orEmpty(),
-                section.estimatedIdealSeconds.takeIf { (importedRoute || summary.calculatedRouteSection != null) && (!reviewedIof || DesktopIofCourseAnalysis.legWarnings(info).isEmpty()) },
-                section.routeMap?.copy(title = if (prescribed) "Course route" else if (importedRoute) "Imported route" else if (summary.calculatedRouteSection != null) "Ideal order" else "Stored route"),
+                if (prescribed) fallback.idealOrder else section.routeOrder.takeIf { importedRoute || reviewedIof || calculated != null }.orEmpty(),
+                section.estimatedIdealSeconds.takeIf { (prescribed || importedRoute || calculated != null) && legWarnings.isEmpty() },
+                section.routeMap?.copy(title = when {
+                    prescribed -> "Course route"
+                    importedRoute -> "Imported route"
+                    followsIdealRoute -> "Ideal order"
+                    else -> "Specified route"
+                }),
                 notice = when {
                     prescribed -> "Distance and climb follow the prescribed visits. Any-order sections are drawn in file order."
                     reviewedIof -> "Showing the accepted IOF route and retained XML leg distances. " +
-                        if (DesktopIofCourseAnalysis.legWarnings(info).isEmpty()) "Legs differing from straight lines by 3 m or less are treated as straight lines."
+                        if (legWarnings.isEmpty()) "Legs differing from straight lines by 3 m or less are treated as straight lines."
                         else "Terrain detours have unknown geometry; climb is estimated where elevations are available."
                     importedRoute -> if (section.effectiveLengthMeters == null) "Elevation data is incomplete." else null
-                    summary.calculatedRouteSection == null -> "Showing the stored route; an ideal route could not be calculated."
+                    calculated == null -> "Showing the stored route; an ideal route could not be calculated."
                     section.effectiveLengthMeters == null -> "Elevation data is incomplete; the time estimate uses horizontal distance."
                     summary.hasMissingCalculatedRouteElevationData -> "Some route elevations are estimated between known points."
                     else -> null
                 },
-                prescribed = prescribed,
-                legWarnings = if (reviewedIof) DesktopIofCourseAnalysis.legWarnings(info) else emptyList(),
+                orderKind = orderKind,
+                followsIdealRoute = followsIdealRoute,
+                legWarnings = legWarnings,
                 assumedPaceMinutesPerKm = 1000.0 / (60.0 * summary.speedModel.effectiveSpeedMetersPerSecond),
                 elevationProfile = section.elevationProfile.takeIf { it.isNotEmpty() }?.let {
                     DesktopCourseElevationProfileSummary("Elevation profile", it, section.elevationMarkers)
