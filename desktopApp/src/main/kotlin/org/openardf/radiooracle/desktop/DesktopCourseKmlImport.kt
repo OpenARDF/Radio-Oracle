@@ -241,7 +241,7 @@ object DesktopCourseKmlImporter {
         val storagePassword = projectFile.courseDataPassword(password)
         val sourceSha256 = fileSha256(path)
         val prescribed = projectFile.raceData.race.raceType == RaceType.ORIENTEERING
-        val parsedCourseData = parse(path)
+        val parsedCourseData = DesktopCourseFileReader.read(path, prescribed)
         val routeCandidateCourseData = if (prescribed) parsedCourseData else if (requireRoutes) {
             parsedCourseData.withAnalyzerRouteCandidates(projectFile, path.fileName.toString())
         } else {

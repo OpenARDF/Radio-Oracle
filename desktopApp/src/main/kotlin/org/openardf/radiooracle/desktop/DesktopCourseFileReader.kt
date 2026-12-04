@@ -43,16 +43,16 @@ object DesktopCourseFileReader {
     private const val CIRCULAR_LINESTRING_MIN_POINT_COUNT = 20
     private const val CIRCULAR_LINESTRING_CLOSE_METERS = 20.0
 
-    fun read(path: Path): DesktopCourseKmlData {
+    fun read(path: Path, prescribed: Boolean = false): DesktopCourseKmlData {
         val fileName = path.fileName.toString()
         return when {
             fileName.endsWith(".gpx", ignoreCase = true) -> parseGpx(Files.readString(path))
-            fileName.endsWith(".kmz", ignoreCase = true) -> parseKml(readKmlFromKmz(path))
-            else -> parseKml(Files.readString(path))
+            fileName.endsWith(".kmz", ignoreCase = true) -> parseKml(readKmlFromKmz(path), prescribed)
+            else -> parseKml(Files.readString(path), prescribed)
         }
     }
 
-    private fun parseKml(kmlText: String): DesktopCourseKmlData {
+    private fun parseKml(kmlText: String, prescribed: Boolean): DesktopCourseKmlData {
         val document = secureDocumentBuilderFactory()
             .newDocumentBuilder()
             .parse(ByteArrayInputStream(kmlText.toByteArray()))
@@ -100,7 +100,8 @@ object DesktopCourseFileReader {
                 .firstDescendantText("LineString", "coordinates")
                 ?.let(::parseCoordinates)
                 .orEmpty()
-            if (lineCoordinates.size >= 2 && !lineCoordinates.isLikelyCircularLineString()) {
+            // A long closed LineString can be a prescribed course sharing a start and finish.
+            if (lineCoordinates.size >= 2 && (prescribed || !lineCoordinates.isLikelyCircularLineString())) {
                 routes += CourseRoute(
                     name = name,
                     points = lineCoordinates,

@@ -3,7 +3,6 @@ package org.openardf.radiooracle.desktop
 import org.openardf.radiooracle.shared.domain.RaceType
 import kotlinx.coroutines.CancellationException
 import org.openardf.radiooracle.shared.event.EventCategoryData
-import org.openardf.radiooracle.shared.event.EventControlCatalog
 import org.openardf.radiooracle.shared.event.EventProjectFile
 import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
 import org.openardf.radiooracle.shared.event.effectiveLengthMeters
@@ -71,9 +70,7 @@ internal object DesktopCourseBriefReports {
         val fallback = DesktopCourseBriefReport(
             category.id, category.name,
             prescribed = prescribed,
-            idealOrder = if (prescribed) EventControlCatalog.mapAssignedVisits(data, project.raceData.controls) { visit, control ->
-                if (visit.randomOrder) "${control.siCode} (any order)" else control.siCode.toString()
-            } else emptyList(),
+            idealOrder = if (prescribed) DesktopCourseAnalyzer.prescribedVisitLabels(data, project.raceData.controls) else emptyList(),
             horizontalLengthMeters = category.lengthMeters.takeIf { it > 0 },
             climbMeters = category.climbMeters.takeIf { category.lengthMeters > 0 || it > 0 }
         )

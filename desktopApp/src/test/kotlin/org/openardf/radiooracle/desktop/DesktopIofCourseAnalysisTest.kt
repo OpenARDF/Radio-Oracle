@@ -340,8 +340,10 @@ class DesktopIofCourseAnalysisTest {
             } finally {
                 Files.deleteIfExists(file)
             }
-            assertEquals(5, analysis.providedRouteSection!!.legRows.size)
-            assertTrue(analysis.providedRouteSection.legRows.all { (it.lengthMeters ?: 0) > 0 })
+            val section = requireNotNull(analysis.providedRouteSection)
+            assertEquals(listOf("S", "32", "31 (any order)", "32 (any order)", "31", "F"), section.routeOrder)
+            assertEquals(5, section.legRows.size)
+            assertTrue(section.legRows.all { (it.lengthMeters ?: 0) > 0 })
         }
         val csv = EventCsvExports.categories(reopened.raceData)
         assertTrue(csv.contains("32,31*,32*,31"))

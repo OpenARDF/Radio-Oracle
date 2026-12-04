@@ -997,13 +997,17 @@ object DesktopCourseAnalyzer {
                 )
             }
         }
+        val prescribed = raceType == RaceType.ORIENTEERING
+        val providedOrder = if (prescribed) {
+            listOf("S") + prescribedVisitLabels(categoryData, projectFile.raceData.controls) + "F"
+        } else eventControlRouteLabels(providedControls, includeFinish = true)
         val providedSection = providedRouteAnalysis?.let { analysis ->
             DesktopCourseAnalysisSection(
                 title = "Section 1: ${routeSource.routeLabel} analysis",
                 explanation = if (raceType == RaceType.ORIENTEERING) "Course legs follow the required visits. Any-order sections are drawn in file order."
                     else providedSectionExplanation(routeSource, analysis, includeWaitAnalysis),
                 routeOrderLabel = if (raceType == RaceType.ORIENTEERING) "Required control order" else "Route order",
-                routeOrder = eventControlRouteLabels(providedControls, includeFinish = true),
+                routeOrder = providedOrder,
                 comparisonLengthMeters = analysis.comparisonLengthMeters.roundToInt(),
                 comparisonLengthLabel = analysis.measurementLabel,
                 straightLineMeters = providedStraightLineMeters,
@@ -1182,11 +1186,13 @@ object DesktopCourseAnalyzer {
             calculatedSection = calculatedSection,
             calculatedRouteCount = calculatedRoute?.routeCount ?: 0,
             calculatedIdealOrder = calculatedIdealOrder,
-            providedIdealOrder = eventControlRouteLabels(providedControls, includeFinish = true),
+            providedIdealOrder = providedOrder,
             idealOrderMatches = idealOrderMatches,
             waitRenumbering = waitRenumbering
         )
-        val courseRecommendation = if (practiceDirectionNote != null && waitRenumbering?.improvesWait != true) {
+        val courseRecommendation = if (prescribed) {
+            DesktopCourseRecommendation("Follow the prescribed course", "Complete every visit. Marked any-order visits may be taken in any order within their section.")
+        } else if (practiceDirectionNote != null && waitRenumbering?.improvesWait != true) {
             DesktopCourseRecommendation("Keep ${routeSource.lowerRouteLabel} direction", practiceDirectionNote +
                 " Known mandatory points remain on matching legs in calculations, diagrams, and exports. " +
                 MANDATORY_LEG_LIMITATION_NOTE)
@@ -1223,7 +1229,7 @@ object DesktopCourseAnalyzer {
             categoryName = category.name,
             sameCourseCategoryNames = sameCourseCategoryNames,
             assignedFoxCount = assignedControls.count { it.type == ControlPointType.CONTROL },
-            rulesDocumentLabel = USA_RULES_DOCUMENT_LABEL,
+            rulesDocumentLabel = if (prescribed) "Prescribed Orienteering course visits" else USA_RULES_DOCUMENT_LABEL,
             speedModel = speedModel,
             categorySpeedFactors = CATEGORY_SPEED_FACTOR_TABLE.categoryFactors,
             providedRouteSection = providedSection,
@@ -1243,7 +1249,7 @@ object DesktopCourseAnalyzer {
             missingElements = missing.distinct(),
             calculatedRouteCount = calculatedRoute?.routeCount ?: 0,
             calculatedIdealOrder = calculatedIdealOrder,
-            providedIdealOrder = eventControlRouteLabels(providedControls, includeFinish = true),
+            providedIdealOrder = providedOrder,
             idealOrderMatches = idealOrderMatches,
             calculatedStraightLineMeters = calculatedRoute?.distanceMeters?.roundToInt(),
             providedStraightLineMeters = providedStraightLineMeters,
@@ -2861,6 +2867,12 @@ object DesktopCourseAnalyzer {
                 .map { it.label },
             includeFinish
         )
+
+    /** Both report views identify an any-order visit by its SI code, including repeat visits. */
+    internal fun prescribedVisitLabels(data: EventCategoryData, controls: List<EventControl>): List<String> =
+        EventControlCatalog.mapAssignedVisits(data, controls) { visit, control ->
+            if (visit.randomOrder) "${control.siCode} (any order)" else control.siCode.toString()
+        }
 
     private fun eventControlRouteLabels(controls: List<EventControl>, includeFinish: Boolean = false): List<String> =
         routeLabelsWithFinish(listOf("S") + controls.map { it.analysisRouteLabel() }, includeFinish)

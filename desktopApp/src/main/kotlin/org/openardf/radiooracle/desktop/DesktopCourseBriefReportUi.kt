@@ -27,7 +27,8 @@ internal fun ActiveCourseReports(
     if (ready == null) Text("Calculating active course reports…")
     else if (ready.isEmpty()) Text("No active courses. Activate a category for this race to include its course here.")
     else {
-        Text("Ideal routes use the current control labels and Course Analyzer speed settings. Times are estimates.")
+        Text(if (ready.all { it.prescribed }) "Required visits follow course order. Times are estimates."
+            else "Ideal routes use the current control labels and Course Analyzer speed settings. Times are estimates.")
         if (ready.any { it.isLocked }) Button(onClick = onUnlock) { Text("Unlock Course Data") }
         ready.forEach { CourseBriefReportSection(it) }
     }
@@ -69,7 +70,7 @@ internal fun CourseBriefReportSection(report: DesktopCourseBriefReport, imported
         Text("${if (report.prescribed) "Required control order" else if (importedRoute) "Imported order" else "Ideal order"}: ${report.idealOrder.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "Unavailable"}")
         report.estimatedIdealSeconds?.let { seconds ->
             val pace = report.assumedPaceMinutesPerKm?.let { " (${String.format(Locale.ROOT, "%.1f", it)} min/km)" }.orEmpty()
-            Text("${if (importedRoute) "Estimated time" else "Estimated ideal time"}: ${DesktopCourseAnalyzer.summaryDurationText(seconds)}$pace")
+            Text("${if (report.prescribed || importedRoute) "Estimated time" else "Estimated ideal time"}: ${DesktopCourseAnalyzer.summaryDurationText(seconds)}$pace")
         }
         CourseBriefLegDistanceTable(report)
         report.legWarnings.forEach { Text(it, color = DesktopPalette.Warning) }
@@ -87,10 +88,11 @@ private fun CourseBriefLegDistanceTable(report: DesktopCourseBriefReport) {
     ) {
         Text(if (report.prescribed) "Course legs" else "Ideal route legs", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.subtitle2)
         Text(
-            "Each distance follows the ideal route between the listed course objects, including any mandatory bends.",
+            if (report.prescribed) "Distances follow the listed visits and any mandatory bends."
+            else "Each distance follows the ideal route between the listed course objects, including any mandatory bends.",
             style = MaterialTheme.typography.caption
         )
-        CourseBriefLegDistanceRow("Ideal-order leg", "Distance", header = true)
+        CourseBriefLegDistanceRow(if (report.prescribed) "Course leg" else "Ideal-order leg", "Distance", header = true)
         Divider()
         report.idealRouteLegs.forEach { leg ->
             CourseBriefLegDistanceRow(

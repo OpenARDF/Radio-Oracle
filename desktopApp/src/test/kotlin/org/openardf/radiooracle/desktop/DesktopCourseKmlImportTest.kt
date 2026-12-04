@@ -186,6 +186,36 @@ class DesktopCourseKmlImportTest {
         }
     }
 
+    @Test
+    fun longClosedKmzLineIsAnOrienteeringCourse() {
+        val base = customCategoryProject(listOf("Blue"))
+        val project = base.copy(raceData = base.raceData.copy(race = base.raceData.race.copy(raceType = RaceType.ORIENTEERING)))
+        val codes = listOf(45, 31, 45)
+        val points = listOf("Start" to 0, "31" to 10, "45" to 20, "Finish" to 0)
+        fun coordinate(i: Int) = "${-79.0 + i * 0.0001},35"
+        val markers = points.joinToString("") { (name, i) ->
+            "<Placemark><name>$name</name><Point><coordinates>${coordinate(i)}</coordinates></Point></Placemark>"
+        }
+        // Extra vertices represent bends near the start, followed by three distinct visits and a return to start.
+        val positions = List(22) { coordinate(-it) } + listOf(20, 10, 20, 0).map(::coordinate)
+        val kml = "<kml><Document>$markers<Placemark><name>Blue</name><LineString><coordinates>" +
+            positions.joinToString(" ") + "</coordinates></LineString></Placemark></Document></kml>"
+        val file = Files.createTempFile("closed-course", ".kmz")
+        try {
+            java.util.zip.ZipOutputStream(Files.newOutputStream(file)).use { zip ->
+                zip.putNextEntry(java.util.zip.ZipEntry("doc.kml"))
+                zip.write(kml.toByteArray())
+            }
+            val (imported, summary) = DesktopCourseKmlImporter.importProtectedCourseInfo(file, project, null,
+                createMissingControls = true, elevationProvider = { 100.0 })
+            assertEquals(1, summary.importedCategoryCount)
+            val race = imported.raceData
+            assertEquals(codes, EventControlCatalog.assignedControls(race.categories.single(), race.controls).map { it.siCode })
+        } finally {
+            Files.deleteIfExists(file)
+        }
+    }
+
     private fun importCustomCategoryKml(
         kml: String,
         names: List<String>,
