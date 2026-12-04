@@ -34,6 +34,7 @@ import org.openardf.radiooracle.shared.domain.RaceType
 import org.openardf.radiooracle.shared.event.CourseRuleRequirement
 import org.openardf.radiooracle.shared.event.CourseSpacingRuleSet
 import org.openardf.radiooracle.shared.event.ControlRoleLabelRules
+import org.openardf.radiooracle.shared.event.PrescribedCourseGeometry
 import org.openardf.radiooracle.shared.event.EventControl
 import org.openardf.radiooracle.shared.event.EventControlCatalog
 import org.openardf.radiooracle.shared.event.EventControlPoint
@@ -476,7 +477,8 @@ object DesktopCourseAnalyzer {
         val canBuildImportedRouteSection = providedControls.isNotEmpty() || (raceType == RaceType.ORIENTEERING && assignedControls.isNotEmpty())
 
         val courseObjectPoints = courseInfo.effectiveCourseObjectPoints(raceType == RaceType.ORIENTEERING)
-        val route = normalizedImportedRoute(courseInfo, courseObjectPoints)
+        val geometry = PrescribedCourseGeometry.forCategory(projectFile.raceData, categoryData, courseInfo)
+        val route = normalizedImportedRoute(courseInfo, courseObjectPoints, geometry)
         val protectedControlPointsById = courseInfo.controlPoints.associateBy { it.controlId }
         val protectedCoordinateLookup = protectedCoordinateLookup(courseInfo)
         val controlsWithPoints = assignedControls.map { control ->
@@ -585,10 +587,11 @@ object DesktopCourseAnalyzer {
         }
         val courseObjectPoints = courseInfo?.effectiveCourseObjectPoints(raceType == RaceType.ORIENTEERING).orEmpty()
         val legSpeedFactors = courseInfo?.legSpeedFactors() ?: CourseLegSpeedFactors.Empty
-        val storedRoute = normalizedImportedRoute(courseInfo, courseObjectPoints)
+        val geometry = courseInfo?.let { PrescribedCourseGeometry.forCategory(projectFile.raceData, categoryData, it) }
+        val storedRoute = normalizedImportedRoute(courseInfo, courseObjectPoints, geometry)
         val sampling = DesktopCourseAnalysisSampling(storedRoute, elevationLookup)
         val analysisElevationLookup: (CourseGeoPoint) -> Double? = sampling::elevation
-        val route = sampling.appliedRoute(courseObjectPoints.map { it.toGeoPoint() })
+        val route = sampling.appliedRoute((geometry?.stops?.filterNotNull() ?: courseObjectPoints).map { it.toGeoPoint() })
         val hasMissingRouteElevations = route.any { it.elevationMeters == null } ||
             storedRoute.any { it.elevationMeters == null && elevationLookup(it) == null }
         if (hasMissingRouteElevations) {
@@ -621,7 +624,7 @@ object DesktopCourseAnalyzer {
                     ?: protectedPointForControl(control, protectedCoordinateLookup, controlIdentityMode)
             )
         }
-        val displayControlsWithPoints = displayControlsWithPoints(
+        val displayControlsWithPoints = if (geometry != null) controlsWithPoints else displayControlsWithPoints(
             projectFile,
             protectedControlPointsById,
             protectedCoordinateLookup,
@@ -1023,7 +1026,8 @@ object DesktopCourseAnalyzer {
                 ruleChecks = providedRuleChecks,
                 elevationProfile = analysis.elevationProfile,
                 elevationMarkers = elevationMarkers(route, analysis.elevationProfile, providedControls, controlsWithPoints, prescribed = raceType == RaceType.ORIENTEERING),
-                routeMap = routeMap(
+                routeMap = if (geometry != null) geometry.routeMap(routeSource.routeLabel, routeMapMagneticDeclinationDegrees,
+                    routeMapMagneticDeclinationUsesExpiredModel) else routeMap(
                     title = routeSource.routeLabel,
                     start = start,
                     finish = finish,
@@ -1108,6 +1112,7 @@ object DesktopCourseAnalyzer {
                             prescribed = raceType == RaceType.ORIENTEERING
                         ),
                         courseObjects = providedKmlCourseObjects(
+                            prescribed = prescribed,
                             route = route,
                             controls = providedControls,
                             controlsWithPoints = controlsWithPoints,
@@ -2706,12 +2711,12 @@ object DesktopCourseAnalyzer {
         val stops = buildList {
             var previousIndex = 0
             add(RouteStop("S", route.first(), 0, null, speedFactors.startSpeedFactor))
-            controls.mapNotNull { control ->
-                val point = controlsWithPoints.firstOrNull { it.control.id == control.id }?.point ?: return@mapNotNull null
+            controls.mapIndexedNotNull { index, control ->
+                val point = controlsWithPoints.firstOrNull { it.control.id == control.id }?.point ?: return@mapIndexedNotNull null
                 // A later visit to the same station belongs to its later leg.
-                val nearestIndex = route.visitIndex(point, if (raceType == RaceType.ORIENTEERING) previousIndex else 0) ?: return@mapNotNull null
+                val nearestIndex = route.visitIndex(point, if (raceType == RaceType.ORIENTEERING) previousIndex else 0) ?: return@mapIndexedNotNull null
                 previousIndex = nearestIndex
-                RouteStop(labelOverrides[control.id] ?: control.analysisRouteLabel(), point, nearestIndex, control, speedFactors.forControl(control))
+                RouteStop(if (raceType == RaceType.ORIENTEERING) (index + 1).toString() else labelOverrides[control.id] ?: control.analysisRouteLabel(), point, nearestIndex, control, speedFactors.forControl(control))
             }
                 .forEach(::add)
             add(RouteStop("F", route.last(), route.lastIndex, null, null))
@@ -2868,11 +2873,9 @@ object DesktopCourseAnalyzer {
             includeFinish
         )
 
-    /** Both report views identify an any-order visit by its SI code, including repeat visits. */
+    /** Report each visit alongside its station code so the operator can verify repeat punches. */
     internal fun prescribedVisitLabels(data: EventCategoryData, controls: List<EventControl>): List<String> =
-        EventControlCatalog.mapAssignedVisits(data, controls) { visit, control ->
-            if (visit.randomOrder) "${control.siCode} (any order)" else control.siCode.toString()
-        }
+        ControlPointRules.prescribedVisitLabels(EventControlCatalog.assignedControlDefinitions(data, controls))
 
     private fun eventControlRouteLabels(controls: List<EventControl>, includeFinish: Boolean = false): List<String> =
         routeLabelsWithFinish(listOf("S") + controls.map { it.analysisRouteLabel() }, includeFinish)
@@ -2928,13 +2931,13 @@ object DesktopCourseAnalyzer {
         var previousIndex = 0
         return controls
             .filter { it.type == ControlPointType.CONTROL }
-            .mapNotNull { control ->
-                val point = controlsWithPoints.firstOrNull { it.control.id == control.id }?.point ?: return@mapNotNull null
-                val nearestIndex = route.visitIndex(point, if (prescribed) previousIndex else 0) ?: return@mapNotNull null
+            .mapIndexedNotNull { index, control ->
+                val point = controlsWithPoints.firstOrNull { it.control.id == control.id }?.point ?: return@mapIndexedNotNull null
+                val nearestIndex = route.visitIndex(point, if (prescribed) previousIndex else 0) ?: return@mapIndexedNotNull null
                 previousIndex = nearestIndex
-                val profilePoint = profile.getOrNull(nearestIndex) ?: return@mapNotNull null
+                val profilePoint = profile.getOrNull(nearestIndex) ?: return@mapIndexedNotNull null
                 DesktopCourseElevationProfileMarker(
-                    label = labelOverrides[control.id] ?: control.analysisRouteLabel(),
+                    label = if (prescribed) (index + 1).toString() else labelOverrides[control.id] ?: control.analysisRouteLabel(),
                     distanceMeters = profilePoint.distanceMeters,
                     elevationMeters = profilePoint.elevationMeters
                 )
@@ -3031,9 +3034,29 @@ object DesktopCourseAnalyzer {
     /** Analyzer and event coverage use the same oriented track and mandatory endpoints. */
     internal fun normalizedImportedRoute(
         info: ProtectedCourseInfo?,
-        courseObjects: List<ProtectedCourseObjectPoint> = info?.effectiveCourseObjectPoints().orEmpty()
+        courseObjects: List<ProtectedCourseObjectPoint> = info?.effectiveCourseObjectPoints().orEmpty(),
+        prescribed: PrescribedCourseGeometry? = null
     ): List<CourseGeoPoint> {
         val route = info?.route.orEmpty().map { CourseGeoPoint(it.latitude, it.longitude, it.elevationMeters) }
+        if (prescribed != null) {
+            if (prescribed.stops.any { it == null }) return emptyList()
+            val vertices = prescribed.stops.filterNotNull().map { it.toGeoPoint() }
+            // Keep terrain samples and bends only on a trace that visits every stop in the supplied direction.
+            fun followsVisits(trace: List<CourseGeoPoint>): Boolean {
+                if (trace.isEmpty() || !trace.first().sameRouteStop(vertices.first()) || !trace.last().sameRouteStop(vertices.last())) return false
+                var cursor = 0
+                return vertices.all { stop ->
+                    while (cursor < trace.size && !trace[cursor].sameRouteStop(stop)) cursor++
+                    cursor < trace.size
+                }
+            }
+            return when {
+                followsVisits(route) -> route
+                // Older Race Files may store the track backwards. The visit list still determines direction.
+                followsVisits(route.asReversed()) -> route.asReversed()
+                else -> vertices
+            }
+        }
         if (route.isEmpty()) {
             return route
         }
@@ -3114,6 +3137,7 @@ object DesktopCourseAnalyzer {
         route: List<CourseGeoPoint>,
         controls: List<EventControl>,
         controlsWithPoints: List<ControlAnalysisPoint>,
+        prescribed: Boolean,
         courseObjectPoints: List<ProtectedCourseObjectPoint>
     ): List<DesktopCourseKmlExportPoint> =
         buildList {
@@ -3135,10 +3159,10 @@ object DesktopCourseAnalyzer {
                         it.type == ControlPointType.BEACON ||
                         it.type == ControlPointType.SEPARATOR
                 }
-                .mapNotNull { control ->
-                    val point = controlsWithPoints.firstOrNull { it.control.id == control.id }?.point ?: return@mapNotNull null
+                .mapIndexedNotNull { index, control ->
+                    val point = controlsWithPoints.firstOrNull { it.control.id == control.id }?.point ?: return@mapIndexedNotNull null
                     DesktopCourseKmlExportPoint(
-                        label = control.analysisRouteLabel(),
+                        label = if (prescribed) (index + 1).toString() else control.analysisRouteLabel(),
                         originalLabel = null,
                         point = point,
                         type = control.kmlExportPointType(),
@@ -3192,11 +3216,11 @@ object DesktopCourseAnalyzer {
                 add(DesktopCourseKmlRouteStop("S", start))
             }
             var previousIndex = 0
-            val routeObjects = controls.mapNotNull { control ->
-                val point = controlsWithPoints.firstOrNull { it.control.id == control.id }?.point ?: return@mapNotNull null
-                val routeIndex = route.visitIndex(point, if (prescribed) previousIndex else 0) ?: return@mapNotNull null
+            val routeObjects = controls.mapIndexedNotNull { index, control ->
+                val point = controlsWithPoints.firstOrNull { it.control.id == control.id }?.point ?: return@mapIndexedNotNull null
+                val routeIndex = route.visitIndex(point, if (prescribed) previousIndex else 0) ?: return@mapIndexedNotNull null
                 previousIndex = routeIndex
-                routeIndex to DesktopCourseKmlRouteStop(control.analysisRouteLabel(), point)
+                routeIndex to DesktopCourseKmlRouteStop(if (prescribed) (index + 1).toString() else control.analysisRouteLabel(), point)
             } + courseObjectPoints
                 .filter { it.type == ProtectedCourseObjectType.WAYPOINT }
                 .mapNotNull { waypoint ->

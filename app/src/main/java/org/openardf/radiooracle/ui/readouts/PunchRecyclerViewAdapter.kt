@@ -44,7 +44,8 @@ import org.openardf.radiooracle.shared.domain.SIRecordType
 class PunchRecyclerViewAdapter(
     private var values: List<AliasPunch>,
     private val context: Context,
-    private val raceType: RaceType
+    private val raceType: RaceType,
+    private val visitNumbers: List<Int?> = emptyList()
 ) :
     RecyclerView.Adapter<PunchRecyclerViewAdapter.PunchViewHolder>() {
     private val dataProcessor = DataProcessor.get()
@@ -71,6 +72,8 @@ class PunchRecyclerViewAdapter(
         )
 
         // Start and finish rows use labels; control rows show SI code, alias, and status.
+        holder.punchOrder.text = ""
+        holder.punchStatus.text = ""
         when (item.punch.punchType) {
             SIRecordType.START -> {
                 holder.punchSiCode.text = context.getText(R.string.punch_type_start)
@@ -81,7 +84,8 @@ class PunchRecyclerViewAdapter(
             }
 
             else -> {
-                holder.punchOrder.setInvariantNumber(position)
+                if (raceType == RaceType.ORIENTEERING) holder.punchOrder.text = visitNumbers.getOrNull(position)?.toString().orEmpty()
+                else holder.punchOrder.setInvariantNumber(position)
                 holder.punchSiCode.text = formatControlCode(item)
                 holder.punchStatus.text = when (item.punch.punchStatus) {
                     PunchStatus.VALID -> context.getString(R.string.punch_status_valid)
@@ -95,11 +99,7 @@ class PunchRecyclerViewAdapter(
 
     private fun formatControlCode(item: AliasPunch): String {
         if (raceType == RaceType.ORIENTEERING) {
-            return if (item.alias != null) {
-                "${item.punch.siCode} (${item.alias!!.name})"
-            } else {
-                item.punch.siCode.toString()
-            }
+            return item.punch.siCode.toString()
         }
 
         return if (shouldUseAliases() && item.alias?.name != null) {

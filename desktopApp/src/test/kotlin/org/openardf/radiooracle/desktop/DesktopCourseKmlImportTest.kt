@@ -156,13 +156,16 @@ class DesktopCourseKmlImportTest {
         val base = customCategoryProject(listOf("Blue"))
         val project = base.copy(raceData = base.raceData.copy(race = base.raceData.race.copy(raceType = RaceType.ORIENTEERING)))
         val vertices = listOf("Start" to -79.0, "32" to -78.998, "31" to -78.999, "32" to -78.998, "Finish" to -78.997)
+        // Untyped endpoint markers can carry SI timing codes just like numbered course stations.
+        val stationCodes = mapOf("Start" to 200, "Finish" to 201, "31" to 31, "32" to 32)
         val markers = vertices.distinct().joinToString("") { (name, lon) ->
-            "<Placemark><name>$name</name><Point><coordinates>$lon,35</coordinates></Point></Placemark>"
+            "<Placemark><name>$name</name><description>SI=${stationCodes.getValue(name)}</description>" +
+                "<Point><coordinates>$lon,35</coordinates></Point></Placemark>"
         }
         val coordinates = vertices.joinToString(" ") { (_, lon) -> "$lon,35" }
         val kml = "<kml><Document>$markers<Placemark><name>Blue</name><LineString><coordinates>$coordinates</coordinates></LineString></Placemark></Document></kml>"
         val gpx = "<gpx><rte><name>Blue</name>" + vertices.joinToString("") { (name, lon) ->
-            """<rtept lat="35" lon="$lon"><name>$name</name></rtept>"""
+            """<rtept lat="35" lon="$lon"><name>$name</name><desc>SI=${stationCodes.getValue(name)}</desc></rtept>"""
         } + "</rte></gpx>"
         for ((suffix, content) in listOf(".kml" to kml, ".gpx" to gpx)) {
             val file = Files.createTempFile("orienteering-sprint", suffix)
@@ -176,6 +179,10 @@ class DesktopCourseKmlImportTest {
                 val race = applied.raceData
                 val visits = race.categories.single().controlPoints
                 assertEquals(listOf(32, 31, 32), visits.map { visit -> race.controls.single { it.id == visit.controlId }.siCode })
+                assertTrue(race.controls.none { it.siCode == 200 || it.siCode == 201 })
+                val stops = requireNotNull(race.categories.single().category.courseInfo).courseObjects
+                assertEquals(ProtectedCourseObjectType.START, stops.first().type)
+                assertEquals(ProtectedCourseObjectType.FINISH, stops.last().type)
                 Files.writeString(file, if (suffix == ".kml") "<kml><Document>$markers</Document></kml>" else
                     "<gpx>" + vertices.distinct().joinToString("") { (name, lon) -> """<wpt lat="35" lon="$lon"><name>$name</name></wpt>""" } + "</gpx>")
                 val reason = runCatching { DesktopCourseKmlImporter.importProtectedCourseInfo(file, project, null) }.exceptionOrNull()
@@ -183,6 +190,34 @@ class DesktopCourseKmlImportTest {
             } finally {
                 Files.deleteIfExists(file)
             }
+        }
+    }
+
+    @Test
+    fun separateEndpointsDoNotReversePrescribedControlOrder() {
+        val base = customCategoryProject(listOf("Blue"))
+        val project = base.copy(raceData = base.raceData.copy(race = base.raceData.race.copy(raceType = RaceType.ORIENTEERING)))
+        val file = Files.createTempFile("prescribed-control-line", ".gpx")
+        try {
+            Files.writeString(file, """<gpx>
+                <wpt lat="35" lon="-78.995"><name>Start</name></wpt>
+                <wpt lat="35" lon="-79.001"><name>Finish</name></wpt>
+                <rte><name>Blue</name>
+                <rtept lat="35" lon="-79"><name>53</name></rtept>
+                <rtept lat="35" lon="-78.998"><name>42</name></rtept>
+                <rtept lat="35" lon="-78.996"><name>31</name></rtept>
+                </rte></gpx>""")
+            val (imported, summary) = DesktopCourseKmlImporter.importProtectedCourseInfo(file, project, null,
+                createMissingControls = true, elevationProvider = { 100.0 })
+            assertEquals(1, summary.importedCategoryCount)
+            val race = imported.raceData
+            val data = race.categories.single()
+            assertEquals(listOf(53, 42, 31), EventControlCatalog.assignedControls(data, race.controls).map { it.siCode })
+            val stops = requireNotNull(data.category.courseInfo).courseObjects
+            assertEquals(-78.995, stops.first().longitude, 0.000001)
+            assertEquals(-79.001, stops.last().longitude, 0.000001)
+        } finally {
+            Files.deleteIfExists(file)
         }
     }
 

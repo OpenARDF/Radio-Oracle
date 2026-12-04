@@ -1,7 +1,6 @@
 package org.openardf.radiooracle.desktop
 
 import org.openardf.radiooracle.shared.event.*
-import org.openardf.radiooracle.shared.domain.RaceType
 import java.security.MessageDigest
 
 /** The reviewed placement/station mapping is an input; this service never derives station codes from fox numbers. */
@@ -29,6 +28,7 @@ internal fun prepareAllCourseDesigns(
     elevationLookup: (CourseGeoPoint) -> Double? = { null },
     checkCancelled: () -> Unit = {}
 ): DesktopPreparedCourseDesign {
+    project.raceData.race.raceType.requireManualCourseEditing()
     EventCourseDrafts.requireCurrent(project)
     val source = EventCourseDrafts.candidate(project)
     val acceptedLabels = accepted.application.foxAssignments.associate { assignment ->
@@ -65,6 +65,7 @@ internal fun prepareAllCourseDesigns(
 }
 
 internal fun prepareCourseDesign(project: EventProjectFile, selections: List<DesktopCourseRouteSelection>, password: String?): DesktopPreparedCourseDesign {
+    project.raceData.race.raceType.requireManualCourseEditing()
     EventCourseDrafts.requireCurrent(project)
     EventCourseDrafts.requireDesignEditable(project)
     require(selections.isNotEmpty()) { "Select courses to apply." }
@@ -134,12 +135,7 @@ internal fun prepareCourseDesign(project: EventProjectFile, selections: List<Des
     val revision = MessageDigest.getInstance("SHA-256").digest(revisionSource.toByteArray()).joinToString("") { "%02x".format(it) }
     preparedInfos.forEach { (id, info) ->
         val bindings = info.appliedBindings!!.copy(revision = revision)
-        if (candidate.raceData.race.raceType == RaceType.ORIENTEERING) {
-            // A calculated design cannot override the course setter's order or section boundaries.
-            require(bindings.orderedControlIds == byId.getValue(id).controlPoints.sortedBy { it.order }.map { it.controlId }) {
-                "The prepared design changes the prescribed visits for ${byId.getValue(id).category.name}."
-            }
-        } else candidate = EventProjectEditor.replaceCategoryAssignedControls(candidate, id, bindings.controls.sortedWith(compareBy({
+        candidate = EventProjectEditor.replaceCategoryAssignedControls(candidate, id, bindings.controls.sortedWith(compareBy({
             org.openardf.radiooracle.shared.course.ControlPointRules.assignedControlSortGroup(it.siCode, it.type, candidate.raceData.race.raceType)
         }, { it.siCode })).map { it.controlId }) { index ->
             byId.getValue(id).controlPoints.getOrNull(index)?.id ?: "$id-applied-${index + 1}"

@@ -57,13 +57,13 @@ class DesktopCourseOverlayExportTest {
         val project = EventProjectEditor.updateCategoryCourseInfo(sampleProject("course-key"), "cat-m21", info)
         val exported = DesktopCourseOverlayExporter.exportOverlays(
             DesktopCourseOverlayExportTarget(baseMap, directory, 750, 400), project, password = null)
-        for (path in listOf(exported.editableCompetitorPath, exported.editableMasterPath, exported.editableCustodianPath)) {
+        for (path in listOf(exported.overlay("competitor"), exported.overlay("master"), exported.overlay("custodian"))) {
             val xml = Files.readString(path)
             assertEquals(1, xml.objectCountForSymbol(8))
             assertTrue(xml.contains("Mandatory point A"))
             assertWellFormedXml(path)
         }
-        for (path in listOf(exported.editableCompetitorPath, exported.editableMasterPath)) {
+        for (path in listOf(exported.overlay("competitor"), exported.overlay("master"))) {
             val xml = Files.readString(path)
             val corridor = Regex("""<object\b[^>]*\bsymbol="5"[^>]*><coords count="3">([^<]+)</coords>""").find(xml)
             assertTrue("The marked finish corridor must have Beacon, corner and Finish coordinates", corridor != null)
@@ -93,9 +93,9 @@ class DesktopCourseOverlayExportTest {
             password = null
         )
 
-        assertTrue(Files.exists(summary.editableCompetitorPath))
-        assertTrue(Files.exists(summary.editableMasterPath))
-        assertTrue(Files.exists(summary.editableCustodianPath))
+        assertTrue(Files.exists(summary.overlay("competitor")))
+        assertTrue(Files.exists(summary.overlay("master")))
+        assertTrue(Files.exists(summary.overlay("custodian")))
     }
 
     @Test
@@ -116,22 +116,22 @@ class DesktopCourseOverlayExportTest {
             password = "course-key"
         )
 
-        assertTrue(Files.exists(summary.editableCompetitorPath))
-        assertTrue(Files.exists(summary.editableMasterPath))
-        assertTrue(Files.exists(summary.editableCustodianPath))
+        assertTrue(Files.exists(summary.overlay("competitor")))
+        assertTrue(Files.exists(summary.overlay("master")))
+        assertTrue(Files.exists(summary.overlay("custodian")))
         assertFalse(Files.exists(outputDirectory.resolve("Overlay Test competitor overlay.xmap")))
         assertFalse(Files.exists(outputDirectory.resolve("Overlay Test master overlay.xmap")))
         assertFalse(Files.exists(outputDirectory.resolve("Overlay Test custodian overlay.xmap")))
         listOf(
-            summary.editableCompetitorPath,
-            summary.editableMasterPath,
-            summary.editableCustodianPath
+            summary.overlay("competitor"),
+            summary.overlay("master"),
+            summary.overlay("custodian")
         ).forEach(::assertWellFormedXml)
         assertEquals(6, summary.exportedPointCount)
         assertEquals(2, summary.exclusionCircleCount)
         assertEquals(1, summary.finishCorridorCount)
 
-        val competitor = Files.readString(summary.editableCompetitorPath)
+        val competitor = Files.readString(summary.overlay("competitor"))
         assertTrue(competitor.contains("""<barrier version="6" required="0.6.0">"""))
         assertTrue(competitor.contains("</barrier>"))
         assertTrue(competitor.contains("""code="701" name="Radio-Oracle Start""""))
@@ -147,12 +147,12 @@ class DesktopCourseOverlayExportTest {
         assertEquals(listOf("B", "Spectator"), competitor.textObjectValues(4))
         assertTrue(competitor.coordsBlocks().all { it.trimEnd().endsWith(";") })
 
-        val master = Files.readString(summary.editableMasterPath)
+        val master = Files.readString(summary.overlay("master"))
         assertEquals(4, master.objectCountForSymbol(3))
         assertEquals(listOf("B", "Spectator", "1", "2"), master.textObjectValues(4))
         assertTrue(master.coordsBlocks().all { it.trimEnd().endsWith(";") })
 
-        val custodian = Files.readString(summary.editableCustodianPath)
+        val custodian = Files.readString(summary.overlay("custodian"))
         assertEquals(0, custodian.objectCountForSymbol(5))
         assertEquals(0, custodian.objectCountForSymbol(7))
         assertEquals(4, custodian.objectCountForSymbol(3))
@@ -161,7 +161,7 @@ class DesktopCourseOverlayExportTest {
         assertEquals(listOf("B", "Spectator", "1", "2"), custodian.textObjectValues(4))
         assertTrue(custodian.coordsBlocks().all { it.trimEnd().endsWith(";") })
 
-        val editableMaster = Files.readString(summary.editableMasterPath)
+        val editableMaster = Files.readString(summary.overlay("master"))
         assertTrue(editableMaster.contains("""<part name="Radio-Oracle master overlay">""") || editableMaster.contains("""<part name="Radio-Oracle master overlay"><objects"""))
         assertTrue(editableMaster.contains("""<objects count=""""))
         assertTrue(editableMaster.contains("""name="Radio-Oracle Control point""""))
@@ -206,6 +206,29 @@ class DesktopCourseOverlayExportTest {
         assertEquals(250, DesktopCourseOverlayExporter.defaultExclusionRadiusMeters(RaceType.FOXORING))
         assertEquals(0, DesktopCourseOverlayExporter.defaultExclusionRadiusMeters(RaceType.ORIENTEERING))
     }
+
+    @Test fun eachOrienteeringOverlayDrawsAllLegsAndOnlyItsNumberedStations() {
+        val base = EventProjectFactory.createEmptyProject("race", "Test", "2026-09-14T09:00")
+        val race = base.copy(raceData = base.raceData.copy(race = base.raceData.race.copy(raceType = RaceType.ORIENTEERING)))
+        val input = DesktopIofCourseAnalysisTest().xml().replace("<CourseControl type=\"Finish\">",
+            "<CourseControl><Control>31</Control></CourseControl><CourseControl type=\"Finish\">")
+        val parsed = org.openardf.radiooracle.shared.files.IofXmlImports.courseData(input, race.raceData.race)
+        val project = EventProjectEditor.importIofCourseData(race, parsed.parsedData).projectFile
+        val directory = Files.createTempDirectory("numbered-overlays")
+        val map = directory.resolve("base.xmap")
+        Files.writeString(map, sampleBaseMap())
+        val result = DesktopCourseOverlayExporter.exportOverlays(DesktopCourseOverlayExportTarget(map, directory, 0, 0), project, null)
+        assertEquals(2, result.files.size)
+        result.files.forEach { path ->
+            assertWellFormedXml(path)
+            val xml = Files.readString(path)
+            assertTrue(xml.contains("1, 3"))
+            assertEquals(4, xml.objectCountForSymbol(9))
+        }
+    }
+
+    private fun DesktopCourseOverlayExportSummary.overlay(role: String): Path =
+        files.single { " $role " in it.fileName.toString() }
 
     private fun sampleBaseMap(): String =
         """

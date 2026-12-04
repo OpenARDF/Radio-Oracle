@@ -275,13 +275,13 @@ object PublicResultsSiteRenderer {
         if (!request.includeCourseDiagrams) return emptyList()
         return PublicResultsCourseSelection.resolve(request.projectFile.raceData,
             request.protectedCourseInfoByCategoryId, results)
-            .groupBy { it.courseInfo }
-            .map { (courseInfo, categories) ->
+            .groupBy { it.courseInfo to it.prescribed }
+            .map { (course, categories) ->
                 val title = "${categories.map { it.categoryName }.distinct().joinToString(", ")} course"
                 RenderedCourseGraphic(
                     fileName = "course-${PublicResultsSiteCatalog.safePathSegment(categories.first().categoryId, "course")}.svg",
                     title = title,
-                    svg = CourseDiagramSvg.render(title, courseInfo)
+                    svg = CourseDiagramSvg.render(title, course.first, course.second)
                 )
             }
     }

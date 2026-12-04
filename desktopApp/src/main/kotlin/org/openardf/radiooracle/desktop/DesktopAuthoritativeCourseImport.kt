@@ -49,14 +49,19 @@ internal object DesktopAuthoritativeCourseImport {
             val finish = order.indexOfFirst { placements[it]?.type == ProtectedCourseObjectType.FINISH }
                 .takeIf { it >= 0 } ?: order.size
             order.addAll(finish, missing)
+            // Geometry can omit an unlocated visit. Keep the complete assignment and its section
+            // flags, and leave partial geometry unbound until a complete course is imported.
+            val prescribed = data.category.effectiveRaceType(candidate.raceData.race) == RaceType.ORIENTEERING
+            val visits = data.controlPoints.sortedBy { it.order }.map { it.controlId }
+            if (prescribed && order.mapNotNull(bindings::get) != visits) {
+                candidate = candidate.withStoredCourseInfo(data.category.id, info.copy(appliedBindings = null), storagePassword)
+                return@forEach
+            }
             val bound = CourseDesignBindings.prepare(info, candidate.raceData.controls,
                 bindings, order, "import-${info.sourceSha256.ifBlank { "course" }}")
-            val prescribed = data.category.effectiveRaceType(candidate.raceData.race) == RaceType.ORIENTEERING
             val applied = requireNotNull(bound.appliedBindings)
-            val requiredIds = if (prescribed) applied.orderedControlIds else applied.controls.map { it.controlId }
-            // An IOF rebind must retain the visit rows carrying any-order membership.
-            if (!prescribed || data.controlPoints.sortedBy { it.order }.map { it.controlId } != requiredIds) {
-                candidate = EventProjectEditor.replaceCategoryAssignedControls(candidate, data.category.id, requiredIds) { index ->
+            if (!prescribed) {
+                candidate = EventProjectEditor.replaceCategoryAssignedControls(candidate, data.category.id, applied.controls.map { it.controlId }) { index ->
                     data.controlPoints.getOrNull(index)?.id ?: "${data.category.id}-import-$index"
                 }
             }

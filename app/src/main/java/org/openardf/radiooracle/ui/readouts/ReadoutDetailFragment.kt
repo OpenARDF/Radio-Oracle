@@ -208,6 +208,9 @@ class ReadoutDetailFragment : Fragment() {
 
     /** Handles toolbar actions for edit, print, category creation, control assignment, and delete. */
     private fun setMenuActions() {
+        val allowCourseEdits = selectedRaceViewModel.getCurrentRace()?.raceType?.courseEditRestriction == null
+        readoutDetailToolbar.menu.findItem(R.id.readout_detail_menu_assign_controls)?.isVisible = allowCourseEdits
+        readoutDetailToolbar.menu.findItem(R.id.readout_detail_menu_create_category)?.isVisible = allowCourseEdits
         readoutDetailToolbar.setOnMenuItemClickListener {
             when (it.itemId) {
                 R.id.readout_detail_menu_edit_readout -> {
@@ -338,6 +341,9 @@ class ReadoutDetailFragment : Fragment() {
     /** Displays the readout's ordered punch list. */
     private fun setRecyclerViewAdapter(punches: List<AliasPunch>) {
         val raceType = selectedRaceViewModel.getCurrentRace()?.raceType ?: RaceType.CLASSIC
-        punchRecyclerView.adapter = PunchRecyclerViewAdapter(punches, requireContext(), raceType)
+        val visits = if (raceType == RaceType.ORIENTEERING) resultData.competitorCategory?.category?.let {
+            ControlPointsHelper.prescribedVisitNumbers(punches, selectedRaceViewModel.getControlPointsByCategory(it.id))
+        }.orEmpty() else emptyList()
+        punchRecyclerView.adapter = PunchRecyclerViewAdapter(punches, requireContext(), raceType, visits)
     }
 }

@@ -4,6 +4,7 @@ import org.openardf.radiooracle.shared.domain.RaceType
 import kotlinx.coroutines.CancellationException
 import org.openardf.radiooracle.shared.event.EventCategoryData
 import org.openardf.radiooracle.shared.event.EventProjectFile
+import org.openardf.radiooracle.shared.event.PrescribedCourseGeometry
 import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
 import org.openardf.radiooracle.shared.event.effectiveLengthMeters
 
@@ -67,8 +68,10 @@ internal object DesktopCourseBriefReports {
     ): DesktopCourseBriefReport {
         val category = data.category
         val prescribed = project.raceData.race.raceType == RaceType.ORIENTEERING
+        val geometry = info?.let { PrescribedCourseGeometry.forCategory(project.raceData, data, it) }
         val fallback = DesktopCourseBriefReport(
             category.id, category.name,
+            routeMap = geometry?.routeMap("Course route"),
             prescribed = prescribed,
             idealOrder = if (prescribed) DesktopCourseAnalyzer.prescribedVisitLabels(data, project.raceData.controls) else emptyList(),
             horizontalLengthMeters = category.lengthMeters.takeIf { it > 0 },
@@ -80,6 +83,8 @@ internal object DesktopCourseBriefReports {
                 else if (importedRoute) "This import supplies assignments and course facts without geographic route data."
                 else "Import course locations and route data to calculate the ideal order and graphic."
         )
+        if (geometry != null && geometry.stops.any { it == null }) return fallback.copy(
+            notice = "Some coordinates are missing. The map shows only legs with both endpoints located.")
         val reviewedIof = info.sourceName.startsWith("IOF CourseData:") && info.appliedBindings != null
         return try {
             if (reviewedIof && info.route.isEmpty()) {
