@@ -145,14 +145,16 @@ class ARDFRepository private constructor(context: Context) {
         eventDatabase.categoryDao().createOrUpdateCategory(category)
 
     suspend fun createOrUpdateCategory(
-        category: Category, controlPoints: List<ControlPoint>?
+        category: Category, controlPoints: List<ControlPoint>?, isIofCourseData: Boolean = false
     ): Category = eventDatabase.withTransaction {
-        eventDatabase.categoryDao().createOrUpdateCategory(category)
+        val target = if (isIofCourseData) courseImportTarget(category) else category
+        eventDatabase.categoryDao().createOrUpdateCategory(target)
         if (controlPoints != null) {
-            deleteControlPointsByCategory(category.id)
-            createControlPoints(controlPoints)
+            deleteControlPointsByCategory(target.id)
+            createControlPoints(if (target.id == category.id) controlPoints else
+                controlPoints.map { it.copy(categoryId = target.id) })
         }
-        category
+        target
     }
 
     /** Resolve against the live catalog and persist it in the same transaction as all Room visits. */
@@ -174,12 +176,13 @@ class ARDFRepository private constructor(context: Context) {
         eventDatabase.raceDao().updateRace(updatedRace)
         val saved = resolved.categories.map { course ->
             val row = course.toRoomCategoryDataPreservingControlOrder()
-            val target = courseImportTarget(row.category)
-            // XML visit IDs repeat across races. Room primary keys belong to a single local assignment.
-            createOrUpdateCategory(target, row.controlPoints.map { visit ->
-                val localId = UUID.nameUUIDFromBytes("${target.id}/${visit.id}".toByteArray(Charsets.UTF_8))
-                visit.copy(id = localId, categoryId = target.id)
-            })
+            // XML visit IDs repeat across races. Namespace by race and source category, then let the
+            // normal category upsert bind these rows to the local category and preserve its eligibility.
+            val visits = row.controlPoints.map { visit ->
+                val localId = UUID.nameUUIDFromBytes("$raceId/${row.category.id}/${visit.id}".toByteArray(Charsets.UTF_8))
+                visit.copy(id = localId)
+            }
+            createOrUpdateCategory(row.category, visits, isIofCourseData = true)
         }
         updatedRace to saved
     }

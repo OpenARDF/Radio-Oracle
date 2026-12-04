@@ -235,12 +235,12 @@ class DataProcessor private constructor(context: Context) {
     suspend fun getHighestCategoryOrder(raceId: UUID) =
         ardfRepository.getHighestCategoryOrder(raceId)
 
-    suspend fun createOrUpdateCategory(category: Category, controlPoints: List<ControlPoint>?) {
+    suspend fun createOrUpdateCategory(category: Category, controlPoints: List<ControlPoint>?, isIofCourseData: Boolean = false) {
         // Update the control points string
         controlPoints?.let {
             category.controlPointsString = ControlPointsHelper.getStringFromControlPoints(it)
         }
-        val saved = ardfRepository.createOrUpdateCategory(category, controlPoints)
+        val saved = ardfRepository.createOrUpdateCategory(category, controlPoints, isIofCourseData)
         getRace(saved.raceId)?.let { race -> updateResultsForCategory(saved.id, race, this) }
     }
 
