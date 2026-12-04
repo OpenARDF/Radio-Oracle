@@ -5162,21 +5162,8 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                 } else {
                     review.courseData
                 }
-                val outcome = EventProjectEditor.importIofCourseData(
-                    projectFile = currentProject,
-                    preview = courseDataToImport,
-                    replacedIofCourseIds = review.replacement.categoryIds
-                )
-                val importedProject = DesktopIofControlMappingReview.refreshSharedNames(currentProject, outcome.projectFile,
-                    courseDataToImport.reviewedControlNames, currentProject.courseDataPassword(protectedCoursePassword))
-                val importedSiCodes = courseDataToImport.controlSiCodes()
-                val importedControlIds = importedProject.raceData.controls
-                    .filter { it.siCode in importedSiCodes }
-                    .mapTo(mutableSetOf()) { it.id }
-                val pruneResult = DesktopControlImportPruning.pruneUnmatchedControlsExceedingRaceLimits(
-                    projectFile = importedProject,
-                    importedControlIds = importedControlIds
-                )
+                val pruneResult = DesktopIofControlMappingReview.stageCourses(currentProject, courseDataToImport,
+                    review.replacement, currentProject.courseDataPassword(protectedCoursePassword))
                 val names = courseDataToImport.categories.map { StandardCategoryRules.normalizedCategoryName(it.category.name) }.toSet()
                 val ids = (pruneResult.projectFile.raceData.categories + pruneResult.projectFile.raceData.courseMappings)
                     .filter { StandardCategoryRules.normalizedCategoryName(it.category.name) in names }.map { it.category.id }.toSet()

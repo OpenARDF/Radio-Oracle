@@ -218,7 +218,7 @@ object IofXmlProcessor : FormatProcessor {
         return DataImportWrapper(
             competitorCategories = emptyList(),
             categories = cats,
-            isIofCourseData = true,
+            iofCourseData = result.parsedData,
             invalidLines = arrayListOf(),
             iofWarnings = result.unsupportedItems.map { "${it.location}: ${it.reason}" }
         )
