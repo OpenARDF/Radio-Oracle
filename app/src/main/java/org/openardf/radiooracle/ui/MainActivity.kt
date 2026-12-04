@@ -169,12 +169,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // FragmentActivity restores saved screens inside super.onCreate. Their constructors
+        // need the repository and processor even when Android starts a fresh process.
+        ARDFRepository.initialize(applicationContext)
+        DataProcessor.initialize(applicationContext)
         super.onCreate(savedInstanceState)
         setPreferences()
 
-        //Initialize singletons
-        ARDFRepository.initialize(applicationContext)
-        DataProcessor.initialize(applicationContext)
         DebugLog.initialize(applicationContext)
         DebugLog.info("App", "MainActivity created")
         dataProcessor = DataProcessor.get()

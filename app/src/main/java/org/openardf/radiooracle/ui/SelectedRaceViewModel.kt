@@ -28,6 +28,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.preference.PreferenceManager
@@ -73,7 +74,7 @@ import java.util.UUID
 /**
  * Represents the current selected race and its data - properties, categories, competitors and readouts
  */
-class SelectedRaceViewModel : ViewModel() {
+class SelectedRaceViewModel(private val savedState: SavedStateHandle) : ViewModel() {
     private val dataProcessor = DataProcessor.get()
     private val _race = MutableLiveData<Race?>()
 
@@ -103,9 +104,16 @@ class SelectedRaceViewModel : ViewModel() {
 
     // One cancellable job owns both the pending Room lookup and every collector for that selection.
     private var selectionJob: Job? = null
-    private var selectedRaceId: UUID? = null
+    // Only the ID belongs in saved state. Reload the race and its rows from Room on restoration.
+    private var selectedRaceId: UUID?
+        get() = savedState[SELECTED_RACE_ID]
+        set(value) {
+            savedState[SELECTED_RACE_ID] = value
+        }
 
     init {
+        selectedRaceId?.let(::setRace)
+
         viewModelScope.launch {
             dataProcessor.raceSelectionRequests.collect { raceId ->
                 if (raceId != selectedRaceId) {
@@ -187,7 +195,8 @@ class SelectedRaceViewModel : ViewModel() {
         }
     }
 
-    fun removeReaderRace() {
+    fun closeRace() {
+        disableResultService()
         // Cancel collectors and clear state to ensure no stale data remains
         selectionJob?.cancel()
 
@@ -424,9 +433,11 @@ class SelectedRaceViewModel : ViewModel() {
     //RESULT SERVICE
 
     fun disableResultService() {
-        CoroutineScope(Dispatchers.IO).launch {
-            dataProcessor.removeResultServiceJob()
-            race.value?.let { dataProcessor.setResultServiceDisabledByRaceId(it.id) }
+        // Closing the race clears the selection immediately. Capture its ID before the IO write.
+        val raceId = selectedRaceId
+        dataProcessor.removeResultServiceJob()
+        if (raceId != null) {
+            viewModelScope.launch(Dispatchers.IO) { dataProcessor.setResultServiceDisabledByRaceId(raceId) }
         }
     }
 
@@ -459,5 +470,9 @@ class SelectedRaceViewModel : ViewModel() {
         CoroutineScope(Dispatchers.IO).launch {
             dataProcessor.saveDataImportWrapper(dataImportWrapper)
         }
+    }
+
+    private companion object {
+        const val SELECTED_RACE_ID = "selectedRaceId"
     }
 }

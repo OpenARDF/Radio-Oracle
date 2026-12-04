@@ -212,8 +212,7 @@ class ResultsFragment : Fragment() {
             builder.setMessage(message)
 
             builder.setPositiveButton(R.string.general_ok) { dialog, _ ->
-                selectedRaceViewModel.disableResultService()
-                dataProcessor.removeCurrentRace()
+                selectedRaceViewModel.closeRace()
                 findNavController().navigate(ResultsFragmentDirections.closeRace())
             }
 
