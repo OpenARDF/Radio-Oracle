@@ -139,6 +139,7 @@ object SportIdentStationInfoParser {
             batteryDate = frame.data.readSystemInfoDate(SYS_VAL_BATTERY_DATE_OFFSET),
             memorySizeKb = frame.data.readSystemInfoUInt8(SYS_VAL_MEMORY_SIZE_OFFSET),
             batteryVoltage = frame.data.readSystemInfoUInt16(SYS_VAL_BATTERY_VOLTAGE_OFFSET)
+                ?.takeUnless { it == 0 || it == 0xffff } // Empty/uninitialized words are not voltages.
                 ?.let { it * 5.0 / 65_536.0 },
             activeTimeMinutes = frame.data.readSystemInfoUInt16(SYS_VAL_ACTIVE_TIME_OFFSET)
                 ?.takeIf { it in 0..MAX_ACTIVE_TIME_MINUTES },
@@ -165,6 +166,14 @@ object SportIdentStationInfoParser {
     private const val MAX_ACTIVE_TIME_MINUTES = 5_759
 
     private fun ByteArray.stationCodeNumber(modelId: Int?): Int? {
+        // Full settings replies carry the programmed 10-bit code. The reply prefix
+        // alone loses its upper bits; shorter/legacy replies still use the fallbacks.
+        val low = readSystemInfoUInt8(0x72)
+        val feedback = readSystemInfoUInt8(0x73)
+        if (low != null && feedback != null) {
+            val programmed = low or ((feedback and 0xc0) shl 2)
+            if (programmed != 0) return programmed
+        }
         val primary = getOrNull(STATION_CODE_NUMBER_DATA_OFFSET)?.toUnsignedInt()
         val bsf7Direct = getOrNull(BSF7_DIRECT_STATION_CODE_NUMBER_DATA_OFFSET)?.toUnsignedInt()
         return if (

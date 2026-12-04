@@ -36,6 +36,55 @@ import kotlin.test.assertNull
 
 class SportIdentStationBackupProtocolTest {
     @Test
+    fun lostEraseAcknowledgementNeedsFreshEmptyMetadataFromSameStation() {
+        val commands = mutableListOf<Byte>()
+        val full = systemInfoFrame(0x100, true, true, 2)
+        val empty = systemInfoFrame(0x100, false, true, 2)
+        val replies = ArrayDeque(listOf(full, null, full, empty))
+        val verified = SportIdentStationBackupProtocol.eraseAndVerify(45, { step ->
+            commands += step.command
+            if (step.command == 0xF5.toByte()) assertContentEquals(byteArrayOf(), step.payload)
+            replies.removeFirst()?.let { SportIdentCommandResult.Reply(it) } ?: SportIdentCommandResult.NoReply
+        }, {})
+        assertEquals(true, verified)
+        assertEquals(listOf(0x83, 0xF5, 0x83, 0x83).map { it.toByte() }, commands)
+    }
+
+    @Test
+    fun alreadyEmptyHistoryIsConfirmedWithoutAnEraseWrite() {
+        val empty = systemInfoFrame(0x100, false, true, 5)
+        assertEquals(true, SportIdentStationBackupProtocol.eraseAndVerify(45, { step ->
+            assertEquals(SportIdentProtocol.GET_SYSTEM_INFO, step.command)
+            SportIdentCommandResult.Reply(empty)
+        }, {}))
+    }
+
+    @Test
+    fun verificationRequiresMatchingIdentityAndAnEmptyBackup() {
+        val nonempty = systemInfoFrame(0x108, false, true, 2)
+        val otherStation = systemInfoFrame(0x100, false, true, 2).also { it.data[6] = 46 }
+        for (readback in listOf(nonempty, otherStation, frame(SportIdentProtocol.GET_SYSTEM_INFO, byteArrayOf()))) {
+            var commands = 0
+            val verified = SportIdentStationBackupProtocol.eraseAndVerify(45, { step ->
+                commands++
+                SportIdentCommandResult.Reply(when (commands) {
+                    1 -> nonempty
+                    2 -> frame(step.command, byteArrayOf())
+                    else -> readback
+                })
+            }, {})
+            assertEquals(false, verified)
+        }
+        var reads = 0
+        assertEquals(false, SportIdentStationBackupProtocol.eraseAndVerify(45, { step ->
+            assertEquals(SportIdentProtocol.GET_SYSTEM_INFO, step.command)
+            reads++
+            SportIdentCommandResult.Reply(otherStation)
+        }, {}))
+        assertEquals(1, reads)
+    }
+
+    @Test
     fun requestsCompatibleSystemInformationLength() {
         assertContentEquals(
             byteArrayOf(0x00, 0x75),
@@ -176,6 +225,7 @@ class SportIdentStationBackupProtocolTest {
         mode: Int
     ): SportIdentFrame {
         val data = ByteArray(3 + SportIdentStationBackupProtocol.SYSTEM_INFO_LENGTH)
+        data[6] = 45
         data[3 + 0x0D] = 128.toByte()
         data[3 + 0x1C] = (pointer ushr 24).toByte()
         data[3 + 0x1D] = (pointer ushr 16).toByte()

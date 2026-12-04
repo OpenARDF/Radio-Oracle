@@ -58,6 +58,22 @@
                 android:text="@string/sportident_time_sync_sleep_after"
                 android:textSize="18sp" />
 
+            <com.google.android.material.checkbox.MaterialCheckBox
+                android:id="@+id/sportident_time_sync_erase_history"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:checked="false"
+                android:saveEnabled="false"
+                android:text="@string/sportident_time_sync_erase_history"
+                android:textSize="18sp" />
+
+            <TextView
+                android:id="@+id/sportident_time_sync_erase_result"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite"
+                android:visibility="gone" />
+
             <Button
                 android:id="@+id/sportident_time_sync_inspect"
                 style="@style/dialog_action_button"
@@ -67,6 +83,16 @@
                 android:enabled="false"
                 android:text="@string/sportident_time_sync_inspect"
                 android:textSize="17sp" />
+
+            <TextView
+                android:id="@+id/sportident_time_sync_clock_battery"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:accessibilityLiveRegion="polite"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
 
             <Button
                 android:id="@+id/sportident_time_sync_run"

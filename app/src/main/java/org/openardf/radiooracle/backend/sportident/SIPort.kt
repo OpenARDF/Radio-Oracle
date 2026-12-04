@@ -246,7 +246,8 @@ class SIPort(
     suspend fun syncTime(
         writeEnabled: Boolean,
         putStationToSleepAfterSync: Boolean,
-        expectedStationSerialNumber: Int
+        expectedStationSerialNumber: Int,
+        eraseStationHistory: Boolean = false
     ): AndroidSportIdentTimeSyncResult =
         stationAccessMutex.withLock {
             ensureConnectedForTimeSync()
@@ -258,7 +259,8 @@ class SIPort(
                 timeSyncController.syncTime(
                     writeEnabled = writeEnabled,
                     putStationToSleepAfterSync = putStationToSleepAfterSync,
-                    expectedStationSerialNumber = expectedStationSerialNumber
+                    expectedStationSerialNumber = expectedStationSerialNumber,
+                    eraseStationHistory = eraseStationHistory
                 ).also { result ->
                     DebugLog.info(
                         "SI",

@@ -376,6 +376,13 @@
     <string name="sportident_station_sleep_failed">Station sleep failed: %1$s</string>
     <string name="sportident_time_sync_syncing">Syncing device time to the station…</string>
     <string name="sportident_time_sync_sleep_after">Put station to sleep after sync</string>
+    <string name="sportident_time_sync_erase_history">Erase station read history after sync</string>
+    <string name="sportident_clock_battery">Time Error: %1$s\u2003 Last battery voltage: %2$s</string>
+    <string name="sportident_voltage">%1$.2f V</string>
+    <string name="sportident_voltage_unavailable">unavailable</string>
+    <string name="sportident_time_sync_confirm_erase">Synchronize the clock and erase all stored SI-card reads on station %1$d?</string>
+    <string name="sportident_history_empty">Station %1$d history verified empty.</string>
+    <string name="sportident_history_unconfirmed">Could not confirm that history was erased on station %1$d.</string>
     <string name="sportident_time_sync_guidance">Keep the target station awake and coupled to the download station. The station is inspected before time sync is enabled.</string>
     <string name="sportident_time_sync_station_summary">Station %1$d%2$s; time %3$s; %4$s.</string>
     <string name="sportident_station_diagnostics">Station details: %1$s</string>

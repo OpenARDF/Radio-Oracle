@@ -31,6 +31,7 @@ import kotlin.math.abs
 import org.openardf.radiooracle.shared.sportident.SportIdentCommandResult
 import org.openardf.radiooracle.shared.sportident.SportIdentExplicitWriteRejectedException
 import org.openardf.radiooracle.shared.sportident.SportIdentFrame
+import org.openardf.radiooracle.shared.sportident.SportIdentStationBackupProtocol
 import org.openardf.radiooracle.shared.sportident.SportIdentStationInfo
 import org.openardf.radiooracle.shared.sportident.SportIdentStationInfoParser
 import org.openardf.radiooracle.shared.sportident.SportIdentStationTime
@@ -56,7 +57,9 @@ data class AndroidSportIdentTimeSyncResult(
     val computerTimeAfterSync: LocalDateTime,
     val confirmedStationMinusComputerMillis: Long?,
     val attempts: Int,
-    val stationPowerStateWrite: AndroidSportIdentStationPowerStateWriteResult?
+    val stationPowerStateWrite: AndroidSportIdentStationPowerStateWriteResult?,
+    val historyEraseConfirmed: Boolean? = null,
+    val lastBatteryVoltageAfterSync: Double? = null
 )
 
 data class AndroidSportIdentStationPowerStateWriteResult(
@@ -105,7 +108,8 @@ internal class AndroidSportIdentTimeSyncController(
     fun syncTime(
         writeEnabled: Boolean,
         putStationToSleepAfterSync: Boolean = true,
-        expectedStationSerialNumber: Int? = null
+        expectedStationSerialNumber: Int? = null,
+        eraseStationHistory: Boolean = false
     ): AndroidSportIdentTimeSyncResult {
         require(writeEnabled) { "SPORTident time sync writes require explicit user confirmation." }
 
@@ -130,14 +134,18 @@ internal class AndroidSportIdentTimeSyncController(
                     abs(postSyncDeltaMillis) <= CORRECTION_THRESHOLD_MILLIS ||
                     attemptIndex == MAX_WRITE_ATTEMPTS - 1
                 ) {
+                    // Erase once after the final clock write and before optional power-off.
+                    val finished = if (eraseStationHistory) {
+                        result.copy(historyEraseConfirmed = eraseHistory(result.stationInfo.serialNumber))
+                    } else result
                     return if (putStationToSleepAfterSync) {
-                        result.copy(
+                        finished.copy(
                             stationPowerStateWrite = sleepStationInSeparateTransaction(
                                 expectedStationSerialNumber = result.stationInfo.serialNumber
                             )
                         )
                     } else {
-                        result
+                        finished
                     }
                 }
                 sleepMillis(WRITE_RETRY_DELAY_MS)
@@ -169,6 +177,20 @@ internal class AndroidSportIdentTimeSyncController(
         require(writeEnabled) { "Putting a SPORTident station to sleep requires explicit user confirmation." }
         return sleepStationInSeparateTransaction(expectedStationSerialNumber)
     }
+
+    private fun eraseHistory(expectedSerial: Int): Boolean = runCatching {
+        val reader = readerStationInfo()
+        val accessMode = reader.timeSyncAccessMode()
+        if (accessMode == AndroidSportIdentTimeSyncAccessMode.RELAY_COUPLED &&
+            reader.serialNumber == expectedSerial
+        ) return false
+        withStationTransaction(accessMode) {
+            SportIdentStationBackupProtocol.eraseAndVerify(expectedSerial, { step ->
+                paceRemoteCommand(accessMode)
+                transport.sendCommand(step)
+            }, sleepMillis)
+        }
+    }.getOrDefault(false)
 
     private fun inspectOnce(
         readerInfo: SportIdentStationInfo,
@@ -247,7 +269,10 @@ internal class AndroidSportIdentTimeSyncController(
                 computerTimeAfterSync = computerTimeAfterSync,
                 confirmedStationMinusComputerMillis = postSyncDelta,
                 attempts = attempt,
-                stationPowerStateWrite = null
+                stationPowerStateWrite = null,
+                lastBatteryVoltageAfterSync = SportIdentTimeSyncProtocol.readLastBatteryVoltage(stationInfo.serialNumber, sleepMillis) { step ->
+                    transport.sendCommand(step).replyOrNull()
+                }
             )
         }
     }

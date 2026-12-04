@@ -714,13 +714,75 @@ opens the actual write transaction. This mirrors the more reliable Inspect
 Station wake behavior without sending a clock write until the target station has
 answered the normal read-only preflight.
 
+**Desktop station history:** In Settings > App Settings, choose **Open Station
+History** under SPORTident station history. The permanent tab-separated UTF-8
+file is named `SI Station History.txt` and its path is shown in Settings. It
+records the local date and time (with UTC offset), hardware serial, programmed
+SI code, voltage, model, firmware, battery installation date, and, when known,
+signed clock error, erase/sleep confirmation or number of punches read.
+Inspect and Read History report the cached station voltage; Time Sync records
+only its post-beep read. A dash means unavailable or not requested. The
+attached reader has its own entry when detected, not one per poll. Each
+explicit target read is retained, including repeat visits by the same unit.
+No SI-card numbers or competitor data are recorded. The file is independent
+of race files and rotating diagnostic logs; erasing a station cannot erase it.
+
+`Erase station read history after sync` defaults off on desktop and Android.
+The tool remembers either checkbox choice across app restarts on that device.
+Checking it does not erase anything until the operator runs Sync Time.
+When selected, the tool checks the synchronized station's serial number and
+backup metadata after the final clock write. For a nonempty history it sends
+one extended `F5` with an empty payload, as in `sportident-python`'s
+`erase_backup()`. A fresh system-information read from the same serial number
+confirms an empty history when the backup pointer is `0x100` and the overflow
+flag is clear. An already-empty station can be confirmed on the first read.
+The tool reports the verification result separately from the clock result and
+performs any requested sleep afterward.
+
+The normal `F9 01` after the clock write supplies a single beep/load. Both
+apps take the timing-sensitive `F7` clock read first, wait one second for the
+battery result to settle, then request `83 02 00 52` on the still-selected
+station, before backup erasure or sleep. No extra beep is needed.
+The response includes the serial number and the stored big-endian voltage word
+at SYS_VAL offsets `50..51` (hex); volts = word * 5 / 65536. The result beside
+Time Error is the **last battery voltage reported by that station**. A missing,
+malformed, blank, or wrong-station reading is unavailable, not a reason to
+repeat the clock write. It never falls back to a pre-sync or reader voltage.
+
+**Bench evidence (2026-11-30):** reader 554900, coupled target 575853
+(code 202, model word `819E`, firmware 656), initially woken with a card.
+On the awake station, five quiet samples and five reads after an `F7`
+clock-read control all returned raw `AC42`. After one isolated `F9 01`
+the first read (requested 150 ms after acknowledgement) was NAKed; the next
+valid word was `AC46`. A second clock-read control left it at `AC46`.
+Repeating the beep gave the same initial NAK, then `AC52`. Later samples
+in each group stayed constant. Those readings correspond to 3.364410,
+3.364716, and 3.365631 V; rounding to two decimals hides the first change.
+The short `00 52` and compatible `00 75` settings queries agreed. The
+station acknowledged `F8` but did not answer remote settings reads after
+the attempted wake, so the sleep/wake-only trial was inconclusive. No
+clock, configuration, or history was written during these comparisons.
+
+This supports a **beep-associated refresh on the tested station**, not a
+guarantee of a new conversion on other models or firmware. The register
+has no sample timestamp; identical raw readings do not disprove a conversion.
+The [station display guide](https://docs.sportident.com/user-guide/lcd-display-information)
+describes the last measured voltage. [Config+ 1.4.0 notes](https://www.sportident.com/siupdate/si_config_plus/release/CHANGELOG_2.11.0.html)
+distinguish a wake for battery measurement (CONFIG-272) from the time-setting
+beep (CONFIG-328). Neither specifies an ADC command for an already-awake
+station. [SPORTident UK's battery guide](https://www.sportident.co.uk/support/documents/SPORTidentStations-WhenToReplaceBattery.pdf)
+also describes a manual reference check after activation with a normal card
+and a Service/OFF cycle. Repeat matched clock-read and single-beep trials
+on a direct BSF7 and on an SI-Master before generalizing; compare raw words,
+not displayed decimals. The SIAC battery test measures the card, not the station.
+
 The Time Sync tool exposes `Put station to sleep after sync` as a checkbox that
 defaults on. This post-sync power-state write is sent only after the clock write
 has succeeded and any retry/correction pass has completed. Direct FTDI/RS232
 stations use extended `F8`; coupled remote stations enter remote mode with
 `F0 53` and then use the same extended `F8` command through the attached
-download station. Direct-station sleep is sent in the same open serial
-transaction as the final successful sync. Coupled-station sleep is sent after
+download station. With history erasure disabled, direct-station sleep is sent
+in the same open serial transaction as the final successful sync. Coupled-station sleep is sent after
 the sync transaction exits remote mode and closes, then Radio-Oracle opens a
 fresh remote-mode transaction for `F8`; field testing showed the coupled
 station did not accept same-session `F8` immediately after the time apply. If

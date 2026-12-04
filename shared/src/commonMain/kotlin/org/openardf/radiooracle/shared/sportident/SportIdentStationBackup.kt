@@ -99,10 +99,39 @@ data class SportIdentStationBackupSnapshot(
     val unreadableRecordAddresses: List<Int> = emptyList()
 )
 
-/** Read-only SPORTident station backup commands and decoders shared by desktop and Android. */
+/** SPORTident station backup commands and decoders shared by desktop and Android. */
 object SportIdentStationBackupProtocol {
     const val SYSTEM_INFO_LENGTH = 0x75
     const val MEMORY_START_ADDRESS = 0x100
+
+    /** The caller holds the serial connection in the synchronized target's access mode. */
+    fun eraseAndVerify(
+        expectedSerial: Int,
+        send: (SportIdentTimeSyncCommandStep) -> SportIdentCommandResult,
+        sleepMillis: (Long) -> Unit
+    ): Boolean {
+        fun readTargetMetadata(): SportIdentStationBackupMetadata? {
+            val frame = send(readSystemInfoStep()).replyOrNull() ?: return null
+            // System information must start at register zero for serial and pointer offsets to apply.
+            if (frame.data.getOrNull(2) != 0.toByte() || expectedSerial <= 0 ||
+                SportIdentStationInfoParser.fromSystemInfoFrame(frame)?.serialNumber != expectedSerial
+            ) return null
+            return parseMetadata(frame)
+        }
+        val before = readTargetMetadata() ?: return false
+        if (before.isEmptyHistory()) return true
+        val response = send(SportIdentTimeSyncCommandStep("Erase station history", 0xF5.toByte(), byteArrayOf()))
+        if (response == SportIdentCommandResult.NegativeAcknowledgement) return false
+        // A lost acknowledgement can follow a successful erase. Retry only the metadata read.
+        repeat(3) {
+            sleepMillis(150)
+            if (readTargetMetadata()?.isEmptyHistory() == true) return true
+        }
+        return false
+    }
+
+    private fun SportIdentStationBackupMetadata.isEmptyHistory(): Boolean =
+        nextAddress == MEMORY_START_ADDRESS && !overflowed
 
     fun readSystemInfoStep() = SportIdentTimeSyncCommandStep(
         label = "Read station backup metadata",

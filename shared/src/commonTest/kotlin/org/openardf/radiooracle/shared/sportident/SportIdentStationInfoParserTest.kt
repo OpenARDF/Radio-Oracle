@@ -30,6 +30,16 @@ import kotlin.test.assertNotNull
 
 class SportIdentStationInfoParserTest {
     @Test
+    fun readsProgrammedCodeIncludingUpperBitsInsteadOfReplyPrefix() {
+        val data = systemInfoData(575853, true, stationCodeNumber = 14, size = 120)
+        data[3 + 0x72] = 44
+        data[3 + 0x73] = 0x45 // Enabled feedback bits do not contribute to the code.
+        val frame = assertNotNull(SportIdentFrameParser.firstFrame(
+            SportIdentProtocol.buildExtendedMessage(SportIdentProtocol.GET_SYSTEM_INFO, data)))
+        assertEquals(300, SportIdentStationInfoParser.fromSystemInfoFrame(frame)?.stationCodeNumber)
+    }
+
+    @Test
     fun parsesLongSystemInfoFrame() {
         val frame = assertNotNull(
             SportIdentFrameParser.firstFrame(

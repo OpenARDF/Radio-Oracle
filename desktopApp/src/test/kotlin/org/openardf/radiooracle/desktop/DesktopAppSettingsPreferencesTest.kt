@@ -31,6 +31,24 @@ import org.openardf.radiooracle.shared.event.PublicResultsPublicationStatus
 
 class DesktopAppSettingsPreferencesTest {
     @Test
+    fun eraseHistoryDefaultsOffAndRestoresEitherOperatorChoice() {
+        // Never touch the operator's actual erase preference from the test process.
+        val root = java.util.prefs.Preferences.userRoot()
+        val name = "radio-oracle-test-" + java.util.UUID.randomUUID()
+        val store = root.node(name)
+        try {
+            assertEquals(false, DesktopAppSettingsPreferences.eraseHistoryAfterSync(store))
+            for (enabled in listOf(true, false)) {
+                DesktopAppSettingsPreferences.setEraseHistoryAfterSync(enabled, store)
+                store.flush()
+                assertEquals(enabled, DesktopAppSettingsPreferences.eraseHistoryAfterSync(root.node(name)))
+            }
+        } finally {
+            store.removeNode()
+        }
+    }
+
+    @Test
     fun normalizesTinyWindowBoundsToMinimumUsableSize() {
         val bounds = DesktopWindowBounds(x = 40, y = 50, width = 320, height = 240).normalized()
 
