@@ -8779,7 +8779,7 @@ private fun EventCategoryData.restorableControlPointsText(): String =
     category.controlPointsString.takeIf { it.isNotBlank() }
         ?: ControlPointRules.formatControlPoints(
             controlPoints.map { controlPoint ->
-                ControlPointDefinition(controlPoint.siCode, controlPoint.type, controlPoint.order)
+                ControlPointDefinition(controlPoint.siCode, controlPoint.type, controlPoint.order, controlPoint.randomOrder)
             }
         )
 

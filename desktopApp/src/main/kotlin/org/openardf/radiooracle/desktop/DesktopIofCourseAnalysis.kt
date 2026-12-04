@@ -14,14 +14,15 @@ internal object DesktopIofCourseAnalysis {
         provider: suspend (List<CourseGeoPoint>) -> List<Double?> = DesktopVenueElevationCache::usgs3DepElevations,
         local: (CourseGeoPoint) -> Double? = DesktopVenueElevationCache::elevationMeters
     ): (CourseGeoPoint) -> Double? {
-        val objects = (project.raceData.categories + project.raceData.courseMappings)
+        val courses = (project.raceData.categories + project.raceData.courseMappings)
             .filter { it.category.id in categoryIds }
-            .mapNotNull { it.category.storedCourseInfo(password) }.map { it.courseObjects }
-        val points = objects.flatMap { course -> course.flatMapIndexed { index, from ->
-            course.drop(index + 1).flatMap { to ->
-                DesktopCourseRouteSampler.sampledStraightLegPoints(from.geo(), to.geo(), { null })
-            }
-        } }.distinctBy(::elevationKey)
+        val points = courses.flatMap { data ->
+            val objects = data.category.storedCourseInfo(password)?.courseObjects.orEmpty()
+            val legs = if (data.category.effectiveRaceType(project.raceData.race) == RaceType.ORIENTEERING) {
+                objects.zipWithNext()
+            } else objects.flatMapIndexed { index, from -> objects.drop(index + 1).map { to -> from to to } }
+            legs.flatMap { (from, to) -> DesktopCourseRouteSampler.sampledStraightLegPoints(from.geo(), to.geo(), { null }) }
+        }.distinctBy(::elevationKey)
             .filter { it.elevationMeters == null && local(it) == null }
         val values = if (points.isEmpty()) emptyList() else provider(points)
         require(values.size == points.size) { "Elevation provider returned an incomplete response." }
@@ -40,14 +41,18 @@ internal object DesktopIofCourseAnalysis {
         val categories = (project.raceData.categories + project.raceData.courseMappings).filter { it.category.id in categoryIds }
         // Geometry, assigned controls, event type and supplied distances all participate in uniqueness.
         val groups = categories.groupBy { data ->
+            // Course order and section boundaries participate in prescribed-course identity.
+            val prescribed = data.category.effectiveRaceType(project.raceData.race) == RaceType.ORIENTEERING
             Triple(data.category.storedCourseInfo(storagePassword)?.let { info -> info.copy(
                 sourceName = "", sourceSha256 = "", route = emptyList(), sampledPointCount = 0,
                 lengthMeters = null, climbMeters = null, idealOrder = "",
                 // Waypoint order identifies the constrained leg; identical coordinates can describe different bends.
-                courseObjects = if (info.courseObjects.any { it.type == ProtectedCourseObjectType.WAYPOINT }) info.courseObjects else info.courseObjects.sortedBy { it.id },
+                courseObjects = if (prescribed || info.courseObjects.any { it.type == ProtectedCourseObjectType.WAYPOINT }) info.courseObjects else info.courseObjects.sortedBy { it.id },
                 controlPoints = info.controlPoints.sortedBy { it.controlId },
                 suppliedLegLengths = info.suppliedLegLengths.sortedWith(compareBy({ it.fromId }, { it.toId }, { it.lengthMeters }))) },
-                data.controlPoints.map { it.controlId }.toSet(), data.category.effectiveRaceType(project.raceData.race))
+                if (prescribed) data.controlPoints.sortedBy { it.order }.map { it.controlId to it.randomOrder }
+                else data.controlPoints.map { it.controlId to false }.distinct().sortedBy { it.first },
+                data.category.effectiveRaceType(project.raceData.race))
         }
         val reports = groups.values.map { group ->
             checkCancelled()
@@ -62,6 +67,10 @@ internal object DesktopIofCourseAnalysis {
                 group.forEach { item ->
                     candidate = candidate.withStoredCourseInfo(item.category.id, original, storagePassword)
                         .withStoredIdealOrder(item.category.id, null, storagePassword)
+                }
+                if (data.category.effectiveRaceType(project.raceData.race) == RaceType.ORIENTEERING) {
+                    return@map DesktopCourseBriefReports.imported(candidate, setOf(data.category.id), storagePassword).single()
+                        .copy(courseName = name, notice = "Visits retained. Incomplete coordinates prevent route measurement.")
                 }
                 return@map DesktopCourseBriefReport(data.category.id, name,
                     notice = "Ideal route, horizontal length and climb cannot be calculated: Start, Finish or assigned control coordinates are missing. Assignments and supplied XML leg lengths are retained.",
@@ -80,12 +89,12 @@ internal object DesktopIofCourseAnalysis {
             baseReport.copy(courseName = name, horizontalLengthMeters = calculated.info.lengthMeters,
                 climbMeters = calculated.info.climbMeters,
                 effectiveLengthMeters = calculated.info.effectiveLengthMeters(),
-                idealOrder = (candidate.raceData.categories + candidate.raceData.courseMappings)
+                idealOrder = if (baseReport.prescribed) baseReport.idealOrder else (candidate.raceData.categories + candidate.raceData.courseMappings)
                     .single { it.category.id == data.category.id }.category.storedCourseInfo(storagePassword)!!.courseObjects.map { it.label },
                 // The analyzer's timing uses drawn geometry; it cannot time an unknown detour shape.
                 estimatedIdealSeconds = baseReport.estimatedIdealSeconds.takeIf { legWarnings(original).isEmpty() },
                 notice = calculated.notice,
-                routeMap = baseReport.routeMap?.copy(title = "Calculated ideal route"), legWarnings = legWarnings(original))
+                routeMap = baseReport.routeMap?.copy(title = if (baseReport.prescribed) "Course route" else "Calculated ideal route"), legWarnings = legWarnings(original))
         }
         return Result(candidate, reports)
     }
@@ -117,6 +126,7 @@ internal object DesktopIofCourseAnalysis {
 
     private fun calculate(info: ProtectedCourseInfo, type: RaceType, controls: List<EventControl>,
                           elevationLookup: (CourseGeoPoint) -> Double?, checkCancelled: () -> Unit): Calculated {
+        if (type == RaceType.ORIENTEERING) return measurePrescribedCourse(info, controls, elevationLookup, checkCancelled)
         val objects = info.courseObjects
         val start = objects.single { it.type == ProtectedCourseObjectType.START }
         val finish = objects.single { it.type == ProtectedCourseObjectType.FINISH }
@@ -186,6 +196,30 @@ internal object DesktopIofCourseAnalysis {
             controlPoints = info.controlPoints.map { it.copy(elevationMeters = sampling.elevation(CourseGeoPoint(it.latitude, it.longitude, it.elevationMeters)) ?: it.elevationMeters) },
             route = points.map { ProtectedCourseRoutePoint(it.latitude, it.longitude, it.elevationMeters) },
             sampledPointCount = points.size, appliedBindings = null), notice)
+    }
+
+    /** Measure each leg exactly once in the setter's order, including repeat visits and route bends. */
+    private fun measurePrescribedCourse(info: ProtectedCourseInfo, controls: List<EventControl>,
+                                        elevationLookup: (CourseGeoPoint) -> Double?, checkCancelled: () -> Unit): Calculated {
+        val locations = info.validatedPlacements()
+        val objects = info.appliedBindings?.orderedPlacementIds?.map(locations::getValue) ?: info.courseObjects
+        val sampling = DesktopCourseAnalysisSampling(info.route.map { CourseGeoPoint(it.latitude, it.longitude, it.elevationMeters) }, elevationLookup)
+        var length = 0.0
+        val samples = mutableListOf<CourseGeoPoint>()
+        objects.zipWithNext().forEachIndexed { index, (from, to) ->
+            checkCancelled()
+            val leg = DesktopCourseRouteSampler.sampledStraightLegPoints(from.geo(), to.geo(), sampling::elevation)
+            samples += if (index == 0) leg else leg.drop(1)
+            length += info.suppliedLegLengths.firstOrNull {
+                it.fromId == from.id && it.toId == to.id && (it.visitIndex == null || it.visitIndex == index + 1)
+            }?.lengthMeters ?: from.geo().distanceMetersTo(to.geo())
+        }
+        val order = ProtectedIdealOrderRules.formatControlIds(objects.filter { it.type.controlRole() != null }.map { it.id }, controls)
+        return Calculated(info.copy(idealOrder = order, lengthMeters = length.roundToInt(),
+            climbMeters = DesktopCourseRouteMetricsCalculator.climbMetersOrNull(samples)?.roundToInt(),
+            courseObjects = objects.map { it.copy(elevationMeters = sampling.elevation(it.geo()) ?: it.elevationMeters) },
+            route = samples.map { ProtectedCourseRoutePoint(it.latitude, it.longitude, it.elevationMeters) },
+            sampledPointCount = samples.size, appliedBindings = null), "Distance and climb follow the imported visit sequence.")
     }
 
     internal fun legWarnings(info: ProtectedCourseInfo): List<String> {

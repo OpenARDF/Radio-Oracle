@@ -420,7 +420,12 @@ object EventProjectEditor {
             "Unlock protected course data before activating ${courseMapping.category.name}."
         }
         val controlsById = projectFile.raceData.controls.associateBy { it.id }
+        val prescribed = courseMapping.category.effectiveRaceType(projectFile.raceData.race) == RaceType.ORIENTEERING
+        val visits = courseMapping.controlPoints.sortedBy { it.order }
         val mappedControlIds = when {
+            prescribed && visits.isNotEmpty() -> visits.map { it.controlId }
+            prescribed && courseMapping.publicControlIds.isNotEmpty() -> courseMapping.publicControlIds
+            prescribed && courseInfo?.appliedBindings != null -> courseInfo.appliedBindings.orderedControlIds
             courseInfo != null && courseInfo.controlPoints.isNotEmpty() -> courseInfo.controlPoints.map { it.controlId }
             courseMapping.publicControlIds.isNotEmpty() -> courseMapping.publicControlIds
             else -> courseMapping.controlPoints
@@ -431,7 +436,7 @@ object EventProjectEditor {
                             control.siCode == controlPoint.siCode && control.type == controlPoint.type
                         }?.id
                 }
-        }.filter(String::isNotBlank).distinct()
+        }.filter(String::isNotBlank).let { if (prescribed) it else it.distinct() }
         val resolvedControls = mappedControlIds.mapNotNull(controlsById::get)
         val controlPoints = resolvedControls.mapIndexed { index, control ->
             EventControlPoint(
@@ -440,7 +445,8 @@ object EventProjectEditor {
                 siCode = control.siCode,
                 type = control.type,
                 order = index + 1,
-                controlId = control.id
+                controlId = control.id,
+                randomOrder = prescribed && visits.getOrNull(index)?.randomOrder == true
             )
         }
         val controlPointsString = ControlPointRules.formatControlPoints(
@@ -448,7 +454,8 @@ object EventProjectEditor {
                 ControlPointDefinition(
                     siCode = controlPoint.siCode,
                     type = controlPoint.type,
-                    order = controlPoint.order
+                    order = controlPoint.order,
+                    randomOrder = controlPoint.randomOrder
                 )
             }
         )
@@ -666,7 +673,8 @@ object EventProjectEditor {
                 controlId = control.id,
                 siCode = definition.siCode,
                 type = definition.type,
-                order = definition.order
+                order = definition.order,
+                randomOrder = definition.randomOrder
             )
         }
         val controls = EventControlCatalog.mergeControls(
@@ -677,7 +685,9 @@ object EventProjectEditor {
             }
         )
         val formattedControlPoints = ControlPointRules.formatControlPoints(definitions)
-        val membershipChanged = categoryData.controlPoints.map { it.controlId }.toSet() != controlPoints.map { it.controlId }.toSet()
+        val membershipChanged = if (projectFile.raceData.race.raceType == RaceType.ORIENTEERING) {
+            categoryData.controlPoints.sortedBy { it.order }.map { it.controlId } != controlPoints.map { it.controlId }
+        } else categoryData.controlPoints.map { it.controlId }.toSet() != controlPoints.map { it.controlId }.toSet()
         require(!membershipChanged || categoryData.category.encryptedCourseInfo == null) {
             "Remove course protection before changing assigned controls, or edit and apply the protected course design."
         }
@@ -706,6 +716,7 @@ object EventProjectEditor {
         projectFile: EventProjectFile,
         categoryId: String,
         controlIds: List<String>,
+        anyOrderPositions: Set<Int> = emptySet(),
         controlPointIdFactory: (Int) -> String
     ): EventProjectFile {
         requireNotNull(projectFile.raceData.categoryOrCourseMapping(categoryId)) { "Category was not found: $categoryId" }
@@ -720,16 +731,13 @@ object EventProjectEditor {
                 controlId = control.id,
                 siCode = control.siCode,
                 type = control.type,
-                order = index + 1
+                order = index + 1,
+                randomOrder = index in anyOrderPositions
             )
         }
         val formattedControlPoints = ControlPointRules.formatControlPoints(
             controls.mapIndexed { index, control ->
-                ControlPointDefinition(
-                    siCode = control.siCode,
-                    type = control.type,
-                    order = index + 1
-                )
+                ControlPointDefinition(control.siCode, control.type, index + 1, index in anyOrderPositions)
             }
         )
 
@@ -1818,7 +1826,8 @@ object EventProjectEditor {
                     controlId = control.id,
                     siCode = definition.siCode,
                     type = definition.type,
-                    order = definition.order
+                    order = definition.order,
+                    randomOrder = definition.randomOrder
                 )
             }
             val updatedCategoryData = EventCategoryData(
@@ -1899,7 +1908,8 @@ object EventProjectEditor {
                 require(matches.size <= 1) { "SI ${definition.siCode} matches more than one existing control. Review Controls before importing." }
                 val existing = matches.singleOrNull()
                 require(existing == null || existing.type == definition.type ||
-                    (definition.type == ControlPointType.CONTROL && definition.siCode in preview.unspecifiedRoleSiCodes)) {
+                    (projectFile.raceData.race.raceType != RaceType.ORIENTEERING &&
+                        definition.type == ControlPointType.CONTROL && definition.siCode in preview.unspecifiedRoleSiCodes)) {
                     "SI ${definition.siCode} has a different explicit role in the XML. Review its role in Controls or correct the XML before importing."
                 }
                 val baseControl = existing ?: EventControlCatalog.controlForDefinition(projectFile.raceData.race.id, definition)
@@ -1938,7 +1948,7 @@ object EventProjectEditor {
                 val control = requireNotNull(resolvedControls[controlPoint.controlId]) {
                     "Imported course references an unknown control ID."
                 }
-                ControlPointDefinition(control.siCode, control.type, controlPoint.order)
+                ControlPointDefinition(control.siCode, control.type, controlPoint.order, controlPoint.randomOrder)
             }
             val updatedCategoryData = EventCategoryData(
                 category = imported.category.copy(

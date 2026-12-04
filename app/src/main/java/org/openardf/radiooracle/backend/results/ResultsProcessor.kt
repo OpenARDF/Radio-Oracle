@@ -962,7 +962,7 @@ object ResultsProcessor {
         result: Result,
         controlPointAliases: List<ControlPointAlias> = emptyList()
     ) {
-        applyCourseEvaluation(RaceType.ORIENTEERING, punches, controlPoints, result, controlPointAliases)
+        applyCourseEvaluation(RaceType.ORIENTEERING, punches, controlPoints.sortedBy { it.order }, result, controlPointAliases)
     }
 
     private fun applyCourseEvaluation(
@@ -980,7 +980,8 @@ object ResultsProcessor {
                 EvaluationControlPoint(
                     siCode = controlPoint.siCode,
                     type = controlPoint.type,
-                    label = aliasesByControlPointId[controlPoint.id]?.alias?.name
+                    label = aliasesByControlPointId[controlPoint.id]?.alias?.name,
+                    randomOrder = controlPoint.randomOrder
                 )
             }
         )

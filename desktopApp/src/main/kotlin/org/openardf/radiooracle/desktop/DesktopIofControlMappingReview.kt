@@ -1,5 +1,7 @@
 package org.openardf.radiooracle.desktop
 
+import org.openardf.radiooracle.shared.domain.RaceType
+
 import java.nio.file.Path
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.*
@@ -138,6 +140,7 @@ internal fun IofControlMappingReviewDialog(
     var mappings by remember(review) { mutableStateOf(review.mappings) }
     var useRouteBends by remember(review) { mutableStateOf(false) }
     var preparationError by remember(review) { mutableStateOf<String?>(null) }
+    val orienteering = review.transaction.baseProject.raceData.race.raceType == RaceType.ORIENTEERING
     val errors = remember(mappings, useRouteBends) {
         IofCourseControlMappings.errors(review.sources, mappings, useRouteBends)
     }
@@ -176,14 +179,14 @@ internal fun IofControlMappingReviewDialog(
                                 var expanded by remember { mutableStateOf(false) }
                                 OutlinedButton(onClick = { expanded = true }, enabled = !routePoint,
                                     modifier = Modifier.fillMaxWidth().testTag("xml-role-${row.sourceId}")) {
-                                    Text(if (routePoint) "Route point" else IofCourseControlMappings.typeLabel(row.pointType))
+                                    Text(if (routePoint) "Route point" else IofCourseControlMappings.typeLabel(row.pointType, orienteering))
                                 }
                                 DropdownMenu(expanded, { expanded = false }) {
-                                    IofCourseControlMappings.pointTypes.forEach { type ->
+                                    IofCourseControlMappings.pointTypes.filter { !orienteering || it != ProtectedCourseObjectType.BEACON && it != ProtectedCourseObjectType.SPECTATOR }.forEach { type ->
                                         DropdownMenuItem(onClick = {
                                             update(index, row.copy(pointType = type))
                                             expanded = false
-                                        }) { Text(IofCourseControlMappings.typeLabel(type)) }
+                                        }) { Text(IofCourseControlMappings.typeLabel(type, orienteering)) }
                                     }
                                 }
                             }

@@ -151,6 +151,41 @@ class DesktopCourseKmlImportTest {
             EventProjectEditor.addCategory(project, categoryId = "cat-$name", name = name)
         }
 
+    @Test
+    fun namedGpxVisitsAndRepeatedKmlVerticesKeepTheSettersOrder() {
+        val base = customCategoryProject(listOf("Blue"))
+        val project = base.copy(raceData = base.raceData.copy(race = base.raceData.race.copy(raceType = RaceType.ORIENTEERING)))
+        val vertices = listOf("Start" to -79.0, "32" to -78.998, "31" to -78.999, "32" to -78.998, "Finish" to -78.997)
+        val markers = vertices.distinct().joinToString("") { (name, lon) ->
+            "<Placemark><name>$name</name><Point><coordinates>$lon,35</coordinates></Point></Placemark>"
+        }
+        val coordinates = vertices.joinToString(" ") { (_, lon) -> "$lon,35" }
+        val kml = "<kml><Document>$markers<Placemark><name>Blue</name><LineString><coordinates>$coordinates</coordinates></LineString></Placemark></Document></kml>"
+        val gpx = "<gpx><rte><name>Blue</name>" + vertices.joinToString("") { (name, lon) ->
+            """<rtept lat="35" lon="$lon"><name>$name</name></rtept>"""
+        } + "</rte></gpx>"
+        for ((suffix, content) in listOf(".kml" to kml, ".gpx" to gpx)) {
+            val file = Files.createTempFile("orienteering-sprint", suffix)
+            try {
+                Files.writeString(file, content)
+                val (imported, summary) = DesktopCourseKmlImporter.importProtectedCourseInfo(file, project, null,
+                    createMissingControls = true, elevationProvider = { 100.0 })
+                assertEquals(1, summary.importedCategoryCount)
+                val categoryId = imported.raceData.categories.single().category.id
+                val applied = DesktopAuthoritativeCourseImport.prepare(imported, setOf(categoryId), null)
+                val race = applied.raceData
+                val visits = race.categories.single().controlPoints
+                assertEquals(listOf(32, 31, 32), visits.map { visit -> race.controls.single { it.id == visit.controlId }.siCode })
+                Files.writeString(file, if (suffix == ".kml") "<kml><Document>$markers</Document></kml>" else
+                    "<gpx>" + vertices.distinct().joinToString("") { (name, lon) -> """<wpt lat="35" lon="$lon"><name>$name</name></wpt>""" } + "</gpx>")
+                val reason = runCatching { DesktopCourseKmlImporter.importProtectedCourseInfo(file, project, null) }.exceptionOrNull()
+                assertTrue(reason?.message.orEmpty().contains("required visit order"))
+            } finally {
+                Files.deleteIfExists(file)
+            }
+        }
+    }
+
     private fun importCustomCategoryKml(
         kml: String,
         names: List<String>,

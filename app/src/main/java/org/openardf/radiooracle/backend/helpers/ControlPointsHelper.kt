@@ -88,7 +88,7 @@ object ControlPointsHelper {
     fun getStringFromControlPoints(controlPoints: List<ControlPoint>): String {
         return ControlPointRules.formatControlPoints(
             controlPoints.map { controlPoint ->
-                ControlPointDefinition(controlPoint.siCode, controlPoint.type, controlPoint.order)
+                ControlPointDefinition(controlPoint.siCode, controlPoint.type, controlPoint.order, controlPoint.randomOrder)
             }
         )
     }
@@ -100,7 +100,8 @@ object ControlPointsHelper {
             categoryId,
             siCode,
             type,
-            order
+            order,
+            randomOrder = randomOrder
         )
     }
 
@@ -168,12 +169,12 @@ object ControlPointsHelper {
         useAlias: Boolean
     ): String = controlPoints.joinToString(" ") { controlPointAlias ->
         val controlPoint = controlPointAlias.controlPoint
-        val base = if (useAlias && controlPointAlias.alias?.name != null) {
+        val base = if (!controlPoint.randomOrder && useAlias && controlPointAlias.alias?.name != null) {
             controlPointAlias.alias!!.name
         } else {
             controlPoint.siCode.toString()
         }
-        val marker = controlPoint.editMarkerFor(base, useAlias)
+        val marker = if (controlPoint.randomOrder) "*" else controlPoint.editMarkerFor(base, useAlias)
         ControlPointRules.formatEditableDisplayTokens(
             listOf(ControlPointDisplayToken(controlPoint.siCode, "$base$marker")),
             useAlias = true

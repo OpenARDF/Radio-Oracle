@@ -108,7 +108,9 @@ object DesktopCourseFileReader {
                     description = description,
                     displayLabel = displayLabel,
                     isVisible = isVisible,
-                    lineStyle = lineStylesByUrl[placemark.childText("styleUrl")?.trim()]
+                    lineStyle = lineStylesByUrl[placemark.childText("styleUrl")?.trim()],
+                    prescribedVisits = placemark.namedDescendants("Data")
+                        .firstOrNull { it.attributeText("name") == KML_PRESCRIBED_VISITS }?.childText("value")
                 )
                 return@repeat
             }
@@ -264,6 +266,9 @@ data class CourseControlPoint(
     val symbol: CoursePointSymbol? = null
 )
 
+/** Radio-Oracle stores the SI visit list alongside KML geometry, which cannot express IOF section boundaries. */
+internal const val KML_PRESCRIBED_VISITS = "RadioOraclePrescribedVisits"
+
 data class CourseRoute(
     val name: String,
     val points: List<CourseGeoPoint>,
@@ -271,7 +276,8 @@ data class CourseRoute(
     val description: String? = null,
     val displayLabel: String = name,
     val isVisible: Boolean = true,
-    val lineStyle: CourseLineStyle? = null
+    val lineStyle: CourseLineStyle? = null,
+    val prescribedVisits: String? = null
 )
 
 data class CourseLineStyle(

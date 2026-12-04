@@ -41,6 +41,7 @@ object CsvFormatGuides {
         setOf("category", "max_age"), listOf(
             "Use follows_race_presets=1. Older layouts with another value require race_type, time_limit_min and race_band. Race File settings remain authoritative.",
             "Controls are a comma-separated list inside one quoted field, for example \"31,32\". Control locations are not included.",
+            "For Orienteering, list every visit in order. Consecutive codes ending in * form one any-order section. In 31,42*,37*,31 both middle controls must be visited before returning to 31.",
             "Older semicolon-delimited files and supported headerless files remain accepted."
         )
     )

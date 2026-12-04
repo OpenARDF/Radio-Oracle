@@ -662,6 +662,10 @@ object IofXmlImports {
         val courseName = childText("Name")?.takeIf { it.isNotBlank() }
             ?: throw IofXmlImportException("CourseData course name missing at /CourseData/RaceCourseData/Course[${index + 1}].")
         warnUnsupportedCoursePresentationData(index, warnings)
+        val orienteering = race.raceType == RaceType.ORIENTEERING
+        require(!orienteering || children("CourseControl").none { it.child("Score") != null }) {
+            "Course $courseName uses score-O control values. Score-O scoring is not supported."
+        }
         val categoryId = idFactory("iof-course-category-$index-$courseName")
         val controlPoints = mutableListOf<EventControlPoint>()
         val controls = mutableListOf<EventControl>()
@@ -679,7 +683,7 @@ object IofXmlImports {
                 else -> node.attribute("type") ?: definition?.attribute("type") ?: "Control"
             }.let { if (mapping?.pointType?.controlRole() != null) "Control" else it }
             val name = definition?.childText("Name").orEmpty()
-            val role = mapping?.pointType?.controlRole() ?: ControlRoleLabelRules.inferredSpecialRole(name)
+            val role = if (orienteering) ControlPointType.CONTROL else mapping?.pointType?.controlRole() ?: ControlRoleLabelRules.inferredSpecialRole(name)
                 ?: ControlRoleLabelRules.inferredSpecialRole(code) ?: ControlPointType.CONTROL
             val objectType = when (type) {
                 "Start" -> ProtectedCourseObjectType.START
@@ -700,13 +704,14 @@ object IofXmlImports {
                 controls += control
                 controlPoints += EventControlPoint(
                     id = idFactory("iof-course-control-$categoryId-$visit"), categoryId = categoryId,
-                    siCode = control.siCode, type = role, order = controlPoints.size + 1, controlId = id)
+                    siCode = control.siCode, type = role, order = controlPoints.size + 1, controlId = id,
+                    randomOrder = orienteering && node.attribute("randomOrder") in listOf("true", "1"))
             }
             node.childText("LegLength")?.let { text ->
                 val length = text.toDoubleOrNull()
                 require(length != null && length.isFinite() && length >= 0) { "Invalid leg length for $code in $courseName." }
                 // A Start leg can describe the timed start to the start flag; preserve it separately.
-                legs += ProtectedCourseLegLength(previousId ?: "iof-time-start", id, length)
+                legs += ProtectedCourseLegLength(previousId ?: "iof-time-start", id, length, visit.takeIf { orienteering })
             }
             previousId = id
             val position = definition?.child("Position")
@@ -723,7 +728,8 @@ object IofXmlImports {
             lengthMeters = childText("Length")?.toDoubleOrNull()?.roundToInt(),
             climbMeters = childText("Climb")?.toDoubleOrNull()?.roundToInt(),
             route = objects.map { ProtectedCourseRoutePoint(it.latitude, it.longitude, it.elevationMeters) },
-            courseObjects = objects.distinctBy { it.id },
+            // Geometry can be shared by several visits to the same physical station.
+            courseObjects = if (orienteering) objects else objects.distinctBy { it.id },
             controlPoints = objects.filter { it.type.controlRole() != null }.distinctBy { it.id }.map {
                 ProtectedCourseControlPoint(it.id, it.label, it.latitude, it.longitude,
                     requireNotNull(it.type.controlRole()), it.elevationMeters)

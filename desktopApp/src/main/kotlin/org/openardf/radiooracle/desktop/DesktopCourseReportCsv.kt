@@ -39,7 +39,8 @@ data class DesktopCourseReportRow(
     val courseName: String,
     val lengthMeters: Int?,
     val climbMeters: Int?,
-    val siControlCodes: List<Int>
+    val siControlCodes: List<Int>,
+    val anyOrderPositions: Set<Int> = emptySet()
 )
 
 object DesktopCourseReportCsv {
@@ -55,9 +56,8 @@ object DesktopCourseReportCsv {
         val candidates = raceData.categories.mapNotNull { categoryData ->
             val categoryId = categoryData.category.id
             val protectedCourseInfo = protectedCourseInfoByCategoryId[categoryId]
-            val siControlCodes = categoryData.assignedSiControlCodes(projectFile)
-                .distinct()
-                .sorted()
+            val visits = categoryData.assignedSiControlCodes(projectFile)
+            val siControlCodes = if (raceData.race.raceType == RaceType.ORIENTEERING) visits else visits.distinct().sorted()
             if (siControlCodes.isEmpty()) {
                 return@mapNotNull null
             }
@@ -82,11 +82,14 @@ object DesktopCourseReportCsv {
                     ?: categoryData.category.climbMeters.takeIf {
                         categoryData.category.lengthMeters > 0 || it > 0
                     },
-                siControlCodes = siControlCodes
+                siControlCodes = siControlCodes,
+                anyOrderPositions = if (raceData.race.raceType == RaceType.ORIENTEERING) {
+                    categoryData.controlPoints.sortedBy { it.order }.mapIndexedNotNull { index, visit -> index.takeIf { visit.randomOrder } }.toSet()
+                } else emptySet()
             )
         }
         val uniqueRoutes = candidates
-            .groupBy(DesktopCourseReportCandidate::siControlCodes)
+            .groupBy { it.siControlCodes to it.anyOrderPositions }
             .map { (_, matches) ->
                 matches.maxWithOrNull(
                     compareBy<DesktopCourseReportCandidate> { it.metricCompleteness }
@@ -106,7 +109,8 @@ object DesktopCourseReportCsv {
                 courseName = "${prefix}_${index + 1}",
                 lengthMeters = route.lengthMeters,
                 climbMeters = route.climbMeters,
-                siControlCodes = route.siControlCodes
+                siControlCodes = route.siControlCodes,
+                anyOrderPositions = route.anyOrderPositions
             )
         }
     }
@@ -129,7 +133,7 @@ object DesktopCourseReportCsv {
                         add(row.courseName)
                         add(row.lengthMeters?.let(::kilometersText).orEmpty())
                         add(row.climbMeters?.toString().orEmpty())
-                        addAll(row.siControlCodes.map(Int::toString))
+                        addAll(row.siControlCodes.mapIndexed { index, code -> if (index in row.anyOrderPositions) "$code*" else code.toString() })
                         repeat(controlColumnCount - row.siControlCodes.size) { add("") }
                     }.toCsvLine()
                 )
@@ -167,8 +171,10 @@ private data class DesktopCourseReportCandidate(
     val categoryData: EventCategoryData,
     val lengthMeters: Int?,
     val climbMeters: Int?,
-    val siControlCodes: List<Int>
+    val siControlCodes: List<Int>,
+    val anyOrderPositions: Set<Int>
 ) {
+
     val metricCompleteness: Int
         get() = listOf(lengthMeters, climbMeters).count { it != null }
 }

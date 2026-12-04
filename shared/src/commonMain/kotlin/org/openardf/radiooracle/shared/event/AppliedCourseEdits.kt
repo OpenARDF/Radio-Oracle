@@ -1,5 +1,7 @@
 package org.openardf.radiooracle.shared.event
 
+import org.openardf.radiooracle.shared.domain.RaceType
+
 import org.openardf.radiooracle.shared.domain.ControlPointType
 
 /** Keeps accepted geometry attached to control IDs when catalog details or course membership change. */
@@ -61,8 +63,12 @@ object AppliedCourseEdits {
     fun reassign(race: EventRaceData, data: EventCategoryData): EventCategoryData {
         val info = data.category.courseInfo ?: return data
         val binding = info.appliedBindings ?: return data
-        val assigned = data.controlPoints.map { it.controlId }.ifEmpty { data.publicControlIds }
-        if (assigned.toSet() == binding.controls.map { it.controlId }.toSet()) return data
+        val prescribed = race.race.raceType == RaceType.ORIENTEERING
+        val visits = if (prescribed) data.controlPoints.sortedBy { it.order } else data.controlPoints
+        val assigned = visits.map { it.controlId }.ifEmpty { data.publicControlIds }
+        val sameCourse = if (prescribed) assigned == binding.orderedControlIds
+            else assigned.toSet() == binding.controls.map { it.controlId }.toSet()
+        if (sameCourse) return data
         if (assigned.isEmpty()) return data.copy(category = data.category.copy(
             courseInfo = null, idealOrder = null, encryptedIdealOrder = null, lengthMeters = 0, climbMeters = 0))
         val sources = (race.categories + race.courseMappings).mapNotNull {
@@ -85,25 +91,55 @@ object AppliedCourseEdits {
         }
         val oldPoints = info.validatedPlacements()
         val byPlacement = binding.controls.associateBy { it.placementId }
-        val retainedOrder = binding.orderedPlacementIds.mapNotNull { id ->
-            byPlacement[id]?.controlId?.takeIf { it in assigned } ?: id.takeIf { it !in byPlacement }
-        }.toMutableList()
-        val added = assigned.distinct().filter { it !in retainedOrder }
-        // Keep existing mandatory visits and their order; add new controls before the terminal beacon/finish.
-        val terminal = retainedOrder.indexOfFirst { id -> controls[id]?.type == org.openardf.radiooracle.shared.domain.ControlPointType.BEACON ||
-            oldPoints[id]?.type == ProtectedCourseObjectType.FINISH }.takeIf { it >= 0 } ?: retainedOrder.size
-        retainedOrder.addAll(terminal, added)
-        val objects = oldPoints.values.filter { it.type.controlRole() == null } + points
+        val order = if (prescribed) {
+            revisedPrescribedOrder(binding.orderedPlacementIds.map { byPlacement[it]?.controlId ?: it }, oldPoints, assigned)
+        } else {
+            val retainedOrder = binding.orderedPlacementIds.mapNotNull { id ->
+                byPlacement[id]?.controlId?.takeIf { it in assigned } ?: id.takeIf { it !in byPlacement }
+            }.toMutableList()
+            val added = assigned.distinct().filter { it !in retainedOrder }
+            // Keep existing mandatory visits and their order; add new controls before the terminal beacon/finish.
+            val terminal = retainedOrder.indexOfFirst { id -> controls[id]?.type == ControlPointType.BEACON ||
+                oldPoints[id]?.type == ProtectedCourseObjectType.FINISH }.takeIf { it >= 0 } ?: retainedOrder.size
+            retainedOrder.addAll(terminal, added)
+            retainedOrder
+        }
+        val objects = oldPoints.values.filter { it.type.controlRole() == null && (!prescribed || it.id in order) } + points
         require(objects.map { it.id }.distinct().size == objects.size) { "Course placement IDs conflict with assigned control IDs." }
         val updated = prepare(info.copy(
             // The old route and its metrics describe a different course. Analyzer calculates the new ideal route.
             route = emptyList(), lengthMeters = null, climbMeters = null, sampledPointCount = 0,
+            suppliedLegLengths = if (prescribed) emptyList() else info.suppliedLegLengths,
             idealOrder = "", controlPoints = points.map { ProtectedCourseControlPoint(it.id, it.label, it.latitude, it.longitude,
                 it.type.controlRole()!!, it.elevationMeters, it.speedFactor, it.description) }, courseObjects = objects,
             resultControlLabelsById = emptyMap()
-        ), race.controls, points.associate { it.id to it.id }, retainedOrder, "catalog-edit")
+        ), race.controls, points.associate { it.id to it.id }, order, "catalog-edit")
         return data.copy(category = data.category.copy(courseInfo = updated,
             idealOrder = null, encryptedIdealOrder = null, lengthMeters = 0, climbMeters = 0))
+    }
+
+    /** A mandatory bend stays on its original directed leg, including the occurrence when a leg repeats. */
+    private fun revisedPrescribedOrder(oldOrder: List<String>, oldPoints: Map<String, ProtectedCourseObjectPoint>,
+                                      assigned: List<String>): List<String> {
+        val waypoints = oldPoints.filterValues { it.type == ProtectedCourseObjectType.WAYPOINT }.keys
+        val bendsByLeg = mutableMapOf<Pair<String, String>, ArrayDeque<List<String>>>()
+        var previous: String? = null
+        val pending = mutableListOf<String>()
+        for (id in oldOrder) {
+            if (id in waypoints) pending += id else {
+                previous?.let { bendsByLeg.getOrPut(it to id) { ArrayDeque() }.addLast(pending.toList()) }
+                pending.clear()
+                previous = id
+            }
+        }
+        val endpoints = oldOrder.filter { oldPoints[it]?.type == ProtectedCourseObjectType.START } +
+            assigned + oldOrder.filter { oldPoints[it]?.type == ProtectedCourseObjectType.FINISH }
+        return buildList {
+            endpoints.forEachIndexed { index, id ->
+                if (index > 0) addAll(bendsByLeg[endpoints[index - 1] to id]?.removeFirstOrNull().orEmpty())
+                add(id)
+            }
+        }
     }
 
     /** Explicit repair for a known current-format race; ordinary file loading never calls this. */

@@ -24,6 +24,9 @@
 
 package org.openardf.radiooracle.shared
 
+import org.openardf.radiooracle.shared.files.IofXmlImports
+import org.openardf.radiooracle.shared.event.EventProjectFactory
+import org.openardf.radiooracle.shared.event.EventProjectEditor
 import junit.framework.TestCase.assertEquals
 import org.openardf.radiooracle.backend.room.entity.Alias
 import org.openardf.radiooracle.backend.room.entity.Category
@@ -297,6 +300,28 @@ class EventModelMappersTest {
         assertEquals("S 1 2 F", roundTripCategory.idealOrder)
         assertEquals(0, roundTripCategory.courseInfo?.controlPoints?.size)
         assertEquals(0, roundTripCategory.courseInfo?.route?.size)
+    }
+
+    @Test
+    fun preservesOrienteeringVisitIdsAndAnyOrderSectionsThroughRoom() {
+        val base = EventProjectFactory.createEmptyProject("race", "Foot-O", "2026-05-31T10:00")
+        val project = base.copy(raceData = base.raceData.copy(race = base.raceData.race.copy(raceType = RaceType.ORIENTEERING)))
+        val xml = """<CourseData iofVersion="3.0"><Event><Name>Foot-O</Name></Event><RaceCourseData>
+            <Course><Name>Blue</Name><CourseControl><Control>80</Control></CourseControl>
+            <CourseControl randomOrder="true"><Control>31</Control></CourseControl>
+            <CourseControl randomOrder="true"><Control>45</Control></CourseControl>
+            <CourseControl><Control>80</Control></CourseControl></Course>
+            <ClassCourseAssignment><ClassName>Blue</ClassName><CourseName>Blue</CourseName></ClassCourseAssignment>
+            </RaceCourseData></CourseData>"""
+        val preview = IofXmlImports.courseData(xml, project.raceData.race).parsedData
+        val imported = EventProjectEditor.importIofCourseData(project, preview).projectFile
+        val room = imported.raceData.toRoomRaceData()
+        val visits = room.categories.single().controlPoints
+        assertEquals(4, visits.map { it.id }.distinct().size)
+        assertEquals(listOf(80, 31, 45, 80), visits.map { it.siCode })
+        val recovered = room.toEventRaceData().categories.single().controlPoints.sortedBy { it.order }
+        assertEquals(listOf(false, true, true, false), recovered.map { it.randomOrder })
+        assertEquals(recovered.first().controlId, recovered.last().controlId)
     }
 
     @Test

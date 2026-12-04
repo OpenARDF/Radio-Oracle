@@ -39,10 +39,10 @@ import kotlin.test.assertTrue
 
 class EventProjectFileTest {
     @Test
-    fun defaultsToCurrentSchemaAndAppName() {
+    fun defaultsToCompatibleBaseSchemaAndAppName() {
         val projectFile = EventProjectFile(raceData = raceData())
 
-        assertEquals(EventProjectFileFormat.CURRENT_SCHEMA_VERSION, projectFile.schemaVersion)
+        assertEquals(EventProjectFileFormat.BASE_SCHEMA_VERSION, projectFile.schemaVersion)
         assertEquals("Radio-Oracle", projectFile.appName)
         assertTrue(projectFile.isSupportedSchema())
     }
@@ -79,7 +79,7 @@ class EventProjectFileTest {
         val encoded = EventProjectFileJson.encode(original)
         val decoded = EventProjectFileJson.decode(encoded)
 
-        assertTrue(encoded.contains("\"schemaVersion\": ${EventProjectFileFormat.CURRENT_SCHEMA_VERSION}"))
+        assertTrue(encoded.contains("\"schemaVersion\": ${EventProjectFileFormat.BASE_SCHEMA_VERSION}"))
         assertTrue(encoded.contains("\"appName\": \"Radio-Oracle\""))
         assertTrue(encoded.contains("\"resultsScoringRevision\": ${EventResultScoringFormat.CURRENT_REVISION}"))
         assertTrue(encoded.contains("\"courseAnalyzerSpeedCompensationFactor\": 1.0"))
@@ -198,7 +198,7 @@ class EventProjectFileTest {
     fun refusesProjectFilesWithUnsupportedSchemaVersions() {
         val encoded = EventProjectFileJson.encode(EventProjectFile(raceData = raceData()))
             .replace(
-                "\"schemaVersion\": ${EventProjectFileFormat.CURRENT_SCHEMA_VERSION}",
+                "\"schemaVersion\": ${EventProjectFileFormat.BASE_SCHEMA_VERSION}",
                 "\"schemaVersion\": ${EventProjectFileFormat.CURRENT_SCHEMA_VERSION + 1}"
             )
 
@@ -249,9 +249,9 @@ class EventProjectFileTest {
     @Test
     fun rejectsObsoleteFilesAndMissingControlCatalogs() {
         val encoded = EventProjectFileJson.encode(EventProjectFile(raceData = raceData()))
-        for (version in 1 until EventProjectFileFormat.CURRENT_SCHEMA_VERSION) {
+        for (version in 1 until EventProjectFileFormat.BASE_SCHEMA_VERSION) {
             assertFailsWith<IllegalArgumentException> {
-                EventProjectFileJson.decode(encoded.replace("\"schemaVersion\": ${EventProjectFileFormat.CURRENT_SCHEMA_VERSION}", "\"schemaVersion\": $version"))
+                EventProjectFileJson.decode(encoded.replace("\"schemaVersion\": ${EventProjectFileFormat.BASE_SCHEMA_VERSION}", "\"schemaVersion\": $version"))
             }
         }
         val tree = kotlinx.serialization.json.Json.parseToJsonElement(encoded) as kotlinx.serialization.json.JsonObject

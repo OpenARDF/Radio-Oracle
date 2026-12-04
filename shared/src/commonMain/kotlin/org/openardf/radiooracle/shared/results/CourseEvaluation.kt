@@ -49,7 +49,8 @@ data class EvaluationControlPoint(
      */
     val scored: Boolean = type == ControlPointType.CONTROL,
     /** Public or display label used to distinguish sprint S, B, and fast-loop controls. */
-    val label: String? = null
+    val label: String? = null,
+    val randomOrder: Boolean = false
 )
 
 /** Punch definition reduced to the fields needed by the course evaluator. */
@@ -60,12 +61,13 @@ data class EvaluationPunch(
 
 /** Builds evaluator inputs from the race-level catalog, the authoritative source for station code and role. */
 fun EventRaceData.evaluationControlPoints(categoryData: EventCategoryData): List<EvaluationControlPoint> =
-    EventControlCatalog.assignedControls(categoryData, controls).map { control ->
+    EventControlCatalog.mapAssignedVisits(categoryData, controls) { visit, control ->
         EvaluationControlPoint(
             siCode = control.siCode,
             type = control.type,
             scored = control.scored,
-            label = control.publicLabel ?: control.label
+            label = control.publicLabel ?: control.label,
+            randomOrder = visit.randomOrder
         )
     }
 
@@ -174,16 +176,23 @@ object CourseEvaluator {
         controlPoints: List<EvaluationControlPoint>
     ): CourseEvaluation {
         val statuses = MutableList(punches.size) { PunchStatus.UNKNOWN }
-        var controlPointIndex = 0
+        var nextVisit = 0
         var points = 0
-
+        // Count visits, not distinct stations. A punch can satisfy only the current section.
+        val remaining = mutableMapOf<Int, Int>()
         for ((punchIndex, punch) in punches.withIndex()) {
-            if (controlPointIndex >= controlPoints.size) {
-                break
+            if (remaining.isEmpty()) {
+                if (nextVisit == controlPoints.size) break
+                val first = controlPoints[nextVisit++]
+                remaining[first.siCode] = 1
+                while (first.randomOrder && controlPoints.getOrNull(nextVisit)?.randomOrder == true) {
+                    val code = controlPoints[nextVisit++].siCode
+                    remaining[code] = remaining.getOrElse(code) { 0 } + 1
+                }
             }
-
-            if (punch.siCode == controlPoints[controlPointIndex].siCode) {
-                controlPointIndex++
+            val count = remaining[punch.siCode]
+            if (count != null && punch.type == SIRecordType.CONTROL) {
+                if (count == 1) remaining.remove(punch.siCode) else remaining[punch.siCode] = count - 1
                 points++
                 statuses[punchIndex] = PunchStatus.VALID
             } else {

@@ -144,7 +144,8 @@ object EventValidationRules {
                             org.openardf.radiooracle.shared.course.ControlPointDefinition(
                                 siCode = resolvedControl?.siCode ?: it.siCode,
                                 type = resolvedControl?.type ?: it.type,
-                                order = it.order
+                                order = it.order,
+                                randomOrder = it.randomOrder
                             )
                         }
                     }

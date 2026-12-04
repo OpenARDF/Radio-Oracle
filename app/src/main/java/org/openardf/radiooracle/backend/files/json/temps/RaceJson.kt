@@ -63,7 +63,8 @@ data class CategoryJson(
 /** JSON DTO for one control point in a category course. */
 data class ControlPointJson(
     val si_code: Int,
-    val control_type: ControlPointType
+    val control_type: ControlPointType,
+    val random_order: Boolean? = null
 )
 
 /** JSON DTO for one control-point alias in a race payload. */

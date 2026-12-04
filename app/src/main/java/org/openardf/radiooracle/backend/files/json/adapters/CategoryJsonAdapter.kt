@@ -57,8 +57,8 @@ class CategoryJsonAdapter(val raceId: UUID) {
             category_race_type = null,
             category_time_limit = "",
             category_band = null,
-            category_control_points = categoryData.controlPoints.map { cp ->
-                ControlPointJson(cp.siCode, cp.type)
+            category_control_points = categoryData.controlPoints.sortedBy { it.order }.map { cp ->
+                ControlPointJson(cp.siCode, cp.type, true.takeIf { cp.randomOrder })
             }
         )
     }
@@ -74,7 +74,8 @@ class CategoryJsonAdapter(val raceId: UUID) {
                 catId,
                 json.si_code,
                 ControlPointType.CONTROL,
-                index
+                index,
+                randomOrder = json.random_order == true
             )
         }
 

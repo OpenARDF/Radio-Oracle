@@ -115,7 +115,7 @@ data class EventCategoryDetails(
             if (!useAliases || raceType == RaceType.ORIENTEERING) {
                 return ControlPointRules.formatControlPoints(
                     sortedControlPoints.zip(sortedControls).map { (controlPoint, control) ->
-                        ControlPointDefinition(control.siCode, control.type, controlPoint.order)
+                        ControlPointDefinition(control.siCode, control.type, controlPoint.order, controlPoint.randomOrder)
                     }
                 )
             }

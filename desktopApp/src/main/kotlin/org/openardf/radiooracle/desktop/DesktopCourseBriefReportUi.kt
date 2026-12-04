@@ -66,7 +66,7 @@ internal fun CourseBriefReportSection(report: DesktopCourseBriefReport, imported
         Text("Horizontal length: ${DesktopCourseAnalyzer.summaryLengthText(report.horizontalLengthMeters)}")
         Text("Total climb: ${DesktopCourseAnalyzer.summaryClimbText(report.climbMeters)}")
         Text("Effective length: ${DesktopCourseAnalyzer.summaryLengthText(report.effectiveLengthMeters)}")
-        Text("${if (importedRoute) "Imported order" else "Ideal order"}: ${report.idealOrder.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "Unavailable"}")
+        Text("${if (report.prescribed) "Required control order" else if (importedRoute) "Imported order" else "Ideal order"}: ${report.idealOrder.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "Unavailable"}")
         report.estimatedIdealSeconds?.let { seconds ->
             val pace = report.assumedPaceMinutesPerKm?.let { " (${String.format(Locale.ROOT, "%.1f", it)} min/km)" }.orEmpty()
             Text("${if (importedRoute) "Estimated time" else "Estimated ideal time"}: ${DesktopCourseAnalyzer.summaryDurationText(seconds)}$pace")
@@ -85,7 +85,7 @@ private fun CourseBriefLegDistanceTable(report: DesktopCourseBriefReport) {
         Modifier.fillMaxWidth().testTag("course-report-leg-table-${report.categoryId}"),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        Text("Ideal route legs", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.subtitle2)
+        Text(if (report.prescribed) "Course legs" else "Ideal route legs", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.subtitle2)
         Text(
             "Each distance follows the ideal route between the listed course objects, including any mandatory bends.",
             style = MaterialTheme.typography.caption

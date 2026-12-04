@@ -36,6 +36,7 @@ import org.openardf.radiooracle.backend.room.database.MIGRATION_12_13
 import org.openardf.radiooracle.backend.room.database.MIGRATION_13_14
 import org.openardf.radiooracle.backend.room.database.MIGRATION_14_15
 import org.openardf.radiooracle.backend.room.database.MIGRATION_15_16
+import org.openardf.radiooracle.backend.room.database.MIGRATION_16_17
 import org.openardf.radiooracle.backend.shared.toEventCategory
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -91,7 +92,8 @@ class ARDFRepository private constructor(context: Context) {
             MIGRATION_12_13,
             MIGRATION_13_14,
             MIGRATION_14_15,
-            MIGRATION_15_16
+            MIGRATION_15_16,
+            MIGRATION_16_17
         )
         .build()
 

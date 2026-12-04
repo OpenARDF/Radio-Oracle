@@ -142,11 +142,11 @@ class AppliedCourseBindingsTest {
         project = EventProjectEditor.updateCategoryCourseInfo(project, "m21", applied())
         val text = EventProjectFileJson.encode(project.copy(schemaVersion = 6))
         val plain = EventProjectFileJson.decode(text)
-        assertEquals(EventProjectFileFormat.CURRENT_SCHEMA_VERSION, plain.schemaVersion)
+        assertEquals(EventProjectFileFormat.BASE_SCHEMA_VERSION, plain.schemaVersion)
         assertEquals(applied(), plain.raceData.categories.single().category.courseInfo)
         assertFalse(EventProjectFileFormat.isSupportedSchema(999))
         assertFailsWith<IllegalArgumentException> {
-            EventProjectFileJson.decode(text.replace("\"schemaVersion\": ${EventProjectFileFormat.CURRENT_SCHEMA_VERSION}", "\"schemaVersion\": 999"))
+            EventProjectFileJson.decode(text.replace("\"schemaVersion\": ${EventProjectFileFormat.BASE_SCHEMA_VERSION}", "\"schemaVersion\": 999"))
         }
         val encrypted = EventProjectEditor.updateCategoryEncryptedCourseInfo(project, "m21",
             ProtectedCourseCipher.encryptCourseInfo(applied(), "fixture-password"))

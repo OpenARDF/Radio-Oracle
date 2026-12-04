@@ -1,7 +1,9 @@
 package org.openardf.radiooracle.desktop
 
+import org.openardf.radiooracle.shared.domain.RaceType
 import kotlinx.coroutines.CancellationException
 import org.openardf.radiooracle.shared.event.EventCategoryData
+import org.openardf.radiooracle.shared.event.EventControlCatalog
 import org.openardf.radiooracle.shared.event.EventProjectFile
 import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
 import org.openardf.radiooracle.shared.event.effectiveLengthMeters
@@ -20,7 +22,8 @@ internal data class DesktopCourseBriefReport(
     val legWarnings: List<String> = emptyList(),
     val assumedPaceMinutesPerKm: Double? = null,
     val elevationProfile: DesktopCourseElevationProfileSummary? = null,
-    val idealRouteLegs: List<DesktopCourseBriefLeg> = emptyList()
+    val idealRouteLegs: List<DesktopCourseBriefLeg> = emptyList(),
+    val prescribed: Boolean = false
 )
 
 /** A displayed course-object leg; mandatory waypoints shape its distance but never become table rows. */
@@ -64,8 +67,13 @@ internal object DesktopCourseBriefReports {
         elevationLookup: (CourseGeoPoint) -> Double?, importedRoute: Boolean = false, checkCancelled: () -> Unit = {}
     ): DesktopCourseBriefReport {
         val category = data.category
+        val prescribed = project.raceData.race.raceType == RaceType.ORIENTEERING
         val fallback = DesktopCourseBriefReport(
             category.id, category.name,
+            prescribed = prescribed,
+            idealOrder = if (prescribed) EventControlCatalog.mapAssignedVisits(data, project.raceData.controls) { visit, control ->
+                if (visit.randomOrder) "${control.siCode} (any order)" else control.siCode.toString()
+            } else emptyList(),
             horizontalLengthMeters = category.lengthMeters.takeIf { it > 0 },
             climbMeters = category.climbMeters.takeIf { category.lengthMeters > 0 || it > 0 }
         )
@@ -83,7 +91,7 @@ internal object DesktopCourseBriefReports {
                     importedRoute, checkCancelled).let { refreshed ->
                     refreshed.copy(notice = listOfNotNull(calculated.notice,
                         refreshed.notice.takeIf { refreshed.routeMap == null }).joinToString(" "),
-                        routeMap = refreshed.routeMap?.copy(title = "Calculated ideal route"))
+                        routeMap = refreshed.routeMap?.copy(title = if (prescribed) "Course route" else "Calculated ideal route"))
                 }
             }
             val summary = DesktopCourseAnalyzer.analyze(
@@ -102,10 +110,11 @@ internal object DesktopCourseBriefReports {
                 if (reviewedIof) info.lengthMeters else section.routeLengthMeters,
                 if (reviewedIof) info.climbMeters else section.climbMeters,
                 if (reviewedIof) info.effectiveLengthMeters() else section.effectiveLengthMeters,
-                section.routeOrder.takeIf { importedRoute || reviewedIof || summary.calculatedRouteSection != null }.orEmpty(),
+                if (prescribed) fallback.idealOrder else section.routeOrder.takeIf { importedRoute || reviewedIof || summary.calculatedRouteSection != null }.orEmpty(),
                 section.estimatedIdealSeconds.takeIf { (importedRoute || summary.calculatedRouteSection != null) && (!reviewedIof || DesktopIofCourseAnalysis.legWarnings(info).isEmpty()) },
-                section.routeMap?.copy(title = if (importedRoute) "Imported route" else if (summary.calculatedRouteSection != null) "Ideal order" else "Stored route"),
+                section.routeMap?.copy(title = if (prescribed) "Course route" else if (importedRoute) "Imported route" else if (summary.calculatedRouteSection != null) "Ideal order" else "Stored route"),
                 notice = when {
+                    prescribed -> "Distance and climb follow the prescribed visits. Any-order sections are drawn in file order."
                     reviewedIof -> "Showing the accepted IOF route and retained XML leg distances. " +
                         if (DesktopIofCourseAnalysis.legWarnings(info).isEmpty()) "Legs differing from straight lines by 3 m or less are treated as straight lines."
                         else "Terrain detours have unknown geometry; climb is estimated where elevations are available."
@@ -115,6 +124,7 @@ internal object DesktopCourseBriefReports {
                     summary.hasMissingCalculatedRouteElevationData -> "Some route elevations are estimated between known points."
                     else -> null
                 },
+                prescribed = prescribed,
                 legWarnings = if (reviewedIof) DesktopIofCourseAnalysis.legWarnings(info) else emptyList(),
                 assumedPaceMinutesPerKm = 1000.0 / (60.0 * summary.speedModel.effectiveSpeedMetersPerSecond),
                 elevationProfile = section.elevationProfile.takeIf { it.isNotEmpty() }?.let {
