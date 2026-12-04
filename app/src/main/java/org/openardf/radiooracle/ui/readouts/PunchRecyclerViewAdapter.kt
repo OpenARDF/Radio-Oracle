@@ -84,8 +84,9 @@ class PunchRecyclerViewAdapter(
             }
 
             else -> {
-                if (raceType == RaceType.ORIENTEERING) holder.punchOrder.text = visitNumbers.getOrNull(position)?.toString().orEmpty()
-                else holder.punchOrder.setInvariantNumber(position)
+                // An unmatched Orienteering punch has no course visit number.
+                val order = if (raceType == RaceType.ORIENTEERING) visitNumbers.getOrNull(position) else position
+                holder.punchOrder.setInvariantNumber(order)
                 holder.punchSiCode.text = formatControlCode(item)
                 holder.punchStatus.text = when (item.punch.punchStatus) {
                     PunchStatus.VALID -> context.getString(R.string.punch_status_valid)
