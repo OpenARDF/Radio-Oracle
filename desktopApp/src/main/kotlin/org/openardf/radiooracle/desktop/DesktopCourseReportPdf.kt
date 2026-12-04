@@ -121,7 +121,7 @@ internal object DesktopCourseReportPdf {
         val detailsTop = top - CourseHeaderHeight
         appendMetrics(block.metrics, detailsTop)
         if (report.idealRouteLegs.isNotEmpty()) {
-            appendLegTable(report.idealRouteLegs, Left + MetricsWidth + ColumnGap, detailsTop)
+            appendLegTable(report, Left + MetricsWidth + ColumnGap, detailsTop)
         }
 
         val detailsBottom = detailsTop - block.detailsHeight
@@ -148,13 +148,8 @@ internal object DesktopCourseReportPdf {
         add("Total climb: ${DesktopCourseAnalyzer.summaryClimbText(report.climbMeters)}")
         add("Effective length: ${DesktopCourseAnalyzer.summaryLengthText(report.effectiveLengthMeters)}")
         val order = report.idealOrder.takeIf { it.isNotEmpty() }?.joinToString(" -> ") ?: "Unavailable"
-        addAll(wrap("Ideal order: $order", 58))
-        report.estimatedIdealSeconds?.let { seconds ->
-            val pace = report.assumedPaceMinutesPerKm
-                ?.let { " (${String.format(Locale.ROOT, "%.1f", it)} min/km)" }
-                .orEmpty()
-            add("Estimated ideal time: ${DesktopCourseAnalyzer.summaryDurationText(seconds)}$pace")
-        }
+        addAll(wrap("${report.orderKind.label}: $order", 58))
+        report.estimatedTimeText?.let { add(it) }
     }
 
     private fun noteLines(report: DesktopCourseBriefReport): List<NoteLine> = buildList {
@@ -162,12 +157,13 @@ internal object DesktopCourseReportPdf {
         report.notice?.let { notice -> wrap(notice, 125).forEach { add(NoteLine(it, warning = false)) } }
     }
 
-    private fun StringBuilder.appendLegTable(legs: List<DesktopCourseBriefLeg>, left: Double, top: Double) {
-        appendText(left, top - 7.0, 6, "Ideal route legs - course-object distances include mandatory bends", bold = true)
+    private fun StringBuilder.appendLegTable(report: DesktopCourseBriefReport, left: Double, top: Double) {
+        val legs = report.idealRouteLegs
+        appendText(left, top - 7.0, 6, "${report.legsTitle} - course-object distances include mandatory bends", bold = true)
         val tableTop = top - LegTitleHeight
         val legWidth = LegTableWidth - 61.0
         val widths = listOf(legWidth, 61.0)
-        val headers = listOf("Ideal-order leg", "Distance")
+        val headers = listOf(report.legLabel, "Distance")
         val headerBottom = tableTop - TableHeaderHeight
         appendLine("0.90 0.90 0.90 rg")
         appendLine("${number(left)} ${number(headerBottom)} ${number(LegTableWidth)} ${number(TableHeaderHeight)} re f")

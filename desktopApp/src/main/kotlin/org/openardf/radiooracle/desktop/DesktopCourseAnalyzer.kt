@@ -154,7 +154,9 @@ data class DesktopCourseAnalysisSection(
     val ruleChecks: List<DesktopCourseGoodnessMetric> = emptyList(),
     val elevationProfile: List<DesktopCourseElevationProfilePoint>,
     val routeMap: DesktopCourseRouteMap?,
-    val elevationMarkers: List<DesktopCourseElevationProfileMarker> = emptyList()
+    val elevationMarkers: List<DesktopCourseElevationProfileMarker> = emptyList(),
+    /** The displayed sequence matches the selected optimum, before any Practice direction exception. */
+    val isIdealOrder: Boolean = false
 )
 
 data class DesktopCourseElevationProfileSummary(
@@ -921,6 +923,7 @@ object DesktopCourseAnalyzer {
                     routeOrder = listOf("Calculated ideal route matches ${routeSource.lowerRouteLabel}"),
                     routeOrderLabel = "Result",
                     summaryOnly = true,
+                    isIdealOrder = practiceDirectionNote == null,
                     comparisonLengthMeters = null,
                     comparisonLengthLabel = "Comparison length",
                     straightLineMeters = null,
@@ -952,6 +955,7 @@ object DesktopCourseAnalyzer {
                         includeWaitAnalysis = includeWaitAnalysis
                     ),
                     routeOrder = calculatedRouteStopLabels(calculatedRouteStops, includeFinish = true),
+                    isIdealOrder = practiceDirectionNote == null,
                     routeOrderLabel = "Route order (${routeSource.lowerLabel} fox numbering)",
                     secondaryRouteOrder = calculatedRouteStopLabels(labeledCalculatedRouteStops, includeFinish = true),
                     secondaryRouteOrderLabel = "Route order (calculated fox numbering)",
@@ -1011,6 +1015,9 @@ object DesktopCourseAnalyzer {
                     else providedSectionExplanation(routeSource, analysis, includeWaitAnalysis),
                 routeOrderLabel = if (raceType == RaceType.ORIENTEERING) "Required control order" else "Route order",
                 routeOrder = providedOrder,
+                // Compare physical controls, including the spectator and beacon, independently of map labels.
+                isIdealOrder = practiceDirectionNote == null && calculatedRoute != null &&
+                    providedControls.map { it.id } == calculatedRoute.controls.map { it.control.id },
                 comparisonLengthMeters = analysis.comparisonLengthMeters.roundToInt(),
                 comparisonLengthLabel = analysis.measurementLabel,
                 straightLineMeters = providedStraightLineMeters,

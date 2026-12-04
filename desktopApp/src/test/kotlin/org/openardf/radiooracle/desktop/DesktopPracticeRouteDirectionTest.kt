@@ -82,6 +82,9 @@ class DesktopPracticeRouteDirectionTest {
         val calculated = requireNotNull(summary.calculatedRouteSection)
         assertTrue(calculated.summaryOnly)
         assertTrue(calculated.explanation.contains("Practice direction exception"))
+        val report = DesktopCourseBriefReports.build(project, emptyMap(), elevationLookup = flat).single()
+        assertEquals(CourseReportOrder.SPECIFIED, report.orderKind)
+        assertFalse(report.followsIdealRoute)
         assertTrue(summary.courseRecommendation.paragraph.contains("not the shortest route found"))
         assertTrue(summary.summaryExplanation.contains("Practice direction exception"))
         assertTrue(summary.goodnessMetrics.groups.flatMap { it.metrics }
