@@ -67,7 +67,9 @@ internal object DesktopIofControlMappingReview {
     /** Preview and acceptance must protect the same stations, including assignments on retained courses. */
     fun stageCourses(base: EventProjectFile, data: IofCourseDataPreview,
                      replacement: DesktopIofCourseSetReplacement, password: String?): DesktopControlImportPruneResult {
-        val imported = EventProjectEditor.importIofCourseData(base, data, replacement.categoryIds).projectFile
+        val imported = EventProjectEditor.importIofCourseData(base, data, replacement.categoryIds) {
+            it.storedCourseInfo(password)
+        }.projectFile
         val project = refreshSharedNames(base, imported, data.reviewedControlNames, password)
         val assignedIds = (project.raceData.categories + project.raceData.courseMappings).flatMap { course ->
             course.publicControlIds + course.controlPoints.map { it.controlId }

@@ -168,7 +168,10 @@ class ARDFRepository private constructor(context: Context) {
         val race = requireNotNull(getRace(raceId))
         val native = getCategoryDataForRace(raceId)
         val current = RaceData(race, native, getAliasesByRace(raceId), emptyList(), emptyList()).toEventRaceData()
-        val resolved = preview.resolveControlIds(current)
+        // Room replaces active categories by name; other courses keep their station placements.
+        val names = preview.categories.map { it.category.name }.toSet()
+        val replacedIds = current.categories.filter { it.category.name in names }.map { it.category.id }.toSet()
+        val resolved = preview.resolveControlIds(current, replacedIds)
         val catalog = EventControlCatalog.mergeControls(resolved.controls, current.controls)
         if (race.portableCourseData == null) {
             // Older Room rows can carry parser IDs from before the first portable catalog was saved.

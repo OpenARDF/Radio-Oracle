@@ -23,6 +23,36 @@ class IofCourseControlMappingsTest {
         </CourseData>
     """.trimIndent()
 
+    private fun importCourses(base: EventProjectFile, input: String) =
+        EventProjectEditor.importIofCourseData(base, IofXmlImports.courseData(input, base.raceData.race).parsedData).projectFile
+
+    @Test fun reimportRetainsOnlyTheMatchingStationHeightWhenXmlOmitsAltitude() {
+        val input = xml("123")
+        val saved = importCourses(project(), input.replace("lng=\"-78.01\"", "lng=\"-78.01\" alt=\"180.18\""))
+        fun stationHeights(inputXml: String): List<Double?> {
+            val race = importCourses(saved, inputXml).raceData
+            return (race.categories + race.courseMappings).flatMap { data ->
+                val info = requireNotNull(data.category.courseInfo)
+                listOf(info.controlPoints.single().elevationMeters, info.courseObjects[1].elevationMeters, info.route[1].elevationMeters)
+            }
+        }
+        assertEquals(List(6) { 180.18 }, stationHeights(input))
+        assertEquals(List(6) { 191.0 }, stationHeights(input.replace("lng=\"-78.01\"", "lng=\"-78.01\" alt=\"191\"")))
+        assertEquals(List(6) { null }, stationHeights(xml("124"))) // Different station at the same point.
+        assertEquals(List(6) { null }, stationHeights(input.replace("-78.01", "-78.02"))) // All old courses replaced.
+    }
+
+    @Test fun movedStationStillAssignedToARetainedCourseBlocksTheImport() {
+        val input = xml("123")
+        val saved = importCourses(project(), input)
+        val before = EventProjectFileJson.encode(saved)
+        val conflict = input.replace("W21", "W35").replace("-78.01", "-78.011")
+        val error = assertFailsWith<IllegalArgumentException> { importCourses(saved, conflict) }
+        assertContains(error.message.orEmpty(), "SI 123")
+        assertContains(error.message.orEmpty(), "coordinates")
+        assertEquals(before, EventProjectFileJson.encode(saved))
+    }
+
     @Test fun aliasesReachSchemaValidatedReviewAndOneMappingFeedsEveryCourse() {
         val original = project()
         val sources = IofXmlImports.validatedCourseControlSources(xml(), IofXmlSchemaResource.loadBundledSchema())

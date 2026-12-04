@@ -8,6 +8,12 @@ fun ProtectedCourseInfo.placements(): List<ProtectedCourseObjectPoint> = courseO
         it.latitude, it.longitude, it.elevationMeters, it.speedFactor, it.description)
 }
 
+/** Route samples have no station ID. Only use a vertex height when every visit there agrees. */
+fun List<ProtectedCourseObjectPoint>.knownVertexElevations(): Map<Pair<Double, Double>, Double> =
+    groupBy { it.latitude to it.longitude }.mapNotNull { (position, visits) ->
+        visits.map { it.elevationMeters }.distinct().singleOrNull()?.let { position to it }
+    }.toMap()
+
 fun ControlPointType.placementType(): ProtectedCourseObjectType = when (this) {
     ControlPointType.CONTROL -> ProtectedCourseObjectType.CONTROL
     ControlPointType.BEACON -> ProtectedCourseObjectType.BEACON
