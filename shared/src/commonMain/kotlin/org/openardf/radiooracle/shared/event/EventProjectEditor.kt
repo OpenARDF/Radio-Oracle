@@ -1877,7 +1877,8 @@ object EventProjectEditor {
     fun importIofCourseData(
         projectFile: EventProjectFile,
         preview: IofCourseDataPreview,
-        replacedIofCourseIds: Set<String> = emptySet()
+        replacedIofCourseIds: Set<String> = emptySet(),
+        courseInfo: (EventCategory) -> ProtectedCourseInfo? = EventCategory::courseInfo
     ): IofCourseDataImportOutcome {
         val duplicateImportNames = preview.categories
             .groupBy { StandardCategoryRules.normalizedCategoryName(it.category.name) }
@@ -1886,8 +1887,12 @@ object EventProjectEditor {
         require(duplicateImportNames.isEmpty()) {
             "Duplicate category names in IOF CourseData import: ${duplicateImportNames.joinToString()}."
         }
-        val resolved = preview.resolveControlIds(projectFile.raceData)
         val replacementState = prepareIofCourseSetReplacement(projectFile, preview, replacedIofCourseIds)
+        val replacedIds = replacedIofCourseIds + preview.categories.mapNotNull { imported ->
+            val index = replacementState.categories.indexOfCategoryImportName(imported.category.name)
+            replacementState.categories.getOrNull(index)?.category?.id
+        }
+        val resolved = preview.resolveControlIds(projectFile.raceData, replacedIds, courseInfo)
         var nextCategoryOrder = (projectFile.raceData.categories.maxOfOrNull { it.category.order } ?: -1) + 1
         val activeIds = replacementState.activeIds
         val categories = replacementState.categories

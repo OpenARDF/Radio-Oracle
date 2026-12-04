@@ -168,6 +168,27 @@ class DesktopIofCourseAnalysisTest {
         assertEquals(beforeReport, EventProjectFileJson.encode(updated))
     }
 
+    @Test fun reviewedReimportKeepsStationHeightsWhileSamplingInterveningTerrain() {
+        for (type in listOf(RaceType.CLASSIC, RaceType.ORIENTEERING)) {
+            val base = project().let { it.copy(raceData = it.raceData.copy(race = it.raceData.race.copy(raceType = type))) }
+            fun prepare(source: EventProjectFile, input: String, terrain: Double): EventProjectFile {
+                val parsed = IofXmlImports.courseData(input, source.raceData.race).parsedData
+                val imported = EventProjectEditor.importIofCourseData(source, parsed).projectFile
+                val names = parsed.categories.map { it.category.name }
+                val ids = imported.raceData.categories.filter { it.category.name in names }.map { it.category.id }.toSet()
+                return DesktopIofCourseAnalysis.prepare(imported, ids, null, elevationLookup = { terrain }).project
+            }
+            val saved = prepare(base, xml(), 180.18)
+            val updated = prepare(saved, xml().replace("W21", "W35"), 181.62)
+            val info = updated.raceData.categories.single { it.category.name == "W35" }.category.courseInfo!!
+            val station = info.controlPoints.single { it.longitude == -78.999 }
+            assertEquals(180.18, station.elevationMeters!!, 0.0)
+            assertEquals(station.elevationMeters, info.courseObjects.single { it.id == station.controlId }.elevationMeters)
+            assertEquals(180.18, info.route.first { it.longitude == station.longitude }.elevationMeters!!, 0.0)
+            assertTrue(info.route.any { it.longitude in -78.9999..-78.9991 && it.elevationMeters == 181.62 })
+        }
+    }
+
     @Test fun importsPositionsClassAssignmentsAndLegsIntoOneReviewedCourseWithoutChangingRace() {
         val original = project()
         val before = EventProjectFileJson.encode(original)

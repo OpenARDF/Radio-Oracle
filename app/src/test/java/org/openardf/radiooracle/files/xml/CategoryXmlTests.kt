@@ -35,6 +35,7 @@ import org.openardf.radiooracle.backend.files.constants.DataType
 import org.openardf.radiooracle.backend.files.processors.IofXmlProcessor
 import org.openardf.radiooracle.backend.room.ARDFRepository
 import org.openardf.radiooracle.backend.room.entity.Race
+import org.openardf.radiooracle.backend.shared.toEventCategory
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertThrows
@@ -98,6 +99,32 @@ class CategoryXmlTests {
         assertEquals(33, cpB[5].siCode)
         assertEquals(31, cpB[6].siCode)
         assertEquals(100, cpB[7].siCode)
+    }
+
+    @Test
+    fun reimportKeepsSavedStationHeightAndRejectsAConflictingRoomCourse() = runTest {
+        val context = RuntimeEnvironment.getApplication()
+        ARDFRepository.initialize(context)
+        DataProcessor.initialize(context)
+        val processor = DataProcessor.get()
+        val race = Race()
+        processor.createRace(race)
+        suspend fun importCourse(name: String, position: String) {
+            val xml = """<CourseData iofVersion="3.0"><Event><Name>Test</Name></Event><RaceCourseData>
+                <Control><Id>123</Id><Position $position/></Control>
+                <Course><Name>$name</Name><CourseControl><Control>123</Control></CourseControl></Course>
+                </RaceCourseData></CourseData>"""
+            processor.saveDataImportWrapper(IofXmlProcessor.importCategories(xml.byteInputStream(), race, context))
+        }
+        val position = "lat='36.09' lng='-79.02'"
+        importCourse("Original", "$position alt='180.18'")
+        importCourse("New", position)
+        val saved = processor.getCategoryDataForRace(race.id)
+        val station = saved.single { it.category.name == "New" }.category.toEventCategory().courseInfo!!.controlPoints.single()
+        assertEquals(180.18, station.elevationMeters!!, 0.0)
+        val failure = runCatching { importCourse("New", "lat='36.10' lng='-79.02'") }.exceptionOrNull()
+        assertEquals(IllegalArgumentException::class.java, failure?.javaClass)
+        assertEquals(saved, processor.getCategoryDataForRace(race.id))
     }
 
     @Test

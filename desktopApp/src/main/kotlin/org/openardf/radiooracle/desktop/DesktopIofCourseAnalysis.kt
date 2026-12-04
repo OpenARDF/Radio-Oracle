@@ -126,11 +126,26 @@ internal object DesktopIofCourseAnalysis {
 
     private fun calculate(info: ProtectedCourseInfo, type: RaceType, controls: List<EventControl>,
                           elevationLookup: (CourseGeoPoint) -> Double?, checkCancelled: () -> Unit): Calculated {
-        if (type == RaceType.ORIENTEERING) return measurePrescribedCourse(info, controls, elevationLookup, checkCancelled)
+        val objects = info.courseObjects
+        // An IOF vertex may carry an explicit or retained station height. Terrain fills the gaps
+        // between those vertices, including the interior samples used to calculate climb.
+        val vertexHeights = objects.knownVertexElevations()
+        val sampling = DesktopCourseAnalysisSampling(info.route.map { CourseGeoPoint(it.latitude, it.longitude, it.elevationMeters) }) {
+            vertexHeights[it.latitude to it.longitude] ?: elevationLookup(it)
+        }
+        val result = if (type == RaceType.ORIENTEERING) measurePrescribedCourse(info, controls, sampling, checkCancelled)
+            else calculateRadioCourse(info, type, controls, sampling, checkCancelled)
+        return result.copy(info = result.info.copy(
+            courseObjects = result.info.courseObjects.map { it.copy(elevationMeters = it.elevationMeters ?: sampling.elevation(it.geo())) },
+            controlPoints = info.controlPoints.map { it.copy(elevationMeters = it.elevationMeters ?: sampling.elevation(CourseGeoPoint(it.latitude, it.longitude))) }
+        ))
+    }
+
+    private fun calculateRadioCourse(info: ProtectedCourseInfo, type: RaceType, controls: List<EventControl>,
+                                     sampling: DesktopCourseAnalysisSampling, checkCancelled: () -> Unit): Calculated {
         val objects = info.courseObjects
         val start = objects.single { it.type == ProtectedCourseObjectType.START }
         val finish = objects.single { it.type == ProtectedCourseObjectType.FINISH }
-        val sampling = DesktopCourseAnalysisSampling(info.route.map { CourseGeoPoint(it.latitude, it.longitude, it.elevationMeters) }, elevationLookup)
         val bends = DesktopMandatoryCourseLegs.from(info)
         fun legObjects(from: ProtectedCourseObjectPoint, to: ProtectedCourseObjectPoint): List<ProtectedCourseObjectPoint> =
             listOf(from) + DesktopMandatoryCourseLegs.between(from.geo(), to.geo(), bends).map { bend ->
@@ -192,18 +207,16 @@ internal object DesktopIofCourseAnalysis {
             if (legWarnings(info).isNotEmpty()) add("XML distances are retained and used for matching legs in either direction. Other legs use straight-line distance. Drawn lines and elevation profiles do not describe unknown detours; climb is an estimate and the route needs a terrain check.")
         }.joinToString(" ")
         return Calculated(info.copy(idealOrder = order, lengthMeters = horizontal, climbMeters = climb,
-            courseObjects = orderedWithBends.map { it.copy(elevationMeters = sampling.elevation(it.geo()) ?: it.elevationMeters) },
-            controlPoints = info.controlPoints.map { it.copy(elevationMeters = sampling.elevation(CourseGeoPoint(it.latitude, it.longitude, it.elevationMeters)) ?: it.elevationMeters) },
+            courseObjects = orderedWithBends,
             route = points.map { ProtectedCourseRoutePoint(it.latitude, it.longitude, it.elevationMeters) },
             sampledPointCount = points.size, appliedBindings = null), notice)
     }
 
     /** Measure each leg exactly once in the setter's order, including repeat visits and route bends. */
     private fun measurePrescribedCourse(info: ProtectedCourseInfo, controls: List<EventControl>,
-                                        elevationLookup: (CourseGeoPoint) -> Double?, checkCancelled: () -> Unit): Calculated {
+                                        sampling: DesktopCourseAnalysisSampling, checkCancelled: () -> Unit): Calculated {
         val locations = info.validatedPlacements()
         val objects = info.appliedBindings?.orderedPlacementIds?.map(locations::getValue) ?: info.courseObjects
-        val sampling = DesktopCourseAnalysisSampling(info.route.map { CourseGeoPoint(it.latitude, it.longitude, it.elevationMeters) }, elevationLookup)
         var length = 0.0
         val samples = mutableListOf<CourseGeoPoint>()
         objects.zipWithNext().forEachIndexed { index, (from, to) ->
@@ -217,7 +230,7 @@ internal object DesktopIofCourseAnalysis {
         val order = ProtectedIdealOrderRules.formatControlIds(objects.filter { it.type.controlRole() != null }.map { it.id }, controls)
         return Calculated(info.copy(idealOrder = order, lengthMeters = length.roundToInt(),
             climbMeters = DesktopCourseRouteMetricsCalculator.climbMetersOrNull(samples)?.roundToInt(),
-            courseObjects = objects.map { it.copy(elevationMeters = sampling.elevation(it.geo()) ?: it.elevationMeters) },
+            courseObjects = objects,
             route = samples.map { ProtectedCourseRoutePoint(it.latitude, it.longitude, it.elevationMeters) },
             sampledPointCount = samples.size, appliedBindings = null), "Distance and climb follow the imported visit sequence.")
     }
