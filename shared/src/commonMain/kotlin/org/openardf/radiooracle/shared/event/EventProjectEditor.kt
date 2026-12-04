@@ -571,6 +571,7 @@ object EventProjectEditor {
 
     /** Clears all category course fields while keeping category names and competitor assignments. */
     fun removeAllAssignedCategoryControls(projectFile: EventProjectFile): EventProjectFile {
+        projectFile.raceData.race.raceType.requireManualCourseEditing()
         val categories = projectFile.raceData.categories.map { data ->
             data.copy(
                 category = data.category.copy(
@@ -650,6 +651,7 @@ object EventProjectEditor {
         controlPointsText: String,
         controlPointIdFactory: (Int) -> String
     ): EventProjectFile {
+        projectFile.raceData.race.raceType.requireManualCourseEditing()
         val categoryData = projectFile.raceData.categoryOrCourseMapping(categoryId)
             ?: throw IllegalArgumentException("Category was not found: $categoryId")
 
@@ -685,9 +687,7 @@ object EventProjectEditor {
             }
         )
         val formattedControlPoints = ControlPointRules.formatControlPoints(definitions)
-        val membershipChanged = if (projectFile.raceData.race.raceType == RaceType.ORIENTEERING) {
-            categoryData.controlPoints.sortedBy { it.order }.map { it.controlId } != controlPoints.map { it.controlId }
-        } else categoryData.controlPoints.map { it.controlId }.toSet() != controlPoints.map { it.controlId }.toSet()
+        val membershipChanged = categoryData.controlPoints.map { it.controlId }.toSet() != controlPoints.map { it.controlId }.toSet()
         require(!membershipChanged || categoryData.category.encryptedCourseInfo == null) {
             "Remove course protection before changing assigned controls, or edit and apply the protected course design."
         }
@@ -713,6 +713,18 @@ object EventProjectEditor {
 
     /** Returns a copy of the Race File with a category course replaced by exact stored control IDs. */
     fun replaceCategoryAssignedControls(
+        projectFile: EventProjectFile,
+        categoryId: String,
+        controlIds: List<String>,
+        anyOrderPositions: Set<Int> = emptySet(),
+        controlPointIdFactory: (Int) -> String
+    ): EventProjectFile {
+        projectFile.raceData.race.raceType.requireManualCourseEditing()
+        return replaceImportedCategoryVisits(projectFile, categoryId, controlIds, anyOrderPositions, controlPointIdFactory)
+    }
+
+    /** Commits the exact station sequence and section flags accepted from a course file. */
+    fun replaceImportedCategoryVisits(
         projectFile: EventProjectFile,
         categoryId: String,
         controlIds: List<String>,

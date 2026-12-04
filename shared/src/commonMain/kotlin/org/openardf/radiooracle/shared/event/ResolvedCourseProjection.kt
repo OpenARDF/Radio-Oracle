@@ -23,6 +23,10 @@ object ResolvedCourseProjection {
         }
         val assigned = category.controlPoints.map { it.controlId }.ifEmpty { category.publicControlIds }
         require(assigned.toSet() == bindings.controls.map { it.controlId }.toSet()) { "Applied course bindings differ from category assignments." }
+        if (race.race.raceType == org.openardf.radiooracle.shared.domain.RaceType.ORIENTEERING) {
+            val visits = category.controlPoints.sortedBy { it.order }.map { it.controlId }.ifEmpty { category.publicControlIds }
+            require(visits == bindings.orderedControlIds) { "Applied geometry differs from the imported visit order for ${category.category.name}." }
+        }
         bindings.controls.forEach { bound ->
             val control = requireNotNull(race.controls.singleOrNull { it.id == bound.controlId }) { "An applied race control is missing or ambiguous." }
             val resolved = CourseControlResolver.resolve(control, listOf(info))

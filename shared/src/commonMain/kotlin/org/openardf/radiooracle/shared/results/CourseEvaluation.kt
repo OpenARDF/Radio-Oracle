@@ -32,6 +32,7 @@ import org.openardf.radiooracle.shared.domain.SIRecordType
 import org.openardf.radiooracle.shared.event.ControlRoleLabelRules
 import org.openardf.radiooracle.shared.event.EventCategoryData
 import org.openardf.radiooracle.shared.event.EventControlCatalog
+import org.openardf.radiooracle.shared.event.EventAliasPunch
 import org.openardf.radiooracle.shared.event.EventRaceData
 
 /** Control definition reduced to the fields needed by the course evaluator. */
@@ -52,6 +53,16 @@ data class EvaluationControlPoint(
     val label: String? = null,
     val randomOrder: Boolean = false
 )
+
+/** Share the scorer's occurrence matching with readout displays and finish tickets. */
+fun EventRaceData.prescribedVisitNumbers(categoryId: String?, punches: List<EventAliasPunch>): List<Int?> {
+    if (race.raceType != RaceType.ORIENTEERING) return emptyList()
+    val category = categories.firstOrNull { it.category.id == categoryId } ?: return emptyList()
+    return CourseEvaluator.evaluate(race.raceType, punches.map { EvaluationPunch(it.punch.siCode, it.punch.punchType) },
+        evaluationControlPoints(category)).visitNumbers
+}
+
+fun prescribedPunchLabel(visit: Int?, siCode: Int): String = visit?.let { "$it ($siCode)" } ?: siCode.toString()
 
 /** Punch definition reduced to the fields needed by the course evaluator. */
 data class EvaluationPunch(
@@ -75,7 +86,9 @@ fun EventRaceData.evaluationControlPoints(categoryData: EventCategoryData): List
 data class CourseEvaluation(
     val points: Int,
     val resultStatus: ResultStatus,
-    val punchStatuses: List<PunchStatus>
+    val punchStatuses: List<PunchStatus>,
+    /** One-based imported visit matched by each punch. Extra punches have no course number. */
+    val visitNumbers: List<Int?> = emptyList()
 )
 
 /** Shared evaluator for ARDF/orienteering course completion rules. */
@@ -179,20 +192,26 @@ object CourseEvaluator {
         var nextVisit = 0
         var points = 0
         // Count visits, not distinct stations. A punch can satisfy only the current section.
-        val remaining = mutableMapOf<Int, Int>()
+        val visitNumbers = MutableList<Int?>(punches.size) { null }
+        val remaining = mutableMapOf<Int, ArrayDeque<Int>>()
+        fun queueVisit() {
+            val visit = controlPoints[nextVisit++]
+            remaining.getOrPut(visit.siCode) { ArrayDeque() }.addLast(nextVisit)
+        }
         for ((punchIndex, punch) in punches.withIndex()) {
             if (remaining.isEmpty()) {
                 if (nextVisit == controlPoints.size) break
-                val first = controlPoints[nextVisit++]
-                remaining[first.siCode] = 1
+                val first = controlPoints[nextVisit]
+                queueVisit()
                 while (first.randomOrder && controlPoints.getOrNull(nextVisit)?.randomOrder == true) {
-                    val code = controlPoints[nextVisit++].siCode
-                    remaining[code] = remaining.getOrElse(code) { 0 } + 1
+                    queueVisit()
                 }
             }
-            val count = remaining[punch.siCode]
-            if (count != null && punch.type == SIRecordType.CONTROL) {
-                if (count == 1) remaining.remove(punch.siCode) else remaining[punch.siCode] = count - 1
+            val queue = remaining[punch.siCode]
+            val visit = queue?.firstOrNull()
+            if (visit != null && controlPoints[visit - 1].type == ControlPointType.CONTROL && punch.type == SIRecordType.CONTROL) {
+                visitNumbers[punchIndex] = queue.removeFirst()
+                if (queue.isEmpty()) remaining.remove(punch.siCode)
                 points++
                 statuses[punchIndex] = PunchStatus.VALID
             } else {
@@ -203,7 +222,8 @@ object CourseEvaluator {
         return CourseEvaluation(
             points = points,
             resultStatus = if (points == controlPoints.size) ResultStatus.OK else ResultStatus.MISPUNCHED,
-            punchStatuses = statuses
+            punchStatuses = statuses,
+            visitNumbers = visitNumbers
         )
     }
 

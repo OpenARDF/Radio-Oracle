@@ -41,6 +41,7 @@ object EventCourseDrafts {
     }
 
     fun edit(project: EventProjectFile, transform: (EventProjectFile) -> EventProjectFile): EventProjectFile {
+        project.raceData.race.raceType.requireManualCourseEditing()
         val started = start(project)
         requireCurrent(started)
         val before = candidate(started)

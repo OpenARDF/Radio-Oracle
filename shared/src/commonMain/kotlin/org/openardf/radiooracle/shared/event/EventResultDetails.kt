@@ -24,9 +24,9 @@
 
 package org.openardf.radiooracle.shared.event
 
+import org.openardf.radiooracle.shared.results.prescribedVisitNumbers
 import org.openardf.radiooracle.shared.domain.ResultStatus
 import org.openardf.radiooracle.shared.domain.RaceType
-import org.openardf.radiooracle.shared.domain.SIRecordType
 import org.openardf.radiooracle.shared.domain.toResultStatusCode
 import org.openardf.radiooracle.shared.results.EventResultPlacement
 import org.openardf.radiooracle.shared.time.DurationFormatter
@@ -64,6 +64,7 @@ data class EventResultDetails(
                 fromReadout(
                     readoutData = readoutData,
                     categoryId = category?.id ?: resultCategoryId,
+                    visits = raceData.prescribedVisitNumbers(resultCategoryId, readoutData.punches),
                     categoryName = category?.name ?: resultCategoryId?.let { "Unknown category" } ?: "Uncategorized",
                     competitorName = competitor.fullName(),
                     raceType = raceData.race.raceType,
@@ -84,7 +85,8 @@ data class EventResultDetails(
             competitorName: String,
             raceType: RaceType,
             useAliases: Boolean,
-            controlLabelsByCode: Map<Int, String>
+            controlLabelsByCode: Map<Int, String>,
+            visits: List<Int?> = emptyList()
         ): EventResultDetails {
             val result = readoutData.result
             val blocksScoreAndRunTime = readoutData.blocksScoreAndRunTimeDisplay()
@@ -104,17 +106,7 @@ data class EventResultDetails(
                 } else {
                     DurationFormatter.secondsToFormattedString(result.runTimeSeconds, useMinutes = false)
                 },
-                punchCodesText = readoutData.punches
-                    .filter { it.punch.punchType == SIRecordType.CONTROL }
-                    .joinToString(", ") { aliasPunch ->
-                        if (raceType != RaceType.ORIENTEERING && useAliases) {
-                            controlLabelsByCode[aliasPunch.punch.siCode]
-                                ?: aliasPunch.alias?.name
-                                ?: aliasPunch.punch.siCode.toString()
-                        } else {
-                            aliasPunch.punch.siCode.toString()
-                        }
-                    },
+                punchCodesText = readoutData.displayPunchCodes(", ", raceType, useAliases, controlLabelsByCode, visits),
                 hasWarning = readoutData.hasReadoutWarning()
             )
         }

@@ -187,6 +187,34 @@ class DesktopCourseKmlImportTest {
     }
 
     @Test
+    fun separateEndpointsDoNotReversePrescribedControlOrder() {
+        val base = customCategoryProject(listOf("Blue"))
+        val project = base.copy(raceData = base.raceData.copy(race = base.raceData.race.copy(raceType = RaceType.ORIENTEERING)))
+        val file = Files.createTempFile("prescribed-control-line", ".gpx")
+        try {
+            Files.writeString(file, """<gpx>
+                <wpt lat="35" lon="-78.995"><name>Start</name></wpt>
+                <wpt lat="35" lon="-79.001"><name>Finish</name></wpt>
+                <rte><name>Blue</name>
+                <rtept lat="35" lon="-79"><name>53</name></rtept>
+                <rtept lat="35" lon="-78.998"><name>42</name></rtept>
+                <rtept lat="35" lon="-78.996"><name>31</name></rtept>
+                </rte></gpx>""")
+            val (imported, summary) = DesktopCourseKmlImporter.importProtectedCourseInfo(file, project, null,
+                createMissingControls = true, elevationProvider = { 100.0 })
+            assertEquals(1, summary.importedCategoryCount)
+            val race = imported.raceData
+            val data = race.categories.single()
+            assertEquals(listOf(53, 42, 31), EventControlCatalog.assignedControls(data, race.controls).map { it.siCode })
+            val stops = requireNotNull(data.category.courseInfo).courseObjects
+            assertEquals(-78.995, stops.first().longitude, 0.000001)
+            assertEquals(-79.001, stops.last().longitude, 0.000001)
+        } finally {
+            Files.deleteIfExists(file)
+        }
+    }
+
+    @Test
     fun longClosedKmzLineIsAnOrienteeringCourse() {
         val base = customCategoryProject(listOf("Blue"))
         val project = base.copy(raceData = base.raceData.copy(race = base.raceData.race.copy(raceType = RaceType.ORIENTEERING)))
