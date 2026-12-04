@@ -17,4 +17,4 @@ Orienteering races now keep the imported control order through scoring and resul
 
 ## Standards review
 
-IOF CourseData uses the standard `CourseControl.randomOrder` attribute for consecutive visits that may be completed in either order. ARDF JSON race and result exports carry the same instruction in an optional `random_order` field on a category control. Ordinary ordered courses omit it. The current upstream schema has no equivalent field. Publication requires a linked standards proposal under the [project’s compatibility policy](standards-compatibility-policy.md).
+Standards review outcome is **standards-pr-linked**. IOF CourseData uses the standard `CourseControl.randomOrder` attribute for consecutive visits that may be completed in any order within a section. ARDF JSON race and result exports carry the same instruction in an optional `random_order` field on a category control. Ordinary ordered courses omit it. The upstream proposal documents its use for Orienteering. [ARDF JSON proposal #10](https://github.com/AROB-CR/radio-o-standards/pull/10)
