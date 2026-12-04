@@ -147,13 +147,9 @@ object ProtectedIdealOrderRules {
         allowUncatalogedNumericControls: Boolean,
         missingControlMessage: (String) -> String
     ): EventControl {
-        controlsByStoredLabel[this]?.let { stored ->
-            // A hidden historical label must not shadow the current station's visible SI number.
-            if (EventControlCatalog.displayLabel(stored) != this) {
-                controlsByPublicLabel[this]?.takeIf { it.siCode.toString() == this }?.let { return it }
-            }
-            return stored
-        }
+        // Saved orders use stored labels, even after a fox moves to another SI number.
+        // formatControlIds selects an unambiguous label for a new station reusing that number.
+        controlsByStoredLabel[this]?.let { return it }
         if (matches(numericToken)) {
             val controlCode = toIntOrNull()
             require(controlCode != null && controlCode > 0) {

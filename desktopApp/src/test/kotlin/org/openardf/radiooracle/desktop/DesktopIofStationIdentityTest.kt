@@ -30,6 +30,10 @@ class DesktopIofStationIdentityTest {
             project = project.withStoredCourseInfo(course.category.id, info, null)
         }
         val fox = project.raceData.controls.single { it.siCode == 121 }
+        // A manually entered ideal order can predate the station edit and have no applied geometry.
+        project = EventProjectEditor.addCategory(project, "manual", "Manual")
+        project = EventProjectEditor.replaceCategoryAssignedControls(project, "manual", listOf(fox.id)) { "manual-$it" }
+        project = EventProjectEditor.updateCategoryIdealOrder(project, "manual", "121")
         return EventProjectFileJson.normalizedForStorage(CourseControlEdits.prepareStationCode(project, fox.id, 221, null))
     }
 
@@ -73,14 +77,18 @@ class DesktopIofStationIdentityTest {
         assertEquals(base.raceData.categories, reopened.raceData.categories.filter { it.category.id in oldIds })
         val station = reopened.raceData.controls.single { it.siCode == if (remap) 221 else 121 }
         assertEquals(remap, station.id == fox.id)
-        assertEquals(listOf(station.id), ProtectedIdealOrderRules.resolveControlIds(station.siCode.toString(), reopened.raceData.controls))
+        val savedOrder = reopened.raceData.categories.single { it.category.id == "manual" }.category.storedIdealOrder(null)
+        assertEquals("121", savedOrder)
+        assertEquals(221, ProtectedIdealOrderRules.firstControlCode(savedOrder, reopened.raceData.controls))
         // The normal station editor enforces unique stored labels on subsequent SI changes.
         CourseControlEdits.prepareStationCode(reopened, station.id, 231, null)
         assertEquals(!remap, reopened.raceData.controls.any { it.siCode == 121 })
         for (course in reopened.raceData.categories.filter { it.category.id in importedIds }) {
             assertTrue(station.id in course.publicControlIds)
             val info = course.category.courseInfo!!
-            val binding = info.appliedBindings!!.controls.single { it.controlId == station.id }
+            val bindings = requireNotNull(info.appliedBindings)
+            assertEquals(bindings.orderedControlIds, ProtectedIdealOrderRules.resolveControlIds(info.idealOrder, reopened.raceData.controls))
+            val binding = bindings.controls.single { it.controlId == station.id }
             assertEquals(station.siCode, binding.siCode)
             assertTrue(info.suppliedLegLengths.any { it.toId == binding.placementId })
         }
