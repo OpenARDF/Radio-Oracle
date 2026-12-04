@@ -224,15 +224,29 @@ object EventControlCatalog {
 
     fun controlForDefinition(
         raceId: String,
-        definition: org.openardf.radiooracle.shared.course.ControlPointDefinition,
-        preferredLabel: String? = null
+        definition: ControlPointDefinition,
+        preferredLabel: String? = null,
+        catalog: Collection<EventControl> = emptyList()
     ): EventControl {
         val label = preferredLabel?.trim()?.takeIf { it.isNotEmpty() }
             ?: defaultLabel(definition.siCode, definition.type)
+        catalog.singleOrNull { it.siCode == definition.siCode && it.type == definition.type }?.let { return it }
+        // A station keeps its ID and stored label when renumbered. Keep both fields unique and
+        // retain the default public name when allocating another station at its former number.
+        val baseId = stableId(label, definition.siCode, definition.type)
+        var id = baseId
+        var storedLabel = label
+        var suffix = 2
+        while (catalog.any { it.id == id || it.label == storedLabel }) {
+            id = "$baseId-$suffix"
+            if (catalog.any { it.label == storedLabel }) storedLabel = "$label ($suffix)"
+            suffix++
+        }
         return EventControl(
-            id = stableId(label, definition.siCode, definition.type),
+            id = id,
+            publicLabel = label.takeIf { storedLabel != label },
             raceId = raceId,
-            label = label,
+            label = storedLabel,
             siCode = definition.siCode,
             type = definition.type,
             scored = definition.type.defaultScored()

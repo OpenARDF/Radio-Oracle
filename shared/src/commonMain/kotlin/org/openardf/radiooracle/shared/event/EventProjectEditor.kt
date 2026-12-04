@@ -666,9 +666,11 @@ object EventProjectEditor {
                 ControlPointDefinition(control.siCode, control.type, order)
             }
         }
-        val controlPoints = definitions.mapIndexed { index, definition ->
-            val control = matchedControlsByOrder[definition.order]
-                ?: EventControlCatalog.controlForDefinition(projectFile.raceData.race.id, definition)
+        // Reuse the catalog identity even when a numeric token also matches a historical label.
+        val assignments = definitions.map { definition -> matchedControlsByOrder[definition.order]
+            ?: EventControlCatalog.controlForDefinition(projectFile.raceData.race.id, definition, catalog = projectFile.raceData.controls)
+        }
+        val controlPoints = definitions.zip(assignments).mapIndexed { index, (definition, control) ->
             EventControlPoint(
                 id = controlPointIdFactory(index),
                 categoryId = categoryId,
@@ -679,13 +681,7 @@ object EventProjectEditor {
                 randomOrder = definition.randomOrder
             )
         }
-        val controls = EventControlCatalog.mergeControls(
-            projectFile.raceData.controls,
-            definitions.map {
-                matchedControlsByOrder[it.order]
-                    ?: EventControlCatalog.controlForDefinition(projectFile.raceData.race.id, it)
-            }
-        )
+        val controls = EventControlCatalog.mergeControls(projectFile.raceData.controls, assignments)
         val formattedControlPoints = ControlPointRules.formatControlPoints(definitions)
         val membershipChanged = categoryData.controlPoints.map { it.controlId }.toSet() != controlPoints.map { it.controlId }.toSet()
         require(!membershipChanged || categoryData.category.encryptedCourseInfo == null) {
@@ -1792,7 +1788,7 @@ object EventProjectEditor {
 
         var nextCategoryOrder = (projectFile.raceData.categories.maxOfOrNull { it.category.order } ?: -1) + 1
         val categories = projectFile.raceData.categories.toMutableList()
-        val importedControls = mutableListOf<EventControl>()
+        val catalog = projectFile.raceData.controls.associateBy { it.id }.toMutableMap()
         var importedCount = 0
         var updatedCount = 0
 
@@ -1829,7 +1825,8 @@ object EventProjectEditor {
                 raceType = category.effectiveRaceType(projectFile.raceData.race)
             )
             val rowControls = definitions.map { definition ->
-                EventControlCatalog.controlForDefinition(projectFile.raceData.race.id, definition)
+                EventControlCatalog.controlForDefinition(projectFile.raceData.race.id, definition, catalog = catalog.values)
+                    .also { catalog[it.id] = it }
             }
             val controlPoints = definitions.zip(rowControls).mapIndexed { index, (definition, control) ->
                 EventControlPoint(
@@ -1849,8 +1846,6 @@ object EventProjectEditor {
                 publicControlIds = controlPoints.map { it.controlId }
             )
 
-            importedControls += rowControls
-
             if (existingIndex >= 0) {
                 categories[existingIndex] = updatedCategoryData
                 updatedCount++
@@ -1864,7 +1859,7 @@ object EventProjectEditor {
             projectFile = projectFile.copy(
                 raceData = projectFile.raceData.copy(
                     categories = categories,
-                    controls = EventControlCatalog.mergeControls(projectFile.raceData.controls, importedControls)
+                    controls = EventControlCatalog.mergeControls(projectFile.raceData.controls, catalog.values.toList())
                 )
             ),
             importedCount = importedCount,
@@ -1891,77 +1886,22 @@ object EventProjectEditor {
         require(duplicateImportNames.isEmpty()) {
             "Duplicate category names in IOF CourseData import: ${duplicateImportNames.joinToString()}."
         }
-        val previewControlsById = preview.controls.associateBy { it.id }
-        require(previewControlsById.size == preview.controls.size) {
-            "IOF CourseData preview contains duplicate control IDs."
-        }
-
+        val resolved = preview.resolveControlIds(projectFile.raceData)
         val replacementState = prepareIofCourseSetReplacement(projectFile, preview, replacedIofCourseIds)
         var nextCategoryOrder = (projectFile.raceData.categories.maxOfOrNull { it.category.order } ?: -1) + 1
         val activeIds = replacementState.activeIds
         val categories = replacementState.categories
-        val importedControls = mutableListOf<EventControl>()
         var importedCount = 0
         var updatedCount = 0
 
-        preview.categories.forEach { imported ->
+        resolved.categories.forEach { imported ->
             val importedCategoryName = StandardCategoryRules.normalizedCategoryName(imported.category.name)
             val existingIndex = categories.indexOfCategoryImportName(imported.category.name)
             val existingCategoryData = existingIndex.takeIf { it >= 0 }?.let(categories::get)
             val categoryId = existingCategoryData?.category?.id ?: imported.category.id
             if (imported.category.id in preview.assignedCategoryIds) activeIds += categoryId
             val categoryOrder = existingCategoryData?.category?.order ?: nextCategoryOrder++
-            val controlPoints = imported.controlPoints.mapIndexed { index, controlPoint ->
-                val previewControl = requireNotNull(previewControlsById[controlPoint.controlId]) {
-                    "IOF CourseData preview references an unknown control ID."
-                }
-                val definition = ControlPointDefinition(previewControl.siCode, previewControl.type, controlPoint.order)
-                val matches = projectFile.raceData.controls.filter { it.siCode == definition.siCode }
-                require(matches.size <= 1) { "SI ${definition.siCode} matches more than one existing control. Review Controls before importing." }
-                val existing = matches.singleOrNull()
-                require(existing == null || existing.type == definition.type ||
-                    (projectFile.raceData.race.raceType != RaceType.ORIENTEERING &&
-                        definition.type == ControlPointType.CONTROL && definition.siCode in preview.unspecifiedRoleSiCodes)) {
-                    "SI ${definition.siCode} has a different explicit role in the XML. Review its role in Controls or correct the XML before importing."
-                }
-                val baseControl = existing ?: EventControlCatalog.controlForDefinition(projectFile.raceData.race.id, definition)
-                val control = preview.reviewedControlNames[definition.siCode]?.let { name ->
-                    baseControl.copy(publicLabel = name)
-                } ?: baseControl
-                importedControls += control
-                controlPoint.copy(
-                    categoryId = categoryId,
-                    controlId = control.id,
-                    type = control.type,
-                    order = index + 1
-                )
-            }
-            val idMap = imported.controlPoints.zip(controlPoints).associate { (old, new) -> old.controlId to new.controlId }
-            val resolvedControls = importedControls.associateBy { it.id }
-            val info = imported.category.courseInfo?.let { info -> info.copy(
-                controlPoints = info.controlPoints.map { point ->
-                    val id = idMap[point.controlId] ?: point.controlId
-                    val control = resolvedControls[id]
-                    point.copy(controlId = id, type = control?.type ?: point.type, label = preview.reviewedControlNames[control?.siCode] ?: control?.label ?: point.label)
-                },
-                courseObjects = info.courseObjects.map { point ->
-                    val id = idMap[point.id] ?: point.id
-                    val control = resolvedControls[id]
-                    point.copy(id = id, label = preview.reviewedControlNames[control?.siCode] ?: control?.label ?: point.label, type = when (control?.type) {
-                        ControlPointType.CONTROL -> ProtectedCourseObjectType.CONTROL
-                        ControlPointType.BEACON -> ProtectedCourseObjectType.BEACON
-                        ControlPointType.SEPARATOR -> ProtectedCourseObjectType.SPECTATOR
-                        null -> point.type
-                    })
-                },
-                suppliedLegLengths = info.suppliedLegLengths.map { it.copy(fromId = idMap[it.fromId] ?: it.fromId, toId = idMap[it.toId] ?: it.toId) }
-            ) }
-            val definitions = controlPoints.map { controlPoint ->
-                val control = requireNotNull(resolvedControls[controlPoint.controlId]) {
-                    "Imported course references an unknown control ID."
-                }
-                ControlPointDefinition(control.siCode, control.type, controlPoint.order, controlPoint.randomOrder)
-            }
+            val controlPoints = imported.controlPoints.map { it.copy(categoryId = categoryId) }
             val updatedCategoryData = EventCategoryData(
                 category = imported.category.copy(
                     id = categoryId,
@@ -1974,12 +1914,7 @@ object EventProjectEditor {
                     ),
                     // CourseData describes the course, not an existing category's eligibility.
                     isOpen = existingCategoryData?.category?.isOpen
-                        ?: StandardCategoryRules.allowsOpen(importedCategoryName, projectFile.raceData.race.raceLevel),
-                    encryptedIdealOrder = imported.category.encryptedIdealOrder,
-                    encryptedCourseInfo = imported.category.encryptedCourseInfo,
-                    idealOrder = imported.category.idealOrder,
-                    courseInfo = info,
-                    controlPointsString = ControlPointRules.formatControlPoints(definitions)
+                        ?: StandardCategoryRules.allowsOpen(importedCategoryName, projectFile.raceData.race.raceLevel)
                 ),
                 controlPoints = controlPoints,
                 competitors = existingCategoryData?.competitors ?: emptyList(),
@@ -2000,9 +1935,7 @@ object EventProjectEditor {
                 raceData = projectFile.raceData.copy(
                     categories = categories.filter { it.category.id in activeIds },
                     courseMappings = categories.filter { it.category.id !in activeIds },
-                    controls = EventControlCatalog.mergeControls(projectFile.raceData.controls.map { existing ->
-                        importedControls.firstOrNull { it.id == existing.id } ?: existing
-                    }, importedControls)
+                    controls = EventControlCatalog.mergeControls(resolved.controls, projectFile.raceData.controls)
                 )
             ),
             importedCount = importedCount,

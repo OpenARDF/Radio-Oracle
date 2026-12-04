@@ -1274,6 +1274,27 @@ class EventProjectEditorTest {
     }
 
     @Test
+    fun categoryImportsAndAssignmentEditsKeepReusedStationNumbersDistinct() {
+        val original = projectFile(categories = listOf(categoryData("old", "Original", controlSiCodes = listOf(121))))
+        val foxId = original.raceData.controls.single().id
+        val renumbered = CourseControlEdits.prepareStationCode(original, foxId, 221, null)
+        var index = 0
+        val imported = EventProjectEditor.importCategoryRows(renumbered,
+            listOf("Long", "Short").map { categoryImportRow(name = it, controlPointsText = "121 221") },
+            categoryIdFactory = { "new-${index++}" }, controlPointIdFactory = { category, visit -> "$category-$visit" })
+        val station = imported.raceData.controls.single { it.siCode == 121 }
+        assertTrue(foxId != station.id)
+        // If the original station still visibly uses "121", an existing ideal order keeps its meaning.
+        assertEquals(listOf(foxId), ProtectedIdealOrderRules.resolveControlIds("121", imported.raceData.controls))
+        assertEquals(listOf(foxId), imported.raceData.categories.single { it.category.id == "old" }.publicControlIds)
+        val incoming = imported.raceData.categories.filterNot { it.category.id == "old" }
+        assertTrue(incoming.all { it.publicControlIds == listOf(station.id, foxId) })
+        val edited = EventProjectEditor.updateCategoryControlPoints(imported, incoming.first().category.id, "121") { "visit-$it" }
+        assertEquals(listOf(station.id), edited.raceData.categories.single { it.category.id == incoming.first().category.id }.publicControlIds)
+        assertEquals(imported.raceData.controls, edited.raceData.controls)
+    }
+
+    @Test
     fun addCategoryInfersStandardCategoryGenderFromName() {
         val original = projectFile(categories = emptyList())
 

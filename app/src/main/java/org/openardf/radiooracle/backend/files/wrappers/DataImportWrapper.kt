@@ -24,6 +24,7 @@
 
 package org.openardf.radiooracle.backend.files.wrappers
 
+import org.openardf.radiooracle.shared.files.IofCourseDataPreview
 import org.openardf.radiooracle.backend.files.constants.DataType
 import org.openardf.radiooracle.backend.room.entity.embeddeds.CategoryData
 import org.openardf.radiooracle.backend.room.entity.embeddeds.CompetitorCategory
@@ -36,9 +37,11 @@ data class DataImportWrapper(
     var invalidLines: ArrayList<Pair<Int, String>>, // Row index plus validation failure reason.
     var readoutData: List<ReadoutData> = emptyList(),
     var iofWarnings: List<String> = emptyList(),
-    // CourseData supplies course geometry and controls, but no class eligibility.
-    val isIofCourseData: Boolean = false
+    // Keep source references until acceptance can resolve them against the live race catalog.
+    val iofCourseData: IofCourseDataPreview? = null
 ) {
+    val isIofCourseData: Boolean get() = iofCourseData != null
+
     /** Returns the number of accepted rows relevant to the requested import data type. */
     fun getCount(dataType: DataType): Int {
         return when (dataType) {
