@@ -32,6 +32,10 @@ import net.lingala.zip4j.model.enums.AesKeyStrength
 import net.lingala.zip4j.model.enums.CompressionMethod
 import net.lingala.zip4j.model.enums.EncryptionMethod
 import org.openardf.radiooracle.shared.domain.ControlPointType
+import org.openardf.radiooracle.shared.domain.RaceType
+import org.openardf.radiooracle.shared.event.PrescribedCourseGeometry
+import org.openardf.radiooracle.shared.event.EventControlCatalog
+import org.openardf.radiooracle.shared.course.ControlPointRules
 import org.openardf.radiooracle.shared.event.EventCategoryData
 import org.openardf.radiooracle.shared.event.EventControl
 import org.openardf.radiooracle.shared.event.EventProjectFile
@@ -204,6 +208,23 @@ object DesktopControlsRouteKmlKmzExporter {
                 categoryData.category.storedCourseInfo(password)?.let { categoryData.category.id to it }
             }.toMap()).mapValues { it.value.withFiniteCourseGeometry() }
 
+    private fun prescribedStops(project: EventProjectFile, category: EventCategoryData, info: ProtectedCourseInfo): List<ProtectedCourseObjectPoint>? {
+        val geometry = PrescribedCourseGeometry.forCategory(project.raceData, category, info) ?: return null
+        require(geometry.stops.none { it == null }) {
+            "Missing positions on ${category.category.name}. Use IOF CourseData to export the full visit list without geographic coordinates."
+        }
+        return geometry.stops.filterNotNull().map { stop ->
+            when (stop.type) {
+                ProtectedCourseObjectType.START -> stop.copy(label = "Start")
+                ProtectedCourseObjectType.FINISH -> stop.copy(label = "Finish")
+                else -> stop
+            }
+        }
+    }
+
+    private fun visitText(project: EventProjectFile, category: EventCategoryData) = ControlPointRules.formatControlPoints(
+        EventControlCatalog.assignedControlDefinitions(category, project.raceData.controls))
+
     private fun buildKml(
         projectFile: EventProjectFile,
         protectedCourseInfoByCategoryId: Map<String, ProtectedCourseInfo>,
@@ -238,23 +259,33 @@ object DesktopControlsRouteKmlKmzExporter {
             val category = categoryData.category
             val courseInfo = protectedCourseInfoByCategoryId[category.id]
             if (courseInfo != null) {
+                val stops = prescribedStops(projectFile, categoryData, courseInfo)
+                if (stops != null) {
+                    appendLine("      <Folder><name>${xml(category.name)}</name>")
+                    appendCourseObjectPlacemarks(stops, stops.map { it.id }.toSet(), controlLookup)
+                }
                 appendCourseRoutePlacemark(
                     categoryName = category.name,
                     categoryId = category.id,
-                    courseInfo = courseInfo
+                    courseInfo = courseInfo,
+                    prescribed = stops,
+                    visits = stops?.let { visitText(projectFile, categoryData) }
                 )
+                if (stops != null) appendLine("      </Folder>")
             }
         }
-        appendCourseObjectPlacemarks(
-            exportedCourseObjects.courseObjects,
-            exportedCourseObjects.analyzerSavedControlIds,
-            controlLookup
-        )
-        appendCourseControlPointPlacemarks(
-            exportedCourseObjects.controlPoints,
-            exportedCourseObjects.analyzerSavedControlIds,
-            controlLookup
-        )
+        if (projectFile.raceData.race.raceType != RaceType.ORIENTEERING) {
+            appendCourseObjectPlacemarks(
+                exportedCourseObjects.courseObjects,
+                exportedCourseObjects.analyzerSavedControlIds,
+                controlLookup
+            )
+            appendCourseControlPointPlacemarks(
+                exportedCourseObjects.controlPoints,
+                exportedCourseObjects.analyzerSavedControlIds,
+                controlLookup
+            )
+        }
         appendLine("    </Folder>")
         appendLine("  </Document>")
         appendLine("</kml>")
@@ -288,19 +319,23 @@ object DesktopControlsRouteKmlKmzExporter {
     private fun StringBuilder.appendCourseRoutePlacemark(
         categoryName: String,
         categoryId: String,
-        courseInfo: ProtectedCourseInfo
+        courseInfo: ProtectedCourseInfo,
+        prescribed: List<ProtectedCourseObjectPoint>? = null,
+        visits: String? = null
     ) {
-        if (courseInfo.route.isEmpty()) {
+        val route = prescribed?.map { ProtectedCourseRoutePoint(it.latitude, it.longitude, it.elevationMeters) } ?: courseInfo.route
+        if (route.isEmpty()) {
             return
         }
         appendLine("        <Placemark>")
         appendLine("          <name>${xml(categoryName)} route</name>")
         appendLine("          <description>${xml(courseDescription(courseInfo))}</description>")
         appendLine("          <styleUrl>#${courseRouteStyleId(categoryId)}</styleUrl>")
+        visits?.let { appendExtendedData("          ", listOf(KML_PRESCRIBED_VISITS to it)) }
         appendLine("          <LineString>")
         appendLine("            <tessellate>1</tessellate>")
         appendLine("            <coordinates>")
-        courseInfo.route.forEach { point ->
+        route.forEach { point ->
             appendLine("              ${coordinates(point)}")
         }
         appendLine("            </coordinates>")
@@ -424,16 +459,18 @@ object DesktopControlsRouteKmlKmzExporter {
         appendLine("  </metadata>")
         val controlsById = projectFile.raceData.controls.associateBy { it.id }
         appendGpxControlCatalogWaypoints(controlCatalogControls)
-        appendGpxCourseObjectWaypoints(
-            exportedCourseObjects.courseObjects,
-            exportedCourseObjects.analyzerSavedControlIds,
-            controlsById
-        )
-        appendGpxCourseControlWaypoints(
-            exportedCourseObjects.controlPoints,
-            exportedCourseObjects.analyzerSavedControlIds,
-            controlsById
-        )
+        if (projectFile.raceData.race.raceType != RaceType.ORIENTEERING) {
+            appendGpxCourseObjectWaypoints(
+                exportedCourseObjects.courseObjects,
+                exportedCourseObjects.analyzerSavedControlIds,
+                controlsById
+            )
+            appendGpxCourseControlWaypoints(
+                exportedCourseObjects.controlPoints,
+                exportedCourseObjects.analyzerSavedControlIds,
+                controlsById
+            )
+        }
         exportCategoryData(projectFile).forEach { categoryData ->
             val category = categoryData.category
             val courseInfo = protectedCourseInfoByCategoryId[category.id] ?: return@forEach
@@ -444,17 +481,27 @@ object DesktopControlsRouteKmlKmzExporter {
                 appendLine("    <desc>${xml(description)}</desc>")
             }
             appendLine("    <type>Radio-Oracle category route</type>")
-            courseInfo.route.forEach { point ->
-                appendGpxWaypoint(
-                    indent = "    ",
-                    tagName = "rtept",
-                    latitude = point.latitude,
-                    longitude = point.longitude,
-                    elevationMeters = point.elevationMeters,
-                    name = null,
-                    description = null,
-                    type = null
-                )
+            val stops = prescribedStops(projectFile, categoryData, courseInfo)
+            if (stops != null) {
+                appendLine("    <extensions><ro:$KML_PRESCRIBED_VISITS xmlns:ro=\"https://openardf.org/radio-oracle/gpx\">${xml(visitText(projectFile, categoryData))}</ro:$KML_PRESCRIBED_VISITS></extensions>")
+                stops.forEach { stop ->
+                    val si = controlsById[stop.id]?.siCode
+                    appendGpxWaypoint("    ", "rtept", stop.latitude, stop.longitude, stop.elevationMeters,
+                        stop.label, si?.let { "SI=$it" } ?: stop.description, stop.type.name)
+                }
+            } else {
+                courseInfo.route.forEach { point ->
+                    appendGpxWaypoint(
+                        indent = "    ",
+                        tagName = "rtept",
+                        latitude = point.latitude,
+                        longitude = point.longitude,
+                        elevationMeters = point.elevationMeters,
+                        name = null,
+                        description = null,
+                        type = null
+                    )
+                }
             }
             appendLine("  </rte>")
         }
@@ -616,7 +663,8 @@ object DesktopControlsRouteKmlKmzExporter {
         return projectFile.raceData.controls.filter { control ->
             val latitude = control.latitude
             val longitude = control.longitude
-            control.id !in protectedControlIds &&
+            (projectFile.raceData.race.raceType != RaceType.ORIENTEERING || control.type == ControlPointType.CONTROL) &&
+                control.id !in protectedControlIds &&
                 latitude != null &&
                 longitude != null &&
                 latitude.isValidLatitude() &&

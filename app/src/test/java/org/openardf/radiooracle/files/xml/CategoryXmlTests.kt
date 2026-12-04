@@ -119,6 +119,17 @@ class CategoryXmlTests {
         DataImportValidator.validateDataImport(imported, race.id, DataType.CATEGORIES, processor, context)
         processor.saveDataImportWrapper(imported)
         val stored = processor.getCategoryDataForRace(race.id)
+        val blue = stored.single()
+        val before = blue.controlPoints.sortedBy { it.order }
+        processor.createOrUpdateCategory(blue.category.copy(maxAge = 40, controlPointsString = "99"), null, manualEdit = true)
+        val rejected = runCatching {
+            processor.createOrUpdateCategory(blue.category.copy(), before.reversed(), manualEdit = true)
+        }.exceptionOrNull()
+        assertEquals(IllegalArgumentException::class.java, rejected?.javaClass)
+        val saved = processor.getCategoryDataForRace(race.id).single()
+        assertEquals(40, saved.category.maxAge)
+        assertEquals(before, saved.controlPoints.sortedBy { it.order })
+        assertEquals(blue.category.controlPointsString, saved.category.controlPointsString)
         val exported = ByteArrayOutputStream()
         IofXmlProcessor.exportCategories(exported, race, processor)
         val visits = IofXmlProcessor.importCategories(exported.toByteArray().inputStream(), race, context).categories.single().controlPoints

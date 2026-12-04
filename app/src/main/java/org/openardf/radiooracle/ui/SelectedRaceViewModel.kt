@@ -261,9 +261,9 @@ class SelectedRaceViewModel : ViewModel() {
         }
     }
 
-    fun createOrUpdateCategory(category: Category, controlPoints: List<ControlPoint>?) =
+    fun createOrUpdateCategory(category: Category, controlPoints: List<ControlPoint>?, manualEdit: Boolean) =
         CoroutineScope(Dispatchers.IO).launch {
-            dataProcessor.createOrUpdateCategory(category, controlPoints)
+            dataProcessor.createOrUpdateCategory(category, controlPoints, manualEdit = manualEdit)
         }
 
     fun duplicateCategory(categoryData: CategoryData) {

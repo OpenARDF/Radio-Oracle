@@ -287,6 +287,15 @@ object IofXmlImports {
         idFactory: (String) -> String = { seed -> seed.stableIofId() }
     ): IofCourseDataImportResult {
         val sources = courseControlSources(xml)
+        if (race.raceType == RaceType.ORIENTEERING) {
+            require(!useRouteBends) { "Imported Orienteering controls cannot be converted to route bends." }
+            val types = sources.associate { it.id to it.xmlType }
+            require(mappings.all { it.pointType == when (types[it.sourceId]) {
+                "Start" -> ProtectedCourseObjectType.START
+                "Finish" -> ProtectedCourseObjectType.FINISH
+                else -> ProtectedCourseObjectType.CONTROL
+            } }) { "Orienteering control roles must match the course file." }
+        }
         IofCourseControlMappings.requireValid(sources, mappings, useRouteBends)
         val resolved = mappings.map { if (IofCourseControlMappings.isRoutePoint(it.sourceId, useRouteBends)) it.copy(siCode = it.sourceId) else it }
         val parsed = parsedCourseData(xml, race, idFactory, resolved.associateBy { it.sourceId })

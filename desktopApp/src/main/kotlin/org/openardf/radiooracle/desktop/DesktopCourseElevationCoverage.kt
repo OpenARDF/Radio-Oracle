@@ -66,7 +66,7 @@ internal fun eventElevationCoverage(
         checkCancelled()
         val course = data.category.name
         val info = infos[data.category.id]?.withFiniteCourseGeometry() ?: ProtectedCourseInfo()
-        val route = DesktopCourseAnalyzer.normalizedImportedRoute(info)
+        val route = DesktopCourseAnalyzer.normalizedImportedRoute(info, prescribed = PrescribedCourseGeometry.forCategory(race, data, info))
         val stops = courseStops(data, info, controls, catalog, route)
         stops.forEach { stop ->
             if (stop.type != WAYPOINT && stop.control?.id !in catalog && missing(stop.point, stop.point)) {

@@ -24,6 +24,8 @@
 
 package org.openardf.radiooracle.desktop
 
+import org.openardf.radiooracle.shared.event.PrescribedCourseGeometry
+import org.openardf.radiooracle.shared.event.ProtectedCourseObjectType
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
@@ -73,6 +75,35 @@ internal data class DesktopCourseRouteMapBounds(
 
     fun yFraction(yMeters: Double): Double =
         (maxY - yMeters) / yRange
+}
+
+/** Project shared visit geometry once, so a missing location never joins two unrelated legs. */
+internal fun PrescribedCourseGeometry.routeMap(title: String, declination: Double? = null,
+                                              expiredModel: Boolean = false): DesktopCourseRouteMap? {
+    val locations = stops.filterNotNull()
+    if (locations.isEmpty()) return null
+    val sources = locations.map { stop ->
+        val type = when (stop.type) {
+            ProtectedCourseObjectType.START -> DesktopCourseRouteMapPointType.Start
+            ProtectedCourseObjectType.FINISH -> DesktopCourseRouteMapPointType.Finish
+            ProtectedCourseObjectType.WAYPOINT -> DesktopCourseRouteMapPointType.Waypoint
+            else -> DesktopCourseRouteMapPointType.Control
+        }
+        DesktopCourseRouteMapSourcePoint(stop.label, CourseGeoPoint(stop.latitude, stop.longitude), type)
+    }
+    val projected = DesktopCourseRouteMapProjection.project(sources, declination)
+    val bounds = DesktopCourseRouteMapProjection.bounds(projected)
+    val byId = locations.map { it.id }.zip(projected).toMap()
+    fun vertex(id: String): DesktopCourseRouteMapLinePoint = byId.getValue(id).let {
+        DesktopCourseRouteMapLinePoint(bounds.xFraction(it.xMeters), bounds.yFraction(it.yMeters))
+    }
+    return DesktopCourseRouteMap(title, markers.map { marker ->
+        val point = vertex(marker.id)
+        DesktopCourseRouteMapPoint(marker.label, point.xFraction, point.yFraction, byId.getValue(marker.id).source.type)
+    }, routeLabels = if (legs.isEmpty()) emptyList() else locations.filter { it.type != ProtectedCourseObjectType.WAYPOINT }.map { it.label },
+        lineStrings = legs.map { (from, to) -> DesktopCourseRouteMapLine("", listOf(vertex(from.id), vertex(to.id)), dashed = false) },
+        xRangeMeters = bounds.xRange, yRangeMeters = bounds.yRange, magneticDeclinationDegrees = declination,
+        magneticDeclinationUsesExpiredModel = expiredModel)
 }
 
 internal object DesktopCourseRouteMapProjection {

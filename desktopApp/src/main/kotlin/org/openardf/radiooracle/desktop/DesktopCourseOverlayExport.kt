@@ -27,6 +27,7 @@ package org.openardf.radiooracle.desktop
 import org.openardf.radiooracle.shared.domain.ControlPointType
 import org.openardf.radiooracle.shared.domain.RaceType
 import org.openardf.radiooracle.shared.event.EventControl
+import org.openardf.radiooracle.shared.event.PrescribedCourseGeometry
 import org.openardf.radiooracle.shared.event.EventProjectFile
 import org.openardf.radiooracle.shared.event.ProtectedCourseControlPoint
 import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
@@ -51,9 +52,7 @@ data class DesktopCourseOverlayExportTarget(
 )
 
 data class DesktopCourseOverlayExportSummary(
-    val editableCompetitorPath: Path,
-    val editableMasterPath: Path,
-    val editableCustodianPath: Path,
+    val files: List<Path>,
     val exportedPointCount: Int,
     val exclusionCircleCount: Int,
     val finishCorridorCount: Int
@@ -81,6 +80,9 @@ object DesktopCourseOverlayExporter {
             "No protected course locations are stored in this Race File."
         }
         val baseMap = OomBaseMap.read(target.baseMapPath)
+        if (projectFile.raceData.race.raceType == RaceType.ORIENTEERING) {
+            return exportPrescribedCourses(projectFile, courseInfos, baseMap, target.outputDirectory)
+        }
         val overlayData = CourseOverlayData.from(projectFile, courseInfos.values, baseMap)
         require(overlayData.hasAnyPoint) {
             "No start, finish, beacon, spectator, or fox coordinates are available for overlay export."
@@ -125,20 +127,51 @@ object DesktopCourseOverlayExporter {
         Files.writeString(editableCustodianPath, buildEditableOmap(baseMap.xml, "Radio-Oracle custodian overlay", custodianObjects))
 
         return DesktopCourseOverlayExportSummary(
-            editableCompetitorPath = editableCompetitorPath,
-            editableMasterPath = editableMasterPath,
-            editableCustodianPath = editableCustodianPath,
+            files = listOf(editableCompetitorPath, editableMasterPath, editableCustodianPath),
             exportedPointCount = overlayData.pointCount,
             exclusionCircleCount = competitorObjects.count { it.kind == OverlayObjectKind.ExclusionCircle },
             finishCorridorCount = competitorObjects.count { it.kind == OverlayObjectKind.FinishCorridor }
         )
     }
 
+    /** Each course needs its own competitor map, even when several courses share stations. */
+    private fun exportPrescribedCourses(project: EventProjectFile, infos: Map<String, ProtectedCourseInfo>,
+                                        base: OomBaseMap, directory: Path): DesktopCourseOverlayExportSummary {
+        val race = project.raceData
+        val designs = (race.categories + race.courseMappings).filter { it.category.id in infos }.mapIndexed { i, data ->
+            val geometry = requireNotNull(PrescribedCourseGeometry.forCategory(race, data, infos.getValue(data.category.id)))
+            require(geometry.stops.none { it == null }) { "Missing coordinates on ${data.category.name}. Complete the course before exporting a competitor map." }
+            val objects = buildList {
+                geometry.legs.forEach { (from, to) ->
+                    add(OverlayObject.line(OomSymbol.CourseLine, listOf(base.mapPoint(from.latitude, from.longitude),
+                        base.mapPoint(to.latitude, to.longitude)), OverlayObjectKind.CourseLeg))
+                }
+                geometry.markers.forEach { marker ->
+                    val point = base.mapPoint(marker.latitude, marker.longitude)
+                    val symbol = when (marker.type) {
+                        ProtectedCourseObjectType.START -> OomSymbol.Start
+                        ProtectedCourseObjectType.FINISH -> OomSymbol.Finish
+                        else -> OomSymbol.Control
+                    }
+                    add(OverlayObject.point(symbol, point))
+                    if (symbol == OomSymbol.Control) add(OverlayObject.text(point.labelPoint(), marker.label))
+                }
+            }
+            val path = directory.resolve("${race.race.name.safeFileStem()} ${i + 1} ${data.category.name.safeFileStem()}.omap")
+            Triple(path, buildEditableOmap(base.xml, data.category.name, objects), geometry.markers.size)
+        }
+        Files.createDirectories(directory)
+        designs.forEach { (path, xml) -> Files.writeString(path, xml) }
+        return DesktopCourseOverlayExportSummary(designs.map { it.first }, designs.sumOf { it.third }, 0, 0)
+    }
+
     private fun storedCourseInfo(
         projectFile: EventProjectFile,
         password: String?
     ): Map<String, ProtectedCourseInfo> {
-        return projectFile.raceData.categories.mapNotNull { categoryData ->
+        val race = projectFile.raceData
+        val categories = if (race.race.raceType == RaceType.ORIENTEERING) race.categories + race.courseMappings else race.categories
+        return categories.mapNotNull { categoryData ->
             categoryData.category.storedCourseInfo(password)?.let { courseInfo ->
                 categoryData.category.id to courseInfo.withFiniteCourseGeometry()
             }
@@ -216,14 +249,16 @@ object DesktopCourseOverlayExporter {
             exclusionCircle = symbolStart + 5,
             waypoint = symbolStart + 6
         )
+        val courseLine = objects.any { it.symbol == OomSymbol.CourseLine }
+        val courseLineXml = if (courseLine) """<symbol type="2" id="${symbols.courseLine}" code="704" name="Course line"><line_symbol color="${colors.purple}" line_width="350" minimum_length="0" join_style="1" cap_style="0" /></symbol>""" else ""
         val overlayPart = buildString {
             appendLine("""<part name="${xml(partName)}"><objects count="${objects.size}">""")
             objects.forEach { appendLine(it.toXml(symbols)) }
             appendLine("</objects></part>")
         }
         return baseMapXml
-            .replaceFirstCountAttribute("symbols", increment = 7)
-            .replaceFirst("</symbols>", courseDesignSymbolsXml(symbols, colors) + "\n</symbols>")
+            .replaceFirstCountAttribute("symbols", increment = if (courseLine) 8 else 7)
+            .replaceFirst("</symbols>", courseDesignSymbolsXml(symbols, colors) + courseLineXml + "\n</symbols>")
             .replaceFirstPartsCountAndCurrent(increment = 1)
             .replaceFirst("</parts>", overlayPart + "</parts>")
     }
@@ -542,7 +577,8 @@ private enum class OomSymbol {
     MarkedRoute,
     Finish,
     ExclusionCircle,
-    Waypoint
+    Waypoint,
+    CourseLine
 }
 
 private data class CourseOverlaySymbolIds(
@@ -554,6 +590,8 @@ private data class CourseOverlaySymbolIds(
     val exclusionCircle: Int,
     val waypoint: Int
 ) {
+    val courseLine get() = waypoint + 1
+
     fun idFor(symbol: OomSymbol): Int =
         when (symbol) {
             OomSymbol.Start -> start
@@ -562,6 +600,7 @@ private data class CourseOverlaySymbolIds(
             OomSymbol.MarkedRoute -> markedRoute
             OomSymbol.Finish -> finish
             OomSymbol.ExclusionCircle -> exclusionCircle
+            OomSymbol.CourseLine -> courseLine
             OomSymbol.Waypoint -> waypoint
         }
 }
@@ -578,6 +617,7 @@ private data class CourseOverlayColorIds(
 private enum class OverlayObjectKind {
     Point,
     Label,
+    CourseLeg,
     FinishCorridor,
     ExclusionCircle
 }

@@ -25,6 +25,8 @@
 package org.openardf.radiooracle.shared.printing
 
 import org.openardf.radiooracle.shared.event.resultCompetitorData
+import org.openardf.radiooracle.shared.results.prescribedVisitNumbers
+import org.openardf.radiooracle.shared.results.prescribedPunchLabel
 import org.openardf.radiooracle.shared.domain.RaceType
 import org.openardf.radiooracle.shared.domain.SIRecordType
 import org.openardf.radiooracle.shared.domain.toResultStatusCode
@@ -80,6 +82,7 @@ object FinishTicketRenderer {
                 readoutContext.readoutData.punches.formatPunches(
                     raceType = raceData.race.raceType,
                     controls = raceData.controls,
+                    visits = raceData.prescribedVisitNumbers(result.categoryId ?: competitor?.category?.id, readoutContext.readoutData.punches),
                     useMinuteTimeFormat = useMinuteTimeFormat,
                     useAliases = useAliases,
                     charactersPerLine = charactersPerLine
@@ -111,6 +114,7 @@ object FinishTicketRenderer {
     private fun List<EventAliasPunch>.formatPunches(
         raceType: RaceType,
         controls: List<EventControl>,
+        visits: List<Int?>,
         useMinuteTimeFormat: Boolean,
         useAliases: Boolean,
         charactersPerLine: Int
@@ -119,12 +123,13 @@ object FinishTicketRenderer {
             keySelector = { it.siCode },
             valueTransform = { it.publicLabel?.takeIf(String::isNotBlank) ?: it.label }
         )
-        return joinToString("\n") { aliasPunch ->
-            aliasPunch.format(raceType, controlLabelsByCode, useMinuteTimeFormat, useAliases, charactersPerLine)
-        }
+        return mapIndexed { index, aliasPunch ->
+            aliasPunch.format(visits.getOrNull(index), raceType, controlLabelsByCode, useMinuteTimeFormat, useAliases, charactersPerLine)
+        }.joinToString("\n")
     }
 
     private fun EventAliasPunch.format(
+        visitNumber: Int?,
         raceType: RaceType,
         controlLabelsByCode: Map<Int, String>,
         useMinuteTimeFormat: Boolean,
@@ -153,7 +158,7 @@ object FinishTicketRenderer {
             SIRecordType.CONTROL ->
                 "[L]${
                     FinishTicketTimeRowFormatter.format(
-                        formatCode(raceType, controlLabelsByCode, useAliases),
+                        formatCode(visitNumber, raceType, controlLabelsByCode, useAliases),
                         punch.siTimeSeconds.toTimeOfDay(),
                         punch.splitSeconds.toDuration(useMinuteTimeFormat),
                         charactersPerLine
@@ -163,6 +168,7 @@ object FinishTicketRenderer {
         }
 
     private fun EventAliasPunch.formatCode(
+        visitNumber: Int?,
         raceType: RaceType,
         controlLabelsByCode: Map<Int, String>,
         useAliases: Boolean
@@ -172,7 +178,7 @@ object FinishTicketRenderer {
         } else {
             punch.siCode.toString()
         }
-        val code = if (raceType == RaceType.ORIENTEERING || useAliases) {
+        val code = if (raceType == RaceType.ORIENTEERING) prescribedPunchLabel(visitNumber, punch.siCode) else if (useAliases) {
             "${punch.order} ($displayCode)"
         } else {
             punch.siCode.toString()

@@ -158,8 +158,9 @@ internal fun IofControlMappingReviewDialog(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("File: ${review.path.fileName}")
                 Text(IOF_COURSE_DATA_RACE_WORKFLOW_TEXT)
-                Text("Review every point before continuing. Names, roles and SI codes are prefilled from the XML and existing race controls; correct any mistakes. One mapping is used by every course that references the same XML Id.")
-                if (review.sources.any { it.id.toIntOrNull() in 900..999 }) {
+                if (orienteering) Text("Check SI station codes. Control roles and visit order come from the course file.")
+                else Text("Review every point before continuing. Names, roles and SI codes are prefilled from the XML and existing race controls; correct any mistakes. One mapping is used by every course that references the same XML Id.")
+                if (!orienteering && review.sources.any { it.id.toIntOrNull() in 900..999 }) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Checkbox(useRouteBends, {
                             useRouteBends = it
@@ -183,7 +184,7 @@ internal fun IofControlMappingReviewDialog(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(Modifier.weight(1f)) {
                                 var expanded by remember { mutableStateOf(false) }
-                                OutlinedButton(onClick = { expanded = true }, enabled = !routePoint,
+                                OutlinedButton(onClick = { expanded = true }, enabled = !routePoint && !orienteering,
                                     modifier = Modifier.fillMaxWidth().testTag("xml-role-${row.sourceId}")) {
                                     Text(if (routePoint) "Route point" else IofCourseControlMappings.typeLabel(row.pointType, orienteering))
                                 }

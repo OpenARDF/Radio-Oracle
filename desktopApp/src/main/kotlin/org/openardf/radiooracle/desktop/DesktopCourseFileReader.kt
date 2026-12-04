@@ -46,7 +46,7 @@ object DesktopCourseFileReader {
     fun read(path: Path, prescribed: Boolean = false): DesktopCourseKmlData {
         val fileName = path.fileName.toString()
         return when {
-            fileName.endsWith(".gpx", ignoreCase = true) -> parseGpx(Files.readString(path))
+            fileName.endsWith(".gpx", ignoreCase = true) -> parseGpx(Files.readString(path), prescribed)
             fileName.endsWith(".kmz", ignoreCase = true) -> parseKml(readKmlFromKmz(path), prescribed)
             else -> parseKml(Files.readString(path), prescribed)
         }
@@ -78,13 +78,14 @@ object DesktopCourseFileReader {
                 ?.firstOrNull()
             if (pointCoordinates != null) {
                 val metadata = DesktopCourseSettingPoint.fromKml(placemark)
+                val si = metadata?.siCode ?: description.courseDescriptionSiCodeHint()
                 val control = CourseControlPoint(
-                    name = metadata?.endpointName ?: name,
+                    name = metadata?.endpointName ?: stationPointName(name, si, prescribed, metadata?.type),
                     point = pointCoordinates,
                     description = description,
                     displayLabel = displayLabel,
                     isVisible = isVisible,
-                    siCodeHint = metadata?.siCode ?: description.courseDescriptionSiCodeHint(),
+                    siCodeHint = si,
                     speedFactorHint = if (DesktopCoursePointLabelClassifier.isEndpointFinishName(name)) {
                         null
                     } else {
@@ -133,18 +134,18 @@ object DesktopCourseFileReader {
             "KML/KMZ file did not contain named control point placemarks."
         }
         // Condes stores numbered course points alongside a map overlay rather than a LineString.
-        if (routes.isEmpty()) routes += DesktopCourseSettingPoint.routes(settingPoints)
+        if (routes.isEmpty()) routes += DesktopCourseSettingPoint.routes(settingPoints, prescribed)
         return DesktopCourseKmlData(controls = controls, routes = routes, polygons = polygons)
     }
 
-    private fun parseGpx(gpxText: String): DesktopCourseKmlData {
+    private fun parseGpx(gpxText: String, prescribed: Boolean): DesktopCourseKmlData {
         val document = secureDocumentBuilderFactory()
             .newDocumentBuilder()
             .parse(ByteArrayInputStream(gpxText.toByteArray()))
         val controls = mutableListOf<CourseControlPoint>()
         document.documentElement.namedDescendants("wpt").forEach { waypoint ->
             waypoint.toGpxPoint()?.let { point ->
-                waypoint.toNamedGpxControl(point)?.let(controls::add)
+                waypoint.toNamedGpxControl(point, prescribed)?.let(controls::add)
             }
         }
 
@@ -155,11 +156,12 @@ object DesktopCourseFileReader {
             val routeDescription = route.childText("desc")
             val points = route.namedDescendants("rtept").mapNotNull { routePoint ->
                 routePoint.toGpxPoint()?.also { point ->
-                    routePoint.toNamedGpxControl(point)?.let(controls::add)
+                    routePoint.toNamedGpxControl(point, prescribed)?.let(controls::add)
                 }
             }
             if (points.size >= 2) {
-                routes += CourseRoute(name = routeName, points = points, description = routeDescription)
+                routes += CourseRoute(name = routeName, points = points, description = routeDescription,
+                    prescribedVisits = route.namedDescendants(KML_PRESCRIBED_VISITS).firstOrNull()?.textContent)
             }
         }
         document.documentElement.namedDescendants("trk").forEachIndexed { index, track ->
@@ -168,7 +170,7 @@ object DesktopCourseFileReader {
             val trackDescription = track.childText("desc")
             val points = track.namedDescendants("trkpt").mapNotNull { trackPoint ->
                 trackPoint.toGpxPoint()?.also { point ->
-                    trackPoint.toNamedGpxControl(point)?.let(controls::add)
+                    trackPoint.toNamedGpxControl(point, prescribed)?.let(controls::add)
                 }
             }
             if (points.size >= 2) {
@@ -185,18 +187,28 @@ object DesktopCourseFileReader {
         return DesktopCourseKmlData(controls = distinctControls, routes = routes)
     }
 
-    private fun org.w3c.dom.Node.toNamedGpxControl(point: CourseGeoPoint): CourseControlPoint? {
+    private fun org.w3c.dom.Node.toNamedGpxControl(point: CourseGeoPoint, prescribed: Boolean): CourseControlPoint? {
         val name = childText("name")?.trim()?.takeIf(String::isNotBlank) ?: return null
         val description = childText("desc")
         val type = childText("type")?.trim()
+        val station = if (type == "Control") {
+            DesktopCourseSettingPoint.numberedControlCode(name) ?: description.courseDescriptionSiCodeHint()
+        } else description.courseDescriptionSiCodeHint()
         return CourseControlPoint(
-            name = DesktopCourseSettingPoint.endpointName(type) ?: name,
+            name = DesktopCourseSettingPoint.endpointName(type) ?: if (prescribed) when (type) {
+                "START" -> "Start"
+                "FINISH" -> "Finish"
+                else -> stationPointName(name, station, prescribed, type)
+            } else name,
             point = point, description = description, displayLabel = name,
-            siCodeHint = if (type == "Control") {
-                DesktopCourseSettingPoint.numberedControlCode(name) ?: description.courseDescriptionSiCodeHint()
-            } else description.courseDescriptionSiCodeHint()
+            siCodeHint = station
         )
     }
+
+    // Start and Finish can carry timing-station codes. Only ordinary stations become numbered visits.
+    private fun stationPointName(name: String, siCode: Int?, prescribed: Boolean, sourceType: String?): String =
+        if (prescribed && siCode != null &&
+            (sourceType == "Control" || !DesktopCoursePointLabelClassifier.isCourseEndpointName(name))) siCode.toString() else name
 
     private fun readKmlFromKmz(path: Path): String {
         ZipInputStream(Files.newInputStream(path)).use { zip ->

@@ -30,6 +30,12 @@ import org.openardf.radiooracle.shared.sportident.SportIdentCodes
 
 /** Shared parser, formatter, and rule validator for category control-point sequences. */
 object ControlPointRules {
+    /** Course numbers belong to visits. The SI code continues to identify the same physical station. */
+    fun prescribedVisitLabels(visits: List<ControlPointDefinition>): List<String> =
+        visits.sortedBy { it.order }.mapIndexed { index, visit ->
+            "${index + 1} (SI ${visit.siCode})" + if (visit.randomOrder) " (any order)" else ""
+        }
+
     const val SPECTATOR_CONTROL_MARKER = '!'
     const val BEACON_CONTROL_MARKER = 'B'
 

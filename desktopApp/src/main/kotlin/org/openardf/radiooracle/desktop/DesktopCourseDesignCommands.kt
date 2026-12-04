@@ -1,6 +1,8 @@
 package org.openardf.radiooracle.desktop
 
 import kotlinx.serialization.json.*
+import org.openardf.radiooracle.shared.domain.RaceType
+import org.openardf.radiooracle.shared.course.ControlPointRules
 import org.openardf.radiooracle.shared.event.*
 import org.openardf.radiooracle.shared.files.IofXmlExports
 import org.openardf.radiooracle.shared.publicresults.CourseDiagramSvg
@@ -86,8 +88,14 @@ internal object DesktopCourseDesignCommands {
                 for ((extension, format) in listOf("kml" to DesktopControlsRouteKmlKmzExportFormat.Kml, "gpx" to DesktopControlsRouteKmlKmzExportFormat.Gpx)) {
                     val path = folder.resolve("courses.$extension")
                     DesktopControlsRouteKmlKmzExporter.exportPlainFile(DesktopControlsRouteKmlKmzExportTarget(path, format), project)
-                    val exported = DesktopCourseFileReader.read(path)
-                    infos.values.forEach { info ->
+                    val prescribed = project.raceData.race.raceType == RaceType.ORIENTEERING
+                    val exported = DesktopCourseFileReader.read(path, prescribed)
+                    infos.forEach { (id, info) ->
+                        if (prescribed) {
+                            val category = (project.raceData.categories + project.raceData.courseMappings).single { it.category.id == id }
+                            verifyPrescribedExport(project.raceData, category, info, exported, extension)
+                            return@forEach
+                        }
                         info.validatedPlacements().values.filter { it.type.controlRole() != null }.forEach { expected ->
                             val station = info.appliedBindings?.controls?.single { it.placementId == expected.id }
                             require(exported.controls.any { point -> point.name == expected.label && (station == null || point.description.courseDescriptionSiCodeHint() == station.siCode) &&
@@ -109,8 +117,10 @@ internal object DesktopCourseDesignCommands {
                 }.newDocumentBuilder()
                 require(builder.parse(java.io.ByteArrayInputStream(xml.toByteArray())).documentElement.localName == "CourseData")
                 Files.writeString(folder.resolve("courses.xml"), xml)
-                infos.entries.forEachIndexed { number, (_, info) ->
-                    Files.writeString(folder.resolve("course-${number + 1}.svg"), CourseDiagramSvg.render("Applied course", info))
+                infos.entries.forEachIndexed { number, (id, info) ->
+                    val category = (project.raceData.categories + project.raceData.courseMappings).single { it.category.id == id }
+                    val geometry = PrescribedCourseGeometry.forCategory(project.raceData, category, info)
+                    Files.writeString(folder.resolve("course-${number + 1}.svg"), CourseDiagramSvg.render("Applied course", info, geometry))
                     courseCount++
                 }
             }
@@ -119,6 +129,27 @@ internal object DesktopCourseDesignCommands {
         } catch (error: Exception) {
             err.println("Course export verification failed (${error::class.simpleName}). Any generated output is incomplete; source files were not changed.")
             1
+        }
+    }
+
+    /** Check course vertices and the SI sequence separately, including repeated stations. */
+    private fun verifyPrescribedExport(race: EventRaceData, category: EventCategoryData, info: ProtectedCourseInfo,
+        exported: DesktopCourseKmlData, extension: String) {
+        val stops = requireNotNull(PrescribedCourseGeometry.forCategory(race, category, info)).stops.map(::requireNotNull)
+        val name = category.category.name + if (extension == "kml") " route" else ""
+        val route = exported.routes.single { it.name == name }
+        val visits = EventControlCatalog.assignedControlDefinitions(category, race.controls)
+        require(route.prescribedVisits == ControlPointRules.formatControlPoints(visits))
+        require(route.points.size == stops.size && route.points.zip(stops).all { (point, stop) ->
+            abs(point.latitude - stop.latitude) < 0.000001 && abs(point.longitude - stop.longitude) < 0.000001
+        }) { "The exported route for $name differs from its prescribed sequence." }
+        val catalog = race.controls.associateBy { it.id }
+        for (stop in stops.filter { it.type == ProtectedCourseObjectType.CONTROL }) {
+            val si = catalog.getValue(stop.id).siCode
+            require(exported.controls.any { point ->
+                point.siCodeHint == si && abs(point.point.latitude - stop.latitude) < 0.000001 &&
+                    abs(point.point.longitude - stop.longitude) < 0.000001
+            }) { "The exported route for $name has a missing or misplaced SI station $si." }
         }
     }
 

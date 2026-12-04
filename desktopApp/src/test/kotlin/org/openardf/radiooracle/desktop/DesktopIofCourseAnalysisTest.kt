@@ -329,7 +329,7 @@ class DesktopIofCourseAnalysisTest {
             val file = Files.createTempFile("course-visits", ".kml")
             try {
                 DesktopCourseAnalysisExports.exportKml(file, analysis)
-                val target = EventProjectEditor.replaceCategoryAssignedControls(reopened, data.category.id,
+                val target = EventProjectEditor.replaceImportedCategoryVisits(reopened, data.category.id,
                     visits.map { it.controlId }) { "fixed-$it" }
                 val (mapImport, summary) = DesktopCourseKmlImporter.importProtectedCourseInfo(file, target, null,
                     categoryOverrideId = data.category.id, elevationProvider = { 100.0 })
@@ -341,9 +341,34 @@ class DesktopIofCourseAnalysisTest {
                 Files.deleteIfExists(file)
             }
             val section = requireNotNull(analysis.providedRouteSection)
-            assertEquals(listOf("S", "32", "31 (any order)", "32 (any order)", "31", "F"), section.routeOrder)
+            assertEquals(listOf("S", "1 (SI 32)", "2 (SI 31) (any order)", "3 (SI 32) (any order)", "4 (SI 31)", "F"), section.routeOrder)
+            val map = requireNotNull(section.routeMap)
+            assertEquals(listOf("S", "1", "2", "3", "4", "F"), map.routeLabels)
+            assertEquals(listOf("S", "1, 3", "2, 4", "F"), map.points.map { it.label })
+            assertEquals(5, map.routeLinesForDrawing().size)
+            assertEquals(listOf("1", "2", "3", "4", "F"), section.legRows.map { it.toLabel })
+            assertThrows(IllegalArgumentException::class.java) {
+                EventProjectEditor.updateCategoryControlPoints(reopened, data.category.id, "31 32") { "edit-$it" }
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                EventProjectEditor.replaceCategoryAssignedControls(reopened, data.category.id, visits.map { it.controlId }.reversed()) { "edit-$it" }
+            }
+            assertThrows(IllegalArgumentException::class.java) { EventCourseDrafts.edit(reopened) { it } }
+            assertThrows(IllegalArgumentException::class.java) { prepareCourseDesign(reopened, emptyList(), null) }
             assertEquals(5, section.legRows.size)
             assertTrue(section.legRows.all { (it.lengthMeters ?: 0) > 0 })
+        }
+        val directory = Files.createTempDirectory("verify-prescribed-export")
+        try {
+            val race = directory.resolve("race.json")
+            Files.writeString(race, EventProjectFileJson.encode(reopened))
+            val messages = java.io.ByteArrayOutputStream()
+            java.io.PrintStream(messages).use { stream ->
+                assertEquals(messages.toString(), 0, DesktopCourseDesignCommands.exportVerify(
+                    listOf(race.toString(), directory.resolve("exports").toString()), stream, stream))
+            }
+        } finally {
+            directory.toFile().deleteRecursively()
         }
         val csv = EventCsvExports.categories(reopened.raceData)
         assertTrue(csv.contains("32,31*,32*,31"))
@@ -376,12 +401,63 @@ class DesktopIofCourseAnalysisTest {
         val imported = EventProjectEditor.importIofCourseData(original, parsed.parsedData).projectFile
         val ids = imported.raceData.categories.map { it.category.id }.toSet()
         val result = DesktopIofCourseAnalysis.prepare(imported, ids, null)
-        assertEquals(setOf(listOf("45", "31"), listOf("31", "45")), result.reports.map { it.idealOrder }.toSet())
+        assertEquals(setOf(listOf("1 (SI 45)", "2 (SI 31)"), listOf("1 (SI 31)", "2 (SI 45)")), result.reports.map { it.idealOrder }.toSet())
         assertTrue(result.reports.all { it.routeMap == null && it.prescribed })
         assertEquals(2, DesktopCourseReportCsv.rows(result.project).size)
         val score = input.replace("<Control>45</Control>", "<Control>45</Control><Score>20</Score>")
         val error = runCatching { IofXmlImports.courseData(score, original.raceData.race) }.exceptionOrNull()
         assertTrue(error?.message.orEmpty().contains("Blue uses score-O"))
+    }
+
+    @Test fun pointToPointExportsUseEachCoursesVisitsAndStationCodes() {
+        val base = project()
+        val original = base.copy(raceData = base.raceData.copy(race = base.raceData.race.copy(raceType = RaceType.ORIENTEERING)))
+        val input = xml().replace("<ClassCourseAssignment><ClassName>M21</ClassName><CourseName>Shared course",
+            """<Course><Name>Return</Name><CourseControl type="Start"><Control>S</Control></CourseControl>
+            <CourseControl><Control>32</Control></CourseControl>
+            <CourseControl randomOrder="true"><Control>31</Control></CourseControl>
+            <CourseControl randomOrder="true"><Control>32</Control></CourseControl>
+            <CourseControl type="Finish"><Control>F</Control></CourseControl></Course>
+            <ClassCourseAssignment><ClassName>M21</ClassName><CourseName>Return""")
+        val imported = EventProjectEditor.importIofCourseData(original, IofXmlImports.courseData(input, original.raceData.race).parsedData).projectFile
+        val data = imported.raceData.categories.single { it.category.name == "M21" }
+        val info = requireNotNull(data.category.courseInfo)
+        val geometry = requireNotNull(PrescribedCourseGeometry.forCategory(imported.raceData, data, info.copy(
+            route = emptyList(), courseObjects = info.courseObjects + ProtectedCourseObjectPoint("beacon", "Beacon",
+                ProtectedCourseObjectType.BEACON, 35.0, -78.995))))
+        val svg = org.openardf.radiooracle.shared.publicresults.CourseDiagramSvg.render("M21", info, geometry)
+        assertEquals(4, Regex("<polyline ").findAll(svg).count())
+        assertTrue(svg.contains(">1, 3</text>"))
+        assertFalse(svg.contains("Beacon"))
+        for (format in DesktopControlsRouteKmlKmzExportFormat.entries) {
+            val file = Files.createTempFile("visit-labels", format.plainFileSuffix)
+            try {
+                DesktopControlsRouteKmlKmzExporter.exportPlainFile(DesktopControlsRouteKmlKmzExportTarget(file, format), imported)
+                val (reimport, summary) = DesktopCourseKmlImporter.importProtectedCourseInfo(file, original, null,
+                    createMissingCategories = true, createMissingControls = true, elevationProvider = { 100.0 })
+                assertEquals("$format: ${summary.rejectedRoutes}", 2, summary.importedCategoryCount)
+                val actual = (reimport.raceData.categories + reimport.raceData.courseMappings).associate {
+                    it.category.name to org.openardf.radiooracle.shared.course.ControlPointRules.formatControlPoints(
+                        EventControlCatalog.assignedControlDefinitions(it, reimport.raceData.controls))
+                }
+                assertEquals("$format: $actual", setOf("31 32", "32 31* 32*"), actual.values.toSet())
+            } finally { Files.deleteIfExists(file) }
+        }
+    }
+
+    @Test fun assigningAPartialCourseRetainsAnUnlocatedVisitAndItsSection() {
+        val base = project()
+        val original = base.copy(raceData = base.raceData.copy(race = base.raceData.race.copy(raceType = RaceType.ORIENTEERING)))
+        val input = xml().replace("<Position lat=\"35.0\" lng=\"-78.999\"/>", "")
+            .replace("<CourseControl><Control>31", "<CourseControl randomOrder='true'><Control>31")
+        val imported = EventProjectEditor.importIofCourseData(original, IofXmlImports.courseData(input, original.raceData.race).parsedData).projectFile
+        val source = imported.raceData.categories.first()
+        val copied = DesktopCourseLibrary.apply(imported, DesktopCourseLibraryEdit.Assign(source.category.id, emptySet(), "New"), null)
+        val target = copied.raceData.categories.single { it.category.name == "New" }
+        assertEquals(source.controlPoints.map { it.controlId to it.randomOrder }, target.controlPoints.map { it.controlId to it.randomOrder })
+        val geometry = requireNotNull(PrescribedCourseGeometry.forCategory(copied.raceData, target, requireNotNull(target.category.courseInfo)))
+        assertEquals(listOf("S", null, "2", "F"), geometry.stops.map { it?.label })
+        assertEquals(listOf("2" to "F"), geometry.legs.map { (a, b) -> a.label to b.label })
     }
 
     private fun project() = EventProjectFactory.createEmptyProject("race", "Import test", "2026-09-14T09:00")

@@ -24,6 +24,7 @@
 
 package org.openardf.radiooracle.shared.publicresults
 
+import org.openardf.radiooracle.shared.event.PrescribedCourseGeometry
 import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
 import org.openardf.radiooracle.shared.event.ProtectedCourseObjectType
 import kotlin.math.cos
@@ -38,11 +39,15 @@ object CourseDiagramSvg {
     private const val RIGHT = 150.0
     private const val BOTTOM = 70.0
 
-    fun render(title: String, courseInfo: ProtectedCourseInfo): String {
+    fun render(title: String, courseInfo: ProtectedCourseInfo, prescribed: PrescribedCourseGeometry? = null): String {
+        val lines = prescribed?.legs?.map { (a, b) -> listOf(GeoPoint(a.latitude, a.longitude), GeoPoint(b.latitude, b.longitude)) }
+            ?: listOf(courseInfo.route.map { GeoPoint(it.latitude, it.longitude) })
+        val markers = prescribed?.markers ?: courseInfo.courseObjects
+        val controls = if (prescribed == null) courseInfo.controlPoints else emptyList()
         val geoPoints = buildList {
-            courseInfo.route.forEach { add(GeoPoint(it.latitude, it.longitude)) }
-            courseInfo.controlPoints.forEach { add(GeoPoint(it.latitude, it.longitude)) }
-            courseInfo.courseObjects.forEach { add(GeoPoint(it.latitude, it.longitude)) }
+            lines.forEach { addAll(it) }
+            controls.forEach { add(GeoPoint(it.latitude, it.longitude)) }
+            markers.forEach { add(GeoPoint(it.latitude, it.longitude)) }
         }
         require(geoPoints.isNotEmpty()) {
             "The protected course does not contain route or control coordinates."
@@ -82,21 +87,21 @@ object CourseDiagramSvg {
             append("""<rect x="24" y="24" width="952" height="672" rx="12" fill="#fff" stroke="#cbd5e1" stroke-width="2"/>""")
             append("""<text x="52" y="62" font-family="Arial,sans-serif" font-size="26" font-weight="700" fill="#111827">${xml(title)}</text>""")
 
-            if (courseInfo.route.size >= 2) {
-                val routePoints = courseInfo.route.joinToString(" ") {
+            lines.filter { it.size >= 2 }.forEach { line ->
+                val routePoints = line.joinToString(" ") {
                     val routePoint = point(it.latitude, it.longitude)
                     "${routePoint.x.svg()},${routePoint.y.svg()}"
                 }
                 append("""<polyline points="$routePoints" fill="none" stroke="#7c3aed" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity=".76"/>""")
             }
 
-            courseInfo.controlPoints.forEachIndexed { index, control ->
+            controls.forEachIndexed { index, control ->
                 val controlPoint = point(control.latitude, control.longitude)
                 appendControl(controlPoint)
                 appendLabel(controlPoint, control.label.ifBlank { (index + 1).toString() })
             }
 
-            courseInfo.courseObjects.forEach { courseObject ->
+            markers.forEach { courseObject ->
                 if (courseObject.type == ProtectedCourseObjectType.WAYPOINT) return@forEach
                 val objectPoint = point(courseObject.latitude, courseObject.longitude)
                 when (courseObject.type) {

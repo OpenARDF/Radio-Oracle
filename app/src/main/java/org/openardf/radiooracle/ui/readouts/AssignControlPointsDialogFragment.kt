@@ -86,6 +86,11 @@ class AssignControlPointsDialogFragment : DialogFragment() {
 
         val sl: SelectedRaceViewModel by activityViewModels()
         selectedRaceViewModel = sl
+        // Navigation can restore this dialog after the active race has changed.
+        if (selectedRaceViewModel.getCurrentRace()?.raceType?.courseEditRestriction != null) {
+            dismiss()
+            return
+        }
         categories = selectedRaceViewModel.getCategories()
 
         categoryLayout = view.findViewById(R.id.assign_dialog_category_layout)
@@ -135,7 +140,7 @@ class AssignControlPointsDialogFragment : DialogFragment() {
                 val currCat = getCurrentCategory()
                 val controlPoints = getControlPoints(currCat)
 
-                selectedRaceViewModel.createOrUpdateCategory(currCat, controlPoints)
+                selectedRaceViewModel.createOrUpdateCategory(currCat, controlPoints, manualEdit = true)
                 dialog?.dismiss()
             }
         }

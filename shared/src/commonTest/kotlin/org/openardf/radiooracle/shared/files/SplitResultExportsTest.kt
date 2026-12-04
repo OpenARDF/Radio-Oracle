@@ -37,11 +37,14 @@ import org.openardf.radiooracle.shared.event.EventCategoryData
 import org.openardf.radiooracle.shared.event.EventCompetitor
 import org.openardf.radiooracle.shared.event.EventCompetitorCategory
 import org.openardf.radiooracle.shared.event.EventCompetitorData
+import org.openardf.radiooracle.shared.event.EventControlPoint
 import org.openardf.radiooracle.shared.event.EventControl
 import org.openardf.radiooracle.shared.event.EventPunch
 import org.openardf.radiooracle.shared.event.EventRace
 import org.openardf.radiooracle.shared.event.EventRaceData
 import org.openardf.radiooracle.shared.event.EventReadoutData
+import org.openardf.radiooracle.shared.event.EventReadoutDetails
+import org.openardf.radiooracle.shared.event.EventResultDetails
 import org.openardf.radiooracle.shared.event.EventResult
 import org.openardf.radiooracle.shared.event.PRELIMINARY_RESULT_NOTICE
 import org.openardf.radiooracle.shared.event.PublicResultsPublicationStatus
@@ -83,6 +86,28 @@ class SplitResultExportsTest {
                 "$raceType must not compare different directed legs at the same split index"
             )
         }
+    }
+
+    @Test
+    fun repeatedOrienteeringLegsHaveTheirOwnSplitPlaces() {
+        val source = raceData()
+        val data = source.categories.single()
+        val visits = listOf(31, 32, 31, 32)
+        val points = visits.mapIndexed { index, code ->
+            EventControlPoint("visit-$index", data.category.id, code, ControlPointType.CONTROL, index + 1, "control-$code")
+        }
+        val runner = source.competitorData.first()
+        val times = listOf(31 to 45L, 32 to 80L, 31 to 40L, 32 to 60L, 0 to 10L)
+        val race = source.copy(race = source.race.copy(raceType = RaceType.ORIENTEERING),
+            categories = listOf(data.copy(controlPoints = points)),
+            competitorData = listOf(runner.copy(readoutData = readout(source.race.id, runner.competitorCategory.competitor,
+                times, times.sumOf { it.second }, visits.size, 0))))
+        assertEquals("1 (31) 2 (32) 3 (31) 4 (32)", EventReadoutDetails.from(race).single().punchCodesText)
+        assertEquals("1 (31), 2 (32), 3 (31), 4 (32)", EventResultDetails.from(race).single().punchCodesText)
+        val splits = SplitResultExports.model(race).categories.single().results.single().splits
+        assertEquals(listOf(1, 2, 3, 4, null), splits.map { it.control.visitNumber })
+        assertFalse(splits[1].key == splits[3].key)
+        assertEquals(listOf(1, 1), listOf(splits[1].legPlace, splits[3].legPlace))
     }
 
     @Test

@@ -26,6 +26,8 @@ package org.openardf.radiooracle.shared.files
 
 import org.openardf.radiooracle.shared.event.resultCompetitorData
 import org.openardf.radiooracle.shared.domain.PunchStatus
+import org.openardf.radiooracle.shared.results.prescribedVisitNumbers
+import org.openardf.radiooracle.shared.results.prescribedPunchLabel
 import org.openardf.radiooracle.shared.domain.RaceType
 import org.openardf.radiooracle.shared.domain.SIRecordType
 import org.openardf.radiooracle.shared.event.EventAliasPunch
@@ -43,7 +45,8 @@ import org.openardf.radiooracle.shared.time.DurationFormatter
 data class SplitResultPoint(
     val type: SplitResultPointType,
     val label: String,
-    val siCode: Int? = null
+    val siCode: Int? = null,
+    val visitNumber: Int? = null
 )
 
 enum class SplitResultPointType {
@@ -57,7 +60,10 @@ data class SplitResultLegKey(
     val fromType: SplitResultPointType,
     val fromSiCode: Int?,
     val toType: SplitResultPointType,
-    val toSiCode: Int?
+    val toSiCode: Int?,
+    // A point-to-point course can use the same physical leg several times.
+    val fromVisit: Int? = null,
+    val toVisit: Int? = null
 )
 
 data class SplitResultLeg(
@@ -73,7 +79,9 @@ data class SplitResultLeg(
         fromType = from.type,
         fromSiCode = from.siCode,
         toType = control.type,
-        toSiCode = control.siCode
+        toSiCode = control.siCode,
+        fromVisit = from.visitNumber,
+        toVisit = control.visitNumber
     )
     val legTime: String = DurationFormatter.secondsToFormattedString(legSeconds, useMinutes = false)
     val cumulativeTime: String = DurationFormatter.secondsToFormattedString(cumulativeSeconds, useMinutes = false)
@@ -142,6 +150,7 @@ object SplitResultExports {
             result to competitorData.toSplitResultCompetitor(
                 result = result,
                 controlsByCode = controlsByCode,
+                visitNumbers = raceData.prescribedVisitNumbers(result.categoryId, competitorData.readoutData?.punches.orEmpty()),
                 useControlLabels = useControlLabels
             ).copy(routeLength = routeLengths[result.id])
         }
@@ -208,6 +217,7 @@ object SplitResultExports {
     private fun EventCompetitorData.toSplitResultCompetitor(
         result: EventResultDetails,
         controlsByCode: Map<Int, org.openardf.radiooracle.shared.event.EventControl>,
+        visitNumbers: List<Int?>,
         useControlLabels: Boolean
     ): SplitResultCompetitor {
         val competitor = competitorCategory.competitor
@@ -224,23 +234,24 @@ object SplitResultExports {
             pointsText = result.pointsText,
             runTimeText = result.runTimeText,
             transmittersText = result.punchCodesText,
-            splits = readout.punches.toSplitResultLegs(controlsByCode, useControlLabels)
+            splits = readout.punches.toSplitResultLegs(controlsByCode, useControlLabels, visitNumbers)
         )
     }
 
     private fun List<EventAliasPunch>.toSplitResultLegs(
         controlsByCode: Map<Int, org.openardf.radiooracle.shared.event.EventControl>,
-        useControlLabels: Boolean
+        useControlLabels: Boolean,
+        visitNumbers: List<Int?>
     ): List<SplitResultLeg> {
         var previous = SplitResultPoint(SplitResultPointType.START, "Start")
         var cumulativeSeconds = 0L
         val splits = mutableListOf<SplitResultLeg>()
-        forEach { aliasPunch ->
+        forEachIndexed { index, aliasPunch ->
             when (aliasPunch.punch.punchType) {
                 SIRecordType.CHECK -> Unit
                 SIRecordType.START -> previous = SplitResultPoint(SplitResultPointType.START, "Start")
                 SIRecordType.CONTROL, SIRecordType.FINISH -> {
-                    val destination = aliasPunch.destinationPoint(controlsByCode, useControlLabels)
+                    val destination = aliasPunch.destinationPoint(controlsByCode, useControlLabels, visitNumbers.getOrNull(index))
                     cumulativeSeconds += aliasPunch.punch.splitSeconds
                     splits += SplitResultLeg(
                         sequence = splits.size + 1,
@@ -259,7 +270,8 @@ object SplitResultExports {
 
     private fun EventAliasPunch.destinationPoint(
         controlsByCode: Map<Int, org.openardf.radiooracle.shared.event.EventControl>,
-        useControlLabels: Boolean
+        useControlLabels: Boolean,
+        visitNumber: Int?
     ): SplitResultPoint =
         if (punch.punchType == SIRecordType.FINISH) {
             SplitResultPoint(SplitResultPointType.FINISH, "Finish")
@@ -269,9 +281,9 @@ object SplitResultExports {
                     control.publicLabel?.takeIf(String::isNotBlank) ?: control.label
                 } ?: alias?.name ?: punch.siCode.toString()
             } else {
-                punch.siCode.toString()
+                prescribedPunchLabel(visitNumber, punch.siCode)
             }
-            SplitResultPoint(SplitResultPointType.CONTROL, label, punch.siCode)
+            SplitResultPoint(SplitResultPointType.CONTROL, label, punch.siCode, visitNumber)
         }
 
     private fun List<SplitResultCompetitor>.withDirectedLegPlaces(): List<SplitResultCompetitor> {

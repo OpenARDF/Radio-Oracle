@@ -145,9 +145,15 @@ class ARDFRepository private constructor(context: Context) {
         eventDatabase.categoryDao().createOrUpdateCategory(category)
 
     suspend fun createOrUpdateCategory(
-        category: Category, controlPoints: List<ControlPoint>?, isIofCourseData: Boolean = false
+        category: Category, controlPoints: List<ControlPoint>?, isIofCourseData: Boolean = false, manualEdit: Boolean = false
     ): Category = eventDatabase.withTransaction {
-        val target = if (isIofCourseData) courseImportTarget(category) else category
+        val target = if (manualEdit && getRace(category.raceId)?.raceType?.courseEditRestriction != null) {
+            require(controlPoints == null) { "Import an Orienteering course to change its visits." }
+            // Re-read the course inside the transaction; a metadata dialog may predate a new import.
+            getCategory(category.id)?.let { current -> current.copy(name = category.name, isMan = category.isMan,
+                isOpen = category.isOpen, maxAge = category.maxAge, length = category.length, climb = category.climb) }
+                ?: category.copy(controlPointsString = "")
+        } else if (isIofCourseData) courseImportTarget(category) else category
         eventDatabase.categoryDao().createOrUpdateCategory(target)
         if (controlPoints != null) {
             deleteControlPointsByCategory(target.id)
