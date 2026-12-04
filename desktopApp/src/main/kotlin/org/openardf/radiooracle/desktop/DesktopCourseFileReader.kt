@@ -80,7 +80,7 @@ object DesktopCourseFileReader {
                 val metadata = DesktopCourseSettingPoint.fromKml(placemark)
                 val si = metadata?.siCode ?: description.courseDescriptionSiCodeHint()
                 val control = CourseControlPoint(
-                    name = metadata?.endpointName ?: if (prescribed && si != null) si.toString() else name,
+                    name = metadata?.endpointName ?: stationPointName(name, si, prescribed, metadata?.type),
                     point = pointCoordinates,
                     description = description,
                     displayLabel = displayLabel,
@@ -198,12 +198,17 @@ object DesktopCourseFileReader {
             name = DesktopCourseSettingPoint.endpointName(type) ?: if (prescribed) when (type) {
                 "START" -> "Start"
                 "FINISH" -> "Finish"
-                else -> station?.toString() ?: name
+                else -> stationPointName(name, station, prescribed, type)
             } else name,
             point = point, description = description, displayLabel = name,
             siCodeHint = station
         )
     }
+
+    // Start and Finish can carry timing-station codes. Only ordinary stations become numbered visits.
+    private fun stationPointName(name: String, siCode: Int?, prescribed: Boolean, sourceType: String?): String =
+        if (prescribed && siCode != null &&
+            (sourceType == "Control" || !DesktopCoursePointLabelClassifier.isCourseEndpointName(name))) siCode.toString() else name
 
     private fun readKmlFromKmz(path: Path): String {
         ZipInputStream(Files.newInputStream(path)).use { zip ->
