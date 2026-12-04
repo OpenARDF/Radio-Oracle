@@ -291,3 +291,10 @@ val MIGRATION_15_16 = object : Migration(15, 16) {
         db.execSQL("ALTER TABLE competitor ADD COLUMN pending_category TEXT")
     }
 }
+
+/** Pre-existing course visits use the established prescribed-order behavior. */
+val MIGRATION_16_17 = object : Migration(16, 17) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE control_point ADD COLUMN random_order INTEGER NOT NULL DEFAULT 0")
+    }
+}

@@ -275,7 +275,7 @@ object IofXmlExports {
                     name = control?.displayCourseLabel().orEmpty().ifBlank { siCode.toString() },
                     type = type,
                     controlId = control?.id ?: point.controlId,
-                    randomOrder = raceType != RaceType.ORIENTEERING && type == ControlPointType.CONTROL
+                    randomOrder = if (raceType == RaceType.ORIENTEERING) point.randomOrder else type == ControlPointType.CONTROL
                 )
             }
         return IofCategoryCourse(

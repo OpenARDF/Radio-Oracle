@@ -1,6 +1,7 @@
 package org.openardf.radiooracle.desktop
 
 import org.openardf.radiooracle.shared.event.*
+import org.openardf.radiooracle.shared.domain.RaceType
 
 /** Final Apply uses the exact prepared candidate shown in the report. */
 internal data class DesktopCourseImportReview(
@@ -50,9 +51,14 @@ internal object DesktopAuthoritativeCourseImport {
             order.addAll(finish, missing)
             val bound = CourseDesignBindings.prepare(info, candidate.raceData.controls,
                 bindings, order, "import-${info.sourceSha256.ifBlank { "course" }}")
-            candidate = EventProjectEditor.replaceCategoryAssignedControls(candidate, data.category.id,
-                bound.appliedBindings!!.controls.map { it.controlId }) { index ->
-                data.controlPoints.getOrNull(index)?.id ?: "${data.category.id}-import-$index"
+            val prescribed = data.category.effectiveRaceType(candidate.raceData.race) == RaceType.ORIENTEERING
+            val applied = requireNotNull(bound.appliedBindings)
+            val requiredIds = if (prescribed) applied.orderedControlIds else applied.controls.map { it.controlId }
+            // An IOF rebind must retain the visit rows carrying any-order membership.
+            if (!prescribed || data.controlPoints.sortedBy { it.order }.map { it.controlId } != requiredIds) {
+                candidate = EventProjectEditor.replaceCategoryAssignedControls(candidate, data.category.id, requiredIds) { index ->
+                    data.controlPoints.getOrNull(index)?.id ?: "${data.category.id}-import-$index"
+                }
             }
             candidate = candidate.withStoredCourseInfo(data.category.id, bound, storagePassword)
                 .withStoredIdealOrder(data.category.id, info.idealOrder, storagePassword)

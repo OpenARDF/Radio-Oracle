@@ -36,7 +36,7 @@ import kotlinx.serialization.json.jsonPrimitive
 /** File envelope for future shared Race File import/export. */
 @Serializable
 data class EventProjectFile(
-    val schemaVersion: Int = EventProjectFileFormat.CURRENT_SCHEMA_VERSION,
+    val schemaVersion: Int = EventProjectFileFormat.BASE_SCHEMA_VERSION,
     val appName: String = EventProjectFileFormat.APP_NAME,
     /** Independently versioned automatic-result scoring rules applied to this file. */
     val resultsScoringRevision: Int = EventResultScoringFormat.CURRENT_REVISION,
@@ -82,7 +82,7 @@ object EventProjectFileJson {
         reconcileStandardCategoryGenders(
             clearPublicControlLocations(clearLegacyCategoryRaceSettings(projectFile))
         ).copy(
-            schemaVersion = EventProjectFileFormat.CURRENT_SCHEMA_VERSION,
+            schemaVersion = EventProjectFileFormat.requiredVersion(projectFile.raceData),
             resultsScoringRevision = EventResultScoringFormat.CURRENT_REVISION,
             desktopRouteAnalysis = projectFile.desktopRouteAnalysis?.let { metadata ->
                 if (metadata.version != 1) metadata else {
@@ -113,8 +113,8 @@ object EventProjectFileJson {
             ?.intOrNull
             ?: 0
         val version = rootJson["schemaVersion"]?.jsonPrimitive?.intOrNull
-        require(version == EventProjectFileFormat.CURRENT_SCHEMA_VERSION) {
-            "Incompatible Race File format ${version ?: "(missing)"}. This version requires format ${EventProjectFileFormat.CURRENT_SCHEMA_VERSION} with explicit control identities. Older Race Files are not automatically converted."
+        require(version != null && EventProjectFileFormat.isSupportedSchema(version)) {
+            "Incompatible Race File format ${version ?: "(missing)"}. Supported formats are ${EventProjectFileFormat.BASE_SCHEMA_VERSION} through ${EventProjectFileFormat.CURRENT_SCHEMA_VERSION} with explicit control identities. Older Race Files are not automatically converted."
         }
         require(rootJson["raceData"]?.jsonObject?.containsKey("controls") == true) {
             "Incompatible Race File: the control catalog is missing."
@@ -185,11 +185,19 @@ object EventProjectFileJson {
 /** Schema metadata for portable Radio-Oracle Race Files. */
 object EventProjectFileFormat {
     const val APP_NAME = "Radio-Oracle"
-    const val CURRENT_SCHEMA_VERSION = 8
+    const val BASE_SCHEMA_VERSION = 8
+    const val CURRENT_SCHEMA_VERSION = 9
+
+    /** Older readers ignore unknown visit flags and would score an any-order section incorrectly. */
+    fun requiredVersion(race: EventRaceData): Int {
+        val draft = race.courseDraft?.design
+        val courses = race.categories + race.courseMappings + draft?.categories.orEmpty() + draft?.courseMappings.orEmpty()
+        return if (courses.any { data -> data.controlPoints.any { it.randomOrder } }) CURRENT_SCHEMA_VERSION else BASE_SCHEMA_VERSION
+    }
 
     /** Obsolete Race Files are rejected rather than reconstructed from legacy aliases or SI numbers. */
     fun isSupportedSchema(schemaVersion: Int): Boolean =
-        schemaVersion == CURRENT_SCHEMA_VERSION
+        schemaVersion in BASE_SCHEMA_VERSION..CURRENT_SCHEMA_VERSION
 }
 
 /** Revision metadata for scoring migrations that do not otherwise change the Race File schema. */

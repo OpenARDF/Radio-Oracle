@@ -24,7 +24,11 @@
 
 package org.openardf.radiooracle.files.xml
 
+import java.io.ByteArrayOutputStream
 import junit.framework.TestCase.assertEquals
+import org.openardf.radiooracle.backend.files.processors.CsvProcessor
+import org.openardf.radiooracle.shared.domain.RaceType
+import org.openardf.radiooracle.shared.files.EventCsvImports
 import org.openardf.radiooracle.backend.DataProcessor
 import org.openardf.radiooracle.backend.files.DataImportValidator
 import org.openardf.radiooracle.backend.files.constants.DataType
@@ -94,6 +98,36 @@ class CategoryXmlTests {
         assertEquals(33, cpB[5].siCode)
         assertEquals(31, cpB[6].siCode)
         assertEquals(100, cpB[7].siCode)
+    }
+
+    @Test
+    fun orienteeringCourseSurvivesAndroidImportDatabaseAndExports() = runTest {
+        val context = RuntimeEnvironment.getApplication()
+        ARDFRepository.initialize(context)
+        DataProcessor.initialize(context)
+        val processor = DataProcessor.get()
+        val race = Race().also { it.raceType = RaceType.ORIENTEERING }
+        processor.createRace(race)
+        val xml = """<CourseData iofVersion="3.0"><Event><Name>Test</Name></Event><RaceCourseData>
+            <Course><Name>Blue</Name><CourseControl><Control>80</Control></CourseControl>
+            <CourseControl randomOrder="true"><Control>45</Control></CourseControl>
+            <CourseControl randomOrder="true"><Control>32</Control></CourseControl>
+            <CourseControl><Control>80</Control></CourseControl></Course>
+            <ClassCourseAssignment><ClassName>Blue</ClassName><CourseName>Blue</CourseName></ClassCourseAssignment>
+            </RaceCourseData></CourseData>"""
+        val imported = IofXmlProcessor.importCategories(xml.byteInputStream(), race, context)
+        DataImportValidator.validateDataImport(imported, race.id, DataType.CATEGORIES, processor, context)
+        processor.saveDataImportWrapper(imported)
+        val stored = processor.getCategoryDataForRace(race.id)
+        val exported = ByteArrayOutputStream()
+        IofXmlProcessor.exportCategories(exported, race, processor)
+        val visits = IofXmlProcessor.importCategories(exported.toByteArray().inputStream(), race, context).categories.single().controlPoints
+        assertEquals(listOf(80, 45, 32, 80), visits.map { it.siCode })
+        assertEquals(listOf(false, true, true, false), visits.map { it.randomOrder })
+        val csv = ByteArrayOutputStream()
+        CsvProcessor.exportCategories(csv, stored, race.raceType)
+        val rows = EventCsvImports.parseAndroidCategoryRows(csv.toString("UTF-8"))
+        assertEquals("80 45* 32* 80", rows.rows.single().controlPointsText)
     }
 
     @Test

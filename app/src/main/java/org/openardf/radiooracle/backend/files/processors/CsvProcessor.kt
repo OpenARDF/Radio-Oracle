@@ -24,6 +24,8 @@
 
 package org.openardf.radiooracle.backend.files.processors
 
+import org.openardf.radiooracle.shared.domain.RaceType
+
 import android.content.Context
 import android.util.Log
 import androidx.preference.PreferenceManager
@@ -116,7 +118,7 @@ object CsvProcessor : FormatProcessor {
         when (dataType) {
             DataType.CATEGORIES -> exportCategories(
                 outStream,
-                dataProcessor.getCategoryDataForRace(race.id)
+                dataProcessor.getCategoryDataForRace(race.id), race.raceType
             )
 
             DataType.COMPETITORS -> exportCompetitors(
@@ -422,11 +424,11 @@ object CsvProcessor : FormatProcessor {
 
     /** Exports categories with the compact control-point list in one quoted field. */
     @Throws(IOException::class)
-    suspend fun exportCategories(outStream: OutputStream, categories: List<CategoryData>) {
+    suspend fun exportCategories(outStream: OutputStream, categories: List<CategoryData>, raceType: RaceType? = null) {
 
         withContext(Dispatchers.IO) {
             val writer = outStream.bufferedWriter()
-            writer.write(EventCsvExports.categories(categories.map { it.toEventCategoryData() }))
+            writer.write(EventCsvExports.categories(categories.map { it.toEventCategoryData() }, raceType = raceType))
             writer.flush()
         }
     }

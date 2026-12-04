@@ -59,7 +59,7 @@ import org.openardf.radiooracle.backend.room.entity.ResultService
         ResultService::class,
         EventSeries::class,
         EventSeriesMember::class],
-    version = 16,
+    version = 17,
     exportSchema = false
 )
 @TypeConverters(DateTimeTypeConverter::class)

@@ -29,31 +29,28 @@ import org.openardf.radiooracle.shared.domain.ControlPointType
 
 /** Builds and backfills the race-level logical control catalog. */
 object EventControlCatalog {
-    /** Resolves category assignments through the canonical race-level control catalog. */
-    fun assignedControls(
+    /** Joins each visit to its station while retaining occurrence order and section membership. */
+    fun <T> mapAssignedVisits(
         categoryData: EventCategoryData,
-        controls: List<EventControl>
-    ): List<EventControl> {
-        val controlsById = controls.associateBy { it.id }
-        return categoryData.controlPoints.sortedBy { it.order }.map { controlPoint ->
-            requireNotNull(controlsById[controlPoint.controlId]) {
+        controls: List<EventControl>,
+        transform: (EventControlPoint, EventControl) -> T
+    ): List<T> {
+        val byId = controls.associateBy { it.id }
+        return categoryData.controlPoints.sortedBy { it.order }.map { visit ->
+            val control = requireNotNull(byId[visit.controlId]) {
                 "${categoryData.category.name} references an unknown control ID."
             }
+            transform(visit, control)
         }
     }
 
-    /** Resolves persisted course assignments through the race-level catalog, which owns station code and role. */
-    fun assignedControlDefinitions(
-        categoryData: EventCategoryData,
-        controls: List<EventControl>
-    ): List<ControlPointDefinition> {
-        val orderedAssignments = categoryData.controlPoints.sortedBy { it.order }
-        val assignedControlsById = assignedControls(categoryData, controls).associateBy { it.id }
-        return orderedAssignments.map { controlPoint ->
-            val control = assignedControlsById.getValue(controlPoint.controlId)
-            ControlPointDefinition(control.siCode, control.type, controlPoint.order)
+    fun assignedControls(categoryData: EventCategoryData, controls: List<EventControl>): List<EventControl> =
+        mapAssignedVisits(categoryData, controls) { _, control -> control }
+
+    fun assignedControlDefinitions(categoryData: EventCategoryData, controls: List<EventControl>): List<ControlPointDefinition> =
+        mapAssignedVisits(categoryData, controls) { visit, control ->
+            ControlPointDefinition(control.siCode, control.type, visit.order, visit.randomOrder)
         }
-    }
 
     /** Race files reference controls explicitly; never guess identity from an alias or an SI number. */
     fun requireCanonical(project: EventProjectFile) {
