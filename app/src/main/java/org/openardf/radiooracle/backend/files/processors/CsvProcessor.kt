@@ -24,6 +24,7 @@
 
 package org.openardf.radiooracle.backend.files.processors
 
+import org.openardf.radiooracle.shared.files.forResultExport
 import org.openardf.radiooracle.shared.domain.RaceType
 
 import android.content.Context
@@ -135,7 +136,7 @@ object CsvProcessor : FormatProcessor {
 
             DataType.RESULTS_FINAL, DataType.RESULTS_LIVE -> exportResults(
                 outStream,
-                SplitResultExports.csv(dataProcessor.getRaceData(race.id).toEventRaceData())
+                SplitResultExports.csv(dataProcessor.getRaceData(race.id).toEventRaceData().forResultExport(race.omitMispunchesFromResults))
             )
 
             DataType.READOUT_DATA -> {

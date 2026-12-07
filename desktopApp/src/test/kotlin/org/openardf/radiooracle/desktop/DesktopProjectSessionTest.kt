@@ -283,6 +283,21 @@ class DesktopProjectSessionTest {
         assertEquals(false, session.hasUnsavedChanges)
     }
 
+    @Test
+    fun remembersExportChoiceWithoutSavingPendingEdits() {
+        val path = Path.of("race.rom.json")
+        val store = InMemoryProjectFileStore(mapOf(path to projectFile("Saved")))
+        val session = DesktopProjectSession(store)
+        session.open(path)
+        session.updateCurrentProject { it.copy(raceData = it.raceData.copy(race = it.raceData.race.copy(name = "Pending"))) }
+        session.setOmitMispunchesFromResults(true)
+        val saved = store.writtenProjects.getValue(path).raceData.race
+        assertEquals("Saved", saved.name)
+        assertEquals(true, saved.omitMispunchesFromResults)
+        assertEquals("Pending", session.currentProject?.raceData?.race?.name)
+        assertEquals(true, session.hasUnsavedChanges)
+    }
+
     private fun projectFile(name: String): EventProjectFile =
         EventProjectFile(
             raceData = EventRaceData(

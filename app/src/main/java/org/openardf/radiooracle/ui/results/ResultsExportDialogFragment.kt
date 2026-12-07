@@ -33,6 +33,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
@@ -49,6 +50,7 @@ import org.openardf.radiooracle.backend.DataProcessor
 import org.openardf.radiooracle.backend.files.constants.DataFormat
 import org.openardf.radiooracle.backend.files.constants.DataType
 import org.openardf.radiooracle.ui.SelectedRaceViewModel
+import java.util.UUID
 
 class ResultsExportDialogFragment : DialogFragment() {
 
@@ -57,9 +59,12 @@ class ResultsExportDialogFragment : DialogFragment() {
     private lateinit var dataTypePicker: MaterialAutoCompleteTextView
     private lateinit var dataFormatPicker: MaterialAutoCompleteTextView
     private lateinit var errorText: TextView
+    private lateinit var omitMispunches: CheckBox
     private lateinit var exportButton: Button
     private lateinit var cancelButton: Button
     private lateinit var csvFormatPanel: org.openardf.radiooracle.ui.data.CsvFormatPanel
+    private var pendingExport: Bundle? = null
+    private var checkboxRaceId: String? = null
     private var csvGuideJob: kotlinx.coroutines.Job? = null
 
     override fun onCreateView(
@@ -73,14 +78,17 @@ class ResultsExportDialogFragment : DialogFragment() {
     private val getResult = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
-        if (it.resultCode == Activity.RESULT_OK) {
-            val value = it.data
-            val uri = value?.data
-
-            if (uri != null) {
-                exportData(uri)
-            }
+        val request = pendingExport
+        pendingExport = null
+        if (it.resultCode == Activity.RESULT_OK && request != null) {
+            it.data?.data?.let { uri -> exportData(uri, request) }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBundle("pendingExport", pendingExport)
+        outState.putString("checkboxRaceId", checkboxRaceId)
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -96,7 +104,18 @@ class ResultsExportDialogFragment : DialogFragment() {
         cancelButton = view.findViewById(R.id.results_file_cancel)
         csvFormatPanel = view.findViewById(R.id.csv_format_panel)
 
+        omitMispunches = view.findViewById(R.id.results_omit_mispunches)
+        pendingExport = savedInstanceState?.getBundle("pendingExport")
+        checkboxRaceId = savedInstanceState?.getString("checkboxRaceId")
         setButtons()
+        selectedRaceViewModel.race.observe(viewLifecycleOwner) { race ->
+            exportButton.isEnabled = race != null
+            if (race != null && checkboxRaceId != race.id.toString()) {
+                checkboxRaceId = race.id.toString()
+                omitMispunches.isChecked = race.omitMispunchesFromResults
+            }
+            omitMispunches.visibility = if (getCurrentType() == DataType.READOUT_DATA) View.GONE else View.VISIBLE
+        }
     }
 
     private fun setButtons() {
@@ -106,6 +125,7 @@ class ResultsExportDialogFragment : DialogFragment() {
         // Filter data formats based on the selected data type
         dataTypePicker.setOnItemClickListener { _, _, _, _ ->
             val selectedType = getCurrentType()
+            omitMispunches.visibility = if (selectedType == DataType.READOUT_DATA) View.GONE else View.VISIBLE
             when (selectedType) {
                 DataType.RESULTS_LIVE -> {
                     dataFormatPicker.setSimpleItems(R.array.results_data_formats)
@@ -128,6 +148,14 @@ class ResultsExportDialogFragment : DialogFragment() {
         updateCsvFormatGuide()
 
         exportButton.setOnClickListener {
+            val race = selectedRaceViewModel.getCurrentRace() ?: return@setOnClickListener
+            // A card can select another race while the system picker is open.
+            pendingExport = Bundle().apply {
+                putString("race", race.id.toString())
+                putString("type", getCurrentType().name)
+                putString("format", getCurrentFormat().name)
+                putBoolean("omit", omitMispunches.isChecked)
+            }
             val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
             intent.addCategory(Intent.CATEGORY_OPENABLE)
             setFlags(intent, getCurrentFormat())
@@ -212,31 +240,27 @@ class ResultsExportDialogFragment : DialogFragment() {
         return dataProcessor.dataFormatFromString(text)
     }
 
-    private fun exportData(uri: Uri) {
-
-        try {
-            selectedRaceViewModel.getCurrentRace()?.let {
-                selectedRaceViewModel.exportData(
-                    uri,
-                    getCurrentType(),
-                    getCurrentFormat(),
-                    it
-                )
+    private fun exportData(uri: Uri, request: Bundle) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val race = requireNotNull(dataProcessor.getRace(UUID.fromString(request.getString("race")))) {
+                    getString(R.string.results_export_race_missing)
+                }
+                val type = DataType.valueOf(requireNotNull(request.getString("type")))
+                val format = DataFormat.valueOf(requireNotNull(request.getString("format")))
+                // Raw card readouts use their own export and retain every station.
+                val exportRace = if (type == DataType.READOUT_DATA) race else {
+                    selectedRaceViewModel.rememberResultExportChoice(race, request.getBoolean("omit"))
+                }
+                selectedRaceViewModel.exportData(uri, type, format, exportRace)
+                errorText.text = ""
+                startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                SoundProcessor.makeErrorSound(requireContext())
+                Log.e("Result export", "Failed to export or open results", error)
+                errorText.text = getString(R.string.results_export_error, (error.message ?: error.toString()).take(100))
             }
-            errorText.text = ""
-            val intent = Intent()
-            intent.setAction(Intent.ACTION_VIEW)
-            intent.setData(uri)
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            startActivity(intent)
-        } catch (e: Exception) {
-            SoundProcessor.makeErrorSound(requireContext())
-            Log.e("File intent opening", e.stackTraceToString())
-            val err = e.message ?: e.toString()
-            errorText.text = requireContext().getString(
-                R.string.results_export_error,
-                err.take(100)
-            )
         }
     }
 }

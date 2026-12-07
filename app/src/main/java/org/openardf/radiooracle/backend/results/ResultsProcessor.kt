@@ -887,15 +887,16 @@ object ResultsProcessor {
         return grouped
     }
 
+    /** Result files use the same practice attempt names and placements as the live display. */
+    fun List<CompetitorData>.toDisplayResultWrappers(level: RaceLevel?): List<ResultWrapper> =
+        (if (level == RaceLevel.PRACTICE) withPracticeDisplayNames() else this).toResultWrappers()
+
     fun getResultWrapperFlowByRace(
         raceId: UUID,
         dataProcessor: DataProcessor
     ): Flow<List<ResultWrapper>> {
         return dataProcessor.getCompetitorDataFlowByRace(raceId).map { resultDataList ->
-            val displayRows = if (dataProcessor.getRace(raceId)?.raceLevel == RaceLevel.PRACTICE) {
-                resultDataList.withPracticeDisplayNames()
-            } else resultDataList
-            displayRows.toResultWrappers()
+            resultDataList.toDisplayResultWrappers(dataProcessor.getRace(raceId)?.raceLevel)
         }
     }
 

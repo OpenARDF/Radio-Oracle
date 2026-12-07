@@ -24,6 +24,7 @@
 
 package org.openardf.radiooracle.desktop
 
+import org.openardf.radiooracle.shared.files.forResultExport
 import org.openardf.radiooracle.shared.event.EventAwardDisplayMode
 import org.openardf.radiooracle.shared.event.EventProjectFile
 import org.openardf.radiooracle.shared.files.SplitResultExports
@@ -42,7 +43,7 @@ object DesktopSplitResultReportPdf {
         awardDisplayMode: EventAwardDisplayMode = EventAwardDisplayMode.FIRST_TO_THIRD
     ) {
         path.parent?.let(Files::createDirectories)
-        val report = SplitResultExports.model(projectFile.raceData, awardDisplayMode, routeLengths = DesktopClassicRouteAnalysis.projection(projectFile))
+        val report = SplitResultExports.model(projectFile.raceData.forResultExport(), awardDisplayMode, routeLengths = DesktopClassicRouteAnalysis.projection(projectFile))
         Files.write(path, SplitResultPdfExports.pdf(report))
     }
 }

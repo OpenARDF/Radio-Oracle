@@ -102,21 +102,10 @@ class FileProcessor(appContext: WeakReference<Context>) {
         format: DataFormat,
         race: Race,
     ) {
-        val outStream = openOutputStream(uri)
-        if (outStream != null) {
-            val proc = FormatProcessorFactory.getFormatProcessor(format)
-
-            proc.exportData(
-                outStream,
-                type,
-                format,
-                dataProcessor,
-                race
-            )
-
-        } else {
-            throw IOException(dataProcessor.getContext()?.getString(R.string.data_import_file_error))
-        }
+        val stream = openOutputStream(uri)
+            ?: throw IOException(dataProcessor.getContext()?.getString(R.string.data_import_file_error))
+        // Document providers may finish committing the file only when the stream closes.
+        stream.use { FormatProcessorFactory.getFormatProcessor(format).exportData(it, type, format, dataProcessor, race) }
     }
 
     /** Imports a full race backup from JSON. */

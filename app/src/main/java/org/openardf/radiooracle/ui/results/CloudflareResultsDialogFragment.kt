@@ -32,6 +32,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -92,6 +93,7 @@ class CloudflareResultsDialogFragment : DialogFragment() {
     private lateinit var statusView: TextView
     private lateinit var diagramControls: View
     private lateinit var includeDiagrams: SwitchMaterial
+    private lateinit var omitMispunches: CheckBox
     private lateinit var officialResults: SwitchMaterial
     private lateinit var passwordLayout: TextInputLayout
     private lateinit var passwordInput: TextInputEditText
@@ -119,6 +121,7 @@ class CloudflareResultsDialogFragment : DialogFragment() {
         statusView = view.findViewById(R.id.cloudflare_status)
         diagramControls = view.findViewById(R.id.cloudflare_diagram_controls)
         includeDiagrams = view.findViewById(R.id.cloudflare_include_diagrams)
+        omitMispunches = view.findViewById(R.id.results_omit_mispunches)
         officialResults = view.findViewById(R.id.cloudflare_official_results)
         passwordLayout = view.findViewById(R.id.cloudflare_password_layout)
         passwordInput = view.findViewById(R.id.cloudflare_password)
@@ -141,7 +144,25 @@ class CloudflareResultsDialogFragment : DialogFragment() {
         }
         closeButton.setOnClickListener { dismiss() }
         updateActionAvailability()
-        loadTarget()
+        var boundRace = savedInstanceState?.getString("checkboxRaceId")
+        selectedRaceViewModel.race.observe(viewLifecycleOwner) { race ->
+            if (race != null) {
+                omitMispunches.text = getString(R.string.results_omit_mispunches_for_race, race.name)
+                if (boundRace != race.id.toString()) omitMispunches.isChecked = race.omitMispunchesFromResults
+            }
+            // A restored race may arrive after the view, or an SI card may switch races.
+            if (target == null || boundRace != race?.id?.toString()) {
+                target = null
+                updateActionAvailability()
+                loadTarget()
+            }
+            if (race != null) boundRace = race.id.toString()
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("checkboxRaceId", selectedRaceViewModel.getCurrentRace()?.id?.toString())
     }
 
     override fun onResume() {
@@ -169,6 +190,7 @@ class CloudflareResultsDialogFragment : DialogFragment() {
                     service.target(race.id, settings.publicSiteBaseUrl())
                 }
             }.onSuccess {
+                if (selectedRaceViewModel.getCurrentRace()?.id != race.id) return@onSuccess
                 target = it
                 render()
             }.onFailure {
@@ -268,6 +290,8 @@ class CloudflareResultsDialogFragment : DialogFragment() {
         setPublishing(true)
         viewLifecycleOwner.lifecycleScope.launch {
             runCatching {
+                // Series generation reads the saved preference of each member race.
+                selectedRaceViewModel.rememberResultExportChoice(race, omitMispunches.isChecked)
                 withContext(Dispatchers.IO) {
                     service.publish(
                         raceId = race.id,
@@ -324,6 +348,7 @@ class CloudflareResultsDialogFragment : DialogFragment() {
         closeButton.isEnabled = !publishing
         includeDiagrams.isEnabled = !publishing
         officialResults.isEnabled = !publishing
+        omitMispunches.isEnabled = !publishing
         passwordInput.isEnabled = !publishing
         updateActionAvailability()
     }

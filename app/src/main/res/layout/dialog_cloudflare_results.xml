@@ -30,6 +30,12 @@
             android:layout_marginTop="12dp"
             android:textColor="@color/black" />
 
+        <CheckBox
+            android:id="@+id/results_omit_mispunches"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/results_omit_mispunches" />
+
         <com.google.android.material.switchmaterial.SwitchMaterial
             android:id="@+id/cloudflare_official_results"
             android:layout_width="match_parent"

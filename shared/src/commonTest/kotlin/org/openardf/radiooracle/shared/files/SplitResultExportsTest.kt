@@ -24,6 +24,10 @@
 
 package org.openardf.radiooracle.shared.files
 
+import org.openardf.radiooracle.shared.event.EventProjectFileJson
+import org.openardf.radiooracle.shared.event.EventProjectFile
+import org.openardf.radiooracle.shared.event.EventCourseDrafts
+import org.openardf.radiooracle.shared.event.EventCourseDraft
 import org.openardf.radiooracle.shared.domain.ControlPointType
 import org.openardf.radiooracle.shared.domain.PunchStatus
 import org.openardf.radiooracle.shared.domain.RaceBand
@@ -179,6 +183,50 @@ class SplitResultExportsTest {
         assertTrue(text.contains("00:03:40"))
         assertTrue(text.contains("(Bib)"))
         assertTrue(text.contains("(12)"))
+    }
+
+    @Test
+    fun exportKeepsOtherCoursesAndCarriesSkippedLegTimeToTheNextPunch() {
+        val source = raceData()
+        val category = source.categories.single()
+        fun course(name: String, code: Int) = category.copy(
+            category = category.category.copy(id = name, name = name),
+            controlPoints = listOf(EventControlPoint("visit-$name", name, code, ControlPointType.CONTROL, 1, "control-$code")),
+            competitors = emptyList()
+        )
+        val runner = source.competitorData.first()
+        // 32 belongs only to the Long course, 33 is in a draft and 45 is entirely unknown.
+        val path = listOf(31 to 60L, 33 to 8L, 45 to 12L, 32 to 20L, 45 to 5L, 0 to 10L)
+        val original = readout(source.race.id, runner.competitorCategory.competitor, path, 115L, 1, 0)
+        val readout = original.copy(punches = original.punches.map { entry ->
+            if (entry.punch.siCode == 32) entry.copy(punch = entry.punch.copy(punchStatus = PunchStatus.INVALID)) else entry
+        })
+        val short = course("M60", 31)
+        val race = source.copy(
+            categories = listOf(short, course("M21", 32)),
+            courseDraft = EventCourseDraft(baseSnapshotHash = "draft", design = EventCourseDrafts.capture(source)
+                .copy(categories = listOf(course("draft", 33)))),
+            competitorData = listOf(runner.copy(
+                competitorCategory = runner.competitorCategory.withCategory(short.category), readoutData = readout))
+        )
+        val legacy = EventProjectFileJson.encode(EventProjectFile(raceData = race))
+        assertFalse("omitMispunchesFromResults" in legacy)
+        assertEquals(readout, EventProjectFileJson.decode(legacy).raceData.forResultExport().competitorData.single().readoutData)
+
+        val selected = race.copy(race = race.race.copy(omitMispunchesFromResults = true))
+        val reopened = EventProjectFileJson.decode(EventProjectFileJson.encode(EventProjectFile(raceData = selected))).raceData
+        assertEquals(readout, reopened.competitorData.single().readoutData)
+        val exported = reopened.forResultExport()
+        val punches = exported.competitorData.single().readoutData!!.punches.map { it.punch }
+        assertEquals(listOf(0, 31, 32, 0), punches.map { it.siCode })
+        assertEquals(PunchStatus.INVALID, punches[2].punchStatus)
+        assertEquals(readout.result, exported.competitorData.single().readoutData!!.result)
+        val splits = SplitResultExports.model(exported).categories.single().results.single().splits
+        assertEquals(listOf(60L, 40L, 15L), splits.map { it.legSeconds })
+        assertEquals(115L, splits.last().cumulativeSeconds)
+        val xml = IofXmlExports.resultList(exported)
+        assertTrue("<SplitTime status=\"Additional\">\n          <ControlCode>32</ControlCode>\n          <Time>100</Time>" in xml)
+        assertFalse("<ControlCode>45</ControlCode>" in xml)
     }
 
     private fun raceData(): EventRaceData {

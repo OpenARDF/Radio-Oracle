@@ -75,7 +75,8 @@ fun Race.toEventRace(): EventRace =
         raceType = raceType,
         raceLevel = raceLevel,
         raceBand = raceBand,
-        timeLimitSeconds = timeLimit.seconds
+        timeLimitSeconds = timeLimit.seconds,
+        omitMispunchesFromResults = omitMispunchesFromResults
     )
 
 /** Converts the Android Room category entity into the portable shared race model. */
@@ -259,7 +260,8 @@ private fun EventRace.toRoomRace(idMapper: RoomIdMapper): Race =
         raceType = raceType,
         raceLevel = raceLevel,
         raceBand = raceBand,
-        timeLimit = Duration.ofSeconds(timeLimitSeconds)
+        timeLimit = Duration.ofSeconds(timeLimitSeconds),
+        omitMispunchesFromResults = omitMispunchesFromResults
     )
 
 /** Converts the portable shared category model back into an Android Room entity. */

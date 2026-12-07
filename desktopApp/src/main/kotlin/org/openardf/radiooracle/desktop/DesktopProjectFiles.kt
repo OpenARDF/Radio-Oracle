@@ -24,6 +24,7 @@
 
 package org.openardf.radiooracle.desktop
 
+import org.openardf.radiooracle.shared.files.forResultExport
 import org.openardf.radiooracle.shared.event.EventProjectFile
 import org.openardf.radiooracle.shared.event.EventProjectFileJson
 import org.openardf.radiooracle.shared.event.EventAwardDisplayMode
@@ -121,7 +122,7 @@ object DesktopProjectFiles : ProjectFileStore {
         projectFile: EventProjectFile,
         awardDisplayMode: EventAwardDisplayMode = EventAwardDisplayMode.FIRST_TO_THIRD
     ) {
-        writeText(path, EventCsvExports.results(projectFile.raceData, awardDisplayMode, DesktopClassicRouteAnalysis.projection(projectFile)))
+        writeText(path, EventCsvExports.results(projectFile.raceData.forResultExport(), awardDisplayMode, DesktopClassicRouteAnalysis.projection(projectFile)))
     }
 
     fun exportSplitResultsCsv(
@@ -129,7 +130,7 @@ object DesktopProjectFiles : ProjectFileStore {
         projectFile: EventProjectFile,
         awardDisplayMode: EventAwardDisplayMode = EventAwardDisplayMode.FIRST_TO_THIRD
     ) {
-        writeText(path, SplitResultExports.csv(projectFile.raceData, awardDisplayMode, routeLengths = DesktopClassicRouteAnalysis.projection(projectFile)))
+        writeText(path, SplitResultExports.csv(projectFile.raceData.forResultExport(), awardDisplayMode, routeLengths = DesktopClassicRouteAnalysis.projection(projectFile)))
     }
 
     fun exportSplitResultsPdf(
@@ -141,11 +142,11 @@ object DesktopProjectFiles : ProjectFileStore {
     }
 
     fun exportArdfEventResultsCsv(path: Path, projectFile: EventProjectFile) {
-        writeText(path, EventCsvExports.ardfEventResults(projectFile.raceData))
+        writeText(path, EventCsvExports.ardfEventResults(projectFile.raceData.forResultExport()))
     }
 
     fun exportArdfJson(path: Path, projectFile: EventProjectFile) {
-        writeText(path, ArdfJsonExports.event(projectFile.raceData.race.name, projectFile.raceData, emptyMap()))
+        writeText(path, ArdfJsonExports.event(projectFile.raceData.race.name, projectFile.raceData.forResultExport(), emptyMap()))
     }
 
     fun exportAndroidRaceBackupJson(path: Path, projectFile: EventProjectFile) {
@@ -153,7 +154,7 @@ object DesktopProjectFiles : ProjectFileStore {
     }
 
     fun exportLiveResultsJson(path: Path, projectFile: EventProjectFile) {
-        writeText(path, LiveResultJsonExports.results(projectFile.raceData))
+        writeText(path, LiveResultJsonExports.results(projectFile.raceData.forResultExport()))
     }
 
     fun exportFinalResultsJson(
@@ -162,7 +163,7 @@ object DesktopProjectFiles : ProjectFileStore {
         protectedCourseInfoByCategoryId: Map<String, ProtectedCourseInfo>? = null,
         awardDisplayMode: EventAwardDisplayMode = EventAwardDisplayMode.FIRST_TO_THIRD
     ) {
-        writeText(path, FinalResultJsonExports.results(projectFile.raceData, protectedCourseInfoByCategoryId, awardDisplayMode))
+        writeText(path, FinalResultJsonExports.results(projectFile.raceData.forResultExport(), protectedCourseInfoByCategoryId, awardDisplayMode))
     }
 
     fun exportIofStartListXml(path: Path, projectFile: EventProjectFile) {
@@ -188,7 +189,7 @@ object DesktopProjectFiles : ProjectFileStore {
     }
 
     fun exportIofResultListXml(path: Path, projectFile: EventProjectFile) {
-        writeText(path, IofXmlExports.resultList(projectFile.raceData))
+        writeText(path, IofXmlExports.resultList(projectFile.raceData.forResultExport()))
     }
 
     fun exportResultsHtml(
@@ -200,7 +201,7 @@ object DesktopProjectFiles : ProjectFileStore {
         writeText(
             path,
             HtmlResultExports.results(
-                projectFile.raceData,
+                projectFile.raceData.forResultExport(),
                 protectedCourseInfoByCategoryId = protectedCourseInfoByCategoryId,
                 awardDisplayMode = awardDisplayMode,
                 routeLengths = DesktopClassicRouteAnalysis.projection(projectFile)
@@ -217,7 +218,7 @@ object DesktopProjectFiles : ProjectFileStore {
         writeText(
             path,
             ResultReportExports.html(
-                projectFile.raceData,
+                projectFile.raceData.forResultExport(),
                 protectedCourseInfoByCategoryId = protectedCourseInfoByCategoryId,
                 awardDisplayMode = awardDisplayMode,
                 routeLengths = DesktopClassicRouteAnalysis.projection(projectFile)
@@ -234,7 +235,7 @@ object DesktopProjectFiles : ProjectFileStore {
         writeText(
             path,
             ResultReportExports.xml(
-                projectFile.raceData,
+                projectFile.raceData.forResultExport(),
                 protectedCourseInfoByCategoryId = protectedCourseInfoByCategoryId,
                 awardDisplayMode = awardDisplayMode,
                 routeLengths = DesktopClassicRouteAnalysis.projection(projectFile)
@@ -260,7 +261,7 @@ object DesktopProjectFiles : ProjectFileStore {
         writeText(
             path,
             TextResultExports.results(
-                projectFile.raceData,
+                projectFile.raceData.forResultExport(),
                 protectedCourseInfoByCategoryId = protectedCourseInfoByCategoryId,
                 awardDisplayMode = awardDisplayMode,
                 routeLengths = DesktopClassicRouteAnalysis.projection(projectFile)
