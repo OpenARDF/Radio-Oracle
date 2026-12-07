@@ -58,7 +58,8 @@ data class Race(
     @ColumnInfo(name = "public_results_url") var publicResultsUrl: String? = null,
     @ColumnInfo(name = "public_results_published_at_iso") var publicResultsPublishedAtIso: String? = null,
     /** Portable catalog and inactive mappings; active category rows remain in their existing tables. */
-    @ColumnInfo(name = "portable_course_data") var portableCourseData: String? = null
+    @ColumnInfo(name = "portable_course_data") var portableCourseData: String? = null,
+    @ColumnInfo(name = "omit_mispunches_from_results", defaultValue = "0") var omitMispunchesFromResults: Boolean = false
 ) : Serializable {
     /** Default constructor used by edit screens and persistence tooling. */
     constructor() : this(

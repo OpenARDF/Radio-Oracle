@@ -37,6 +37,7 @@ import org.openardf.radiooracle.backend.room.database.MIGRATION_13_14
 import org.openardf.radiooracle.backend.room.database.MIGRATION_14_15
 import org.openardf.radiooracle.backend.room.database.MIGRATION_15_16
 import org.openardf.radiooracle.backend.room.database.MIGRATION_16_17
+import org.openardf.radiooracle.backend.room.database.MIGRATION_17_18
 import org.openardf.radiooracle.shared.event.EventControlCatalog
 import org.openardf.radiooracle.shared.event.resolveControlIds
 import org.openardf.radiooracle.shared.files.IofCourseDataPreview
@@ -99,7 +100,8 @@ class ARDFRepository private constructor(context: Context) {
             MIGRATION_13_14,
             MIGRATION_14_15,
             MIGRATION_15_16,
-            MIGRATION_16_17
+            MIGRATION_16_17,
+            MIGRATION_17_18
         )
         .build()
 
@@ -110,10 +112,16 @@ class ARDFRepository private constructor(context: Context) {
     fun getRaces(): Flow<List<Race>> = eventDatabase.raceDao().getRaces()
     suspend fun getRace(id: UUID) = eventDatabase.raceDao().getRace(id)
     suspend fun createRace(race: Race) = eventDatabase.raceDao().createRace(race)
+    suspend fun setOmitMispunchesFromResults(id: UUID, omit: Boolean) {
+        check(eventDatabase.raceDao().setOmitMispunchesFromResults(id, omit) == 1) { "The selected race no longer exists." }
+    }
     suspend fun updateRace(race: Race) = eventDatabase.withTransaction {
-        // Settings and publication screens may have opened before a reviewed course edit.
+        // Settings and publication screens can predate a course edit or export choice.
         val stored = requireNotNull(getRace(race.id)) { "The selected race no longer exists." }
-        val updated = race.copy(portableCourseData = stored.portableCourseData)
+        val updated = race.copy(
+            portableCourseData = stored.portableCourseData,
+            omitMispunchesFromResults = stored.omitMispunchesFromResults
+        )
         eventDatabase.raceDao().updateRace(updated)
         updated
     }

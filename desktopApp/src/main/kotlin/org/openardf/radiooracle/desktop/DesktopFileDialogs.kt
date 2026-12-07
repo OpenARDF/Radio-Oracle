@@ -24,6 +24,7 @@
 
 package org.openardf.radiooracle.desktop
 
+import javax.swing.JCheckBox
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
@@ -423,6 +424,13 @@ object DesktopFileDialogs {
         chooseSaveFile(title, DesktopProjectFilePaths.HTML_EXTENSION) {
             DesktopProjectFilePaths.withHtmlExtension(it)
         }
+
+    fun chooseResultExportPunches(raceName: String, omit: Boolean): Boolean? {
+        val checkbox = JCheckBox("Omit mispunches (controls outside every course in this race)", omit)
+        val choice = JOptionPane.showConfirmDialog(null, checkbox, "Export results — $raceName",
+            JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
+        return checkbox.isSelected.takeIf { choice == JOptionPane.OK_OPTION }
+    }
 
     fun confirmReplacePublicResultsSite(retainedEntryCount: Int): Boolean =
         JOptionPane.showConfirmDialog(

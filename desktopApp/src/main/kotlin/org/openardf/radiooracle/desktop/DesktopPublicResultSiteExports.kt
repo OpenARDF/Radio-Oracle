@@ -24,6 +24,8 @@
 
 package org.openardf.radiooracle.desktop
 
+import org.openardf.radiooracle.shared.event.EventRaceData
+import org.openardf.radiooracle.shared.files.forResultExport
 import org.openardf.radiooracle.shared.domain.RaceType
 import org.openardf.radiooracle.shared.event.EventProjectFile
 import org.openardf.radiooracle.shared.event.EventAwardCategoryDetails
@@ -148,7 +150,9 @@ object DesktopPublicResultSiteExports {
         listOf(directory, rootDataDirectory, eventDirectory, assetsDirectory, dataDirectory, downloadsDirectory)
             .forEach(Files::createDirectories)
 
-        val hasResults = EventResultDetails.from(projectFile.raceData).isNotEmpty()
+        // Route estimates remain tied to the original card fingerprint.
+        val exportData = projectFile.raceData.forResultExport()
+        val hasResults = EventResultDetails.from(exportData).isNotEmpty()
 
         val rootIndexPath = directory.resolve("index.html")
         val indexPath = eventDirectory.resolve("index.html")
@@ -167,22 +171,22 @@ object DesktopPublicResultSiteExports {
         writeText(directory.resolve("_headers"), headersText())
         writeText(
             publicResultsPath,
-            publicResultsJson(projectFile, generatedAt, awardDisplayMode, publicationStatus)
+            publicResultsJson(projectFile, exportData, generatedAt, awardDisplayMode, publicationStatus)
         )
         if (hasResults) {
             val finalResultsJson = FinalResultJsonExports.results(
-                projectFile.raceData,
+                exportData,
                 protectedCourseInfoByCategoryId,
                 awardDisplayMode,
                 publicationStatus
             )
-            val liveResultsJson = LiveResultJsonExports.results(projectFile.raceData)
+            val liveResultsJson = LiveResultJsonExports.results(exportData)
             val iofResultListXml = IofXmlExports.resultList(
-                projectFile.raceData,
+                exportData,
                 publicationStatus = publicationStatus
             )
             val printableResultsHtml = HtmlResultExports.results(
-                raceData = projectFile.raceData,
+                raceData = exportData,
                 appVersion = appVersion,
                 protectedCourseInfoByCategoryId = protectedCourseInfoByCategoryId,
                 awardDisplayMode = awardDisplayMode,
@@ -190,7 +194,7 @@ object DesktopPublicResultSiteExports {
                 routeLengths = DesktopClassicRouteAnalysis.projection(projectFile)
             )
             val splitResultReport = SplitResultExports.model(
-                projectFile.raceData,
+                exportData,
                 awardDisplayMode,
                 publicationStatus,
                 routeLengths = DesktopClassicRouteAnalysis.projection(projectFile)
@@ -465,11 +469,11 @@ object DesktopPublicResultSiteExports {
 
     private fun publicResultsJson(
         projectFile: EventProjectFile,
+        raceData: EventRaceData,
         generatedAt: Instant,
         awardDisplayMode: EventAwardDisplayMode,
         publicationStatus: PublicResultsPublicationStatus
     ): String {
-        val raceData = projectFile.raceData
         val results = EventResultDetails.from(raceData)
         val awards = EventAwardDetails.from(raceData, awardDisplayMode)
         val groupedResults = results.groupBy { it.categoryId.orEmpty() to it.categoryName }

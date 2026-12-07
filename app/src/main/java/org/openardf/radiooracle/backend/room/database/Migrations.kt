@@ -298,3 +298,10 @@ val MIGRATION_16_17 = object : Migration(16, 17) {
         db.execSQL("ALTER TABLE control_point ADD COLUMN random_order INTEGER NOT NULL DEFAULT 0")
     }
 }
+
+/** Existing races retain the original unfiltered result export. */
+val MIGRATION_17_18 = object : Migration(17, 18) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE race ADD COLUMN omit_mispunches_from_results INTEGER NOT NULL DEFAULT 0")
+    }
+}

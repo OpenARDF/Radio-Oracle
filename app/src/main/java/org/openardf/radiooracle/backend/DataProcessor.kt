@@ -187,6 +187,10 @@ class DataProcessor private constructor(context: Context) {
         DebugLog.info("Races", "Created race=${race.id} name=${race.name}")
     }
 
+    // Export-only preferences bypass the settings edit that reevaluates every result.
+    suspend fun setOmitMispunchesFromResults(id: UUID, omit: Boolean) =
+        ardfRepository.setOmitMispunchesFromResults(id, omit)
+
     suspend fun updateRace(race: Race): Race {
         val updated = ardfRepository.updateRace(race)
         updateResultsByRace(race.id)

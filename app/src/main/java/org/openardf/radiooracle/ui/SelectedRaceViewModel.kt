@@ -456,9 +456,18 @@ class SelectedRaceViewModel(private val savedState: SavedStateHandle) : ViewMode
         )
     }
 
-    fun exportData(
+    suspend fun rememberResultExportChoice(race: Race, omit: Boolean): Race {
+        dataProcessor.setOmitMispunchesFromResults(race.id, omit)
+        // SI routing can change the active race while Room writes the preference.
+        _race.value?.takeIf { it.id == race.id }?.let { current ->
+            _race.value = current.copy(omitMispunchesFromResults = omit)
+        }
+        return race.copy(omitMispunchesFromResults = omit)
+    }
+
+    suspend fun exportData(
         uri: Uri, dataType: DataType, dataFormat: DataFormat, race: Race
-    ) = runBlocking {
+    ) = withContext(Dispatchers.IO) {
         dataProcessor.exportData(
             uri, dataType, dataFormat, race
         )

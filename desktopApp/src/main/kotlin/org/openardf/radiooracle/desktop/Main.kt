@@ -686,6 +686,17 @@ private enum class DesktopSportIdentAppendOutcome {
     DuplicateCreatedNew
 }
 
+private val routeExportActions = setOf(
+    DesktopNavAction.ExportResultsCsv, DesktopNavAction.ExportSplitResultsCsv, DesktopNavAction.ExportSplitResultsPdf,
+    DesktopNavAction.ExportResultsText, DesktopNavAction.ExportResultsHtml, DesktopNavAction.ExportResultReportHtml,
+    DesktopNavAction.ExportResultReportXml, DesktopNavAction.ExportResultReportPdf
+)
+private val resultExportActions = routeExportActions + setOf(
+    DesktopNavAction.ExportArdfEventResultsCsv, DesktopNavAction.ExportLiveResultsJson, DesktopNavAction.ExportFinalResultsJson,
+    DesktopNavAction.ExportArdfJson, DesktopNavAction.ExportIofResultListXml,
+    DesktopNavAction.PreviewPublicResultsSite, DesktopNavAction.PublishPublicResultsSite
+)
+
 private val CategoryNameColumn = FixedTableColumn("Name", 150.dp)
 private val CategoryGenderColumn = FixedTableColumn("Gender", 92.dp)
 private val CategoryLengthColumn = FixedTableColumn("Length (m)", 96.dp)
@@ -6754,11 +6765,27 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                 else -> false
             }
 
+        fun confirmResultExport(): Boolean {
+            val race = projectSession.currentProject?.raceData?.race ?: return false
+            val omit = DesktopFileDialogs.chooseResultExportPunches(race.name, race.omitMispunchesFromResults) ?: return false
+            if (projectSession.currentProject?.raceData?.race?.id != race.id) {
+                projectStatusText = "The selected race changed. Choose Export again for the current race."
+                return false
+            }
+            if (omit != race.omitMispunchesFromResults) {
+                runCatching { projectSession.setOmitMispunchesFromResults(omit) }.onFailure {
+                    projectStatusText = "Could not save the result export option: ${it.message}"
+                    return false
+                }
+                syncProjectState()
+            }
+            return true
+        }
+
         fun handleNavAction(action: DesktopNavAction) {
             if (action in DesktopCourseImportAvailability.designImportActions && blockUnavailableCourseImport()) return
-            val routeExportActions = setOf(DesktopNavAction.ExportResultsCsv, DesktopNavAction.ExportSplitResultsCsv,
-                DesktopNavAction.ExportSplitResultsPdf, DesktopNavAction.ExportResultsText, DesktopNavAction.ExportResultsHtml,
-                DesktopNavAction.ExportResultReportHtml, DesktopNavAction.ExportResultReportXml, DesktopNavAction.ExportResultReportPdf)
+            // A deferred route-analysis export already carries the confirmed race and choice.
+            if (action in resultExportActions && classicRouteAnalysis.exportSnapshot == null && !confirmResultExport()) return
             if (classicRouteAnalysis.shouldWaitForExport(projectSession.currentProject) && classicRouteAnalysis.exportSnapshot == null && action in routeExportActions) {
                 projectSession.currentProject?.let { captured -> classicRouteAnalysis.requestExport(captured) { handleNavAction(action) } }
                 return

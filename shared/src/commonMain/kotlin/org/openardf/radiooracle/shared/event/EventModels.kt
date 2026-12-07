@@ -47,7 +47,11 @@ data class EventRace(
     val raceBand: RaceBand,
     val timeLimitSeconds: Long,
     val courseAnalyzerSpeedCompensationFactor: Double = 1.0,
-    val combinedNationalRegionalAwards: Boolean = false
+    val combinedNationalRegionalAwards: Boolean = false,
+    /** Older Race Files export every recorded punch unless the operator opts in. */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val omitMispunchesFromResults: Boolean = false
 )
 
 /**

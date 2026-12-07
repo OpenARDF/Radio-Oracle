@@ -938,4 +938,7 @@
     <string name="category_sync_remove">Remove empty category %1$s</string>
     <string name="category_sync_remove_course">Remove empty category %1$s and its course data</string>
     <string name="category_sync_saved">Categories added: %1$d\nAssignments repaired: %2$d\nEmpty categories removed: %3$d</string>
+    <string name="results_omit_mispunches">Omit mispunches (controls outside every course in this race)</string>
+    <string name="results_export_race_missing">The selected race no longer exists.</string>
+    <string name="results_omit_mispunches_for_race">Omit mispunches for %1$s (controls outside every course in that race)</string>
 </resources>

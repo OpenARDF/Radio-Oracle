@@ -35,7 +35,7 @@ import org.openardf.radiooracle.backend.room.entity.Category
 import org.openardf.radiooracle.backend.room.entity.Competitor
 import org.openardf.radiooracle.backend.room.entity.embeddeds.CompetitorCategory
 import org.openardf.radiooracle.backend.room.entity.embeddeds.CompetitorData
-import org.openardf.radiooracle.backend.results.ResultsProcessor
+import org.openardf.radiooracle.backend.shared.resultFileGroups
 import org.openardf.radiooracle.backend.room.entity.Race
 import org.openardf.radiooracle.backend.room.entity.embeddeds.CategoryData
 import org.openardf.radiooracle.backend.room.entity.embeddeds.RaceData
@@ -46,7 +46,6 @@ import org.openardf.radiooracle.backend.shared.toEventRaceData
 import org.openardf.radiooracle.backend.shared.toRoomReadoutData
 import org.openardf.radiooracle.backend.shared.toRoomCategoryDataPreservingControlOrder
 import org.openardf.radiooracle.backend.wrappers.ResultWrapper
-import kotlinx.coroutines.flow.first
 import org.openardf.radiooracle.shared.event.EventProjectEditor
 import org.openardf.radiooracle.shared.event.EventProjectFile
 import org.openardf.radiooracle.shared.event.StandardCategoryRules
@@ -167,7 +166,7 @@ object IofXmlProcessor : FormatProcessor {
 
             DataType.RESULTS_FINAL, DataType.RESULTS_LIVE -> exportResults(
                 outStream,
-                race, ResultsProcessor.getResultWrapperFlowByRace(race.id, dataProcessor).first()
+                race, dataProcessor.resultFileGroups(race)
                     .filter { it.category != null },
                 dataProcessor
             )

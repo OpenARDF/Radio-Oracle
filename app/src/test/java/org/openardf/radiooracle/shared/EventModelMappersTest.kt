@@ -24,6 +24,7 @@
 
 package org.openardf.radiooracle.shared
 
+import org.openardf.radiooracle.backend.shared.forNativeResultExport
 import org.openardf.radiooracle.shared.files.IofXmlImports
 import org.openardf.radiooracle.shared.event.EventProjectFactory
 import org.openardf.radiooracle.shared.event.EventProjectEditor
@@ -78,6 +79,7 @@ class EventModelMappersTest {
         val race = Race(
             id = raceId,
             name = "Test Race",
+            omitMispunchesFromResults = true,
             apiKey = "api-key",
             startDateTime = LocalDateTime.of(2026, 5, 30, 10, 0),
             raceType = RaceType.CLASSIC,
@@ -175,10 +177,23 @@ class EventModelMappersTest {
             unmatchedReadoutData = emptyList()
         )
 
+        // Android's TXT/HTML and JSON writers must see the same accumulated split as the portable exporters.
+        val row = raceData.competitorData.single()
+        val recorded = requireNotNull(row.readoutData)
+        val outside = punch.copy(id = UUID.randomUUID(), siCode = 45, order = 0, split = Duration.ofMinutes(2))
+        val native = raceData.copy(competitorData = listOf(row.copy(
+            readoutData = recorded.copy(punches = listOf(AliasPunch(outside, null)) + recorded.punches))))
+        val filtered = native.forNativeResultExport(true).competitorData.single().readoutData!!
+        assertEquals(31, filtered.punches.single().punch.siCode)
+        assertEquals(Duration.ofMinutes(17), filtered.punches.single().punch.split)
+        assertEquals(1, filtered.result.place)
+        assertEquals(2, native.forNativeResultExport(false).competitorData.single().readoutData!!.punches.size)
+
         val shared = raceData.toEventRaceData()
 
         assertEquals(raceId.toString(), shared.race.id)
         assertEquals("2026-05-30T10:00", shared.race.startDateTimeIso)
+        assertEquals(true, shared.race.omitMispunchesFromResults)
         assertEquals(7_200L, shared.race.timeLimitSeconds)
         assertEquals(false, shared.categories.single().category.differentProperties)
         assertEquals(null, shared.categories.single().category.raceType)
@@ -197,6 +212,7 @@ class EventModelMappersTest {
 
         val room = shared.toRoomRaceData()
         assertEquals(raceId, room.race.id)
+        assertEquals(true, room.race.omitMispunchesFromResults)
         assertEquals(Duration.ofHours(2), room.race.timeLimit)
         assertEquals(null, room.categories.single().category.timeLimit)
         assertEquals("M21,1,99,5000,100,1,,,", room.categories.single().category.toCSVString())

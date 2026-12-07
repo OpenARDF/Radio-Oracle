@@ -24,6 +24,7 @@
 
 package org.openardf.radiooracle.shared.publicresults
 
+import org.openardf.radiooracle.shared.files.forResultExport
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -108,7 +109,7 @@ object PublicResultsSiteRenderer {
         generatedAtIso: String,
         appVersion: String
     ): RenderedPublicResultsRace {
-        val raceData = request.projectFile.raceData
+        val raceData = request.projectFile.raceData.forResultExport()
         PublicResultsPublicationRules.requireReady(raceData, request.publicationStatus)
         val path = PublicResultsSiteCatalog.eventPath(
             eventName = raceData.race.name,
