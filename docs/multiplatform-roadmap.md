@@ -237,9 +237,12 @@ Review this checklist monthly and before applying. Update the review date and
 open items here. When closing an item, link the build, test result, or dated
 Play Console observation that supports it.
 
-**Last reviewed November 27, 2026.** Version 1.0.54 (62) reached internal
-testing. Play showed an incomplete store listing, zero closed-test opt-ins,
-and a disabled production application. [Release verification](release-verification-1.0.54.md#google-play)
+**Last reviewed December 7, 2026.** On December 6, Play made 1.0.57 (65)
+available to internal testers. The Samsung SM-T220 updated through Play and
+launched successfully. The production dashboard still showed unfinished store
+setup, zero closed-test opt-ins, and a disabled application. Foldable
+continuity, listing screenshots, and an Android 17 transfer to and from a
+desktop still need evidence. [Release and Play Console verification](release-verification-1.0.57.md)
 
 - [ ] Adjust orientation handling on foldables. The main activity requests the
   operator's portrait or landscape preference, and its manifest opts into
@@ -263,10 +266,16 @@ and a disabled production application. [Release verification](release-verificati
   (1:1 unfolded, 4:3 unfolded, and 10:16 folded portrait). Google accepts
   emulator captures. Tier 3 and foldable screenshots are required from April
   2027. [Google Play adaptive quality requirements](https://developer.android.com/blog/posts/google-play-adaptive-quality-standards)
-- [ ] Check the candidate's merged release manifest and Play Console policy
-  status. Version 1.0.54 targeted API 37 and requested no location, SMS, or
-  call-log permissions. Record any new declarations or target-level requirements
-  and resolve outstanding policy items.
+- [ ] Check the production candidate's merged manifest and Play Console policy
+  status. The verified 1.0.57 bundle targets API 37 and requests no device
+  location, SMS, call-log, or local-network permission. The January 27, 2027
+  precise-location declaration does not apply to this build. Recheck if the
+  candidate or its dependencies change. [Play location policy](https://support.google.com/googleplay/android-developer/answer/17033915)
+- [ ] Review Android vitals for process and bitmap memory ahead of the February
+  2027 thresholds. Record the 28-day metrics or that Play has insufficient
+  data. The signed 1.0.57 bundle contains 6,647,500 bytes of uncompressed DEX,
+  below the 10 MB app threshold for mandatory code optimization. Recheck the
+  production candidate in App Bundle Explorer. [Play technical quality requirements](https://support.google.com/googleplay/android-developer/answer/17492799)
 - [ ] Complete the closed test shown in Play Console with at least 12 testers
   continuously opted in for 14 days. Record the qualifying dates, tester
   feedback, and Console confirmation that the application is available.
