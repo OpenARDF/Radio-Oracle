@@ -35,7 +35,8 @@ import org.openardf.radiooracle.backend.room.entity.Category
 import org.openardf.radiooracle.backend.room.entity.Competitor
 import org.openardf.radiooracle.backend.room.entity.embeddeds.CompetitorCategory
 import org.openardf.radiooracle.backend.room.entity.embeddeds.CompetitorData
-import org.openardf.radiooracle.backend.shared.resultFileGroups
+import org.openardf.radiooracle.shared.files.forResultExport
+import org.openardf.radiooracle.shared.event.EventRaceData
 import org.openardf.radiooracle.backend.room.entity.Race
 import org.openardf.radiooracle.backend.room.entity.embeddeds.CategoryData
 import org.openardf.radiooracle.backend.room.entity.embeddeds.RaceData
@@ -164,12 +165,15 @@ object IofXmlProcessor : FormatProcessor {
                 dataProcessor
             )
 
-            DataType.RESULTS_FINAL, DataType.RESULTS_LIVE -> exportResults(
-                outStream,
-                race, dataProcessor.resultFileGroups(race)
-                    .filter { it.category != null },
-                dataProcessor
-            )
+            DataType.RESULTS_FINAL, DataType.RESULTS_LIVE -> {
+                // Keep the course assignments so IOF can mark a visit to another course as Additional.
+                val snapshot = dataProcessor.getRaceData(race.id).toEventRaceData()
+                val categorizedResults = snapshot.competitorData.filter {
+                    it.readoutData != null && it.competitorCategory.category != null
+                }
+                val results = snapshot.copy(competitorData = categorizedResults).forResultExport(race.omitMispunchesFromResults)
+                writeResultList(outStream, results, dataProcessor)
+            }
 
             DataType.READOUT_DATA -> TODO()
         }
@@ -475,11 +479,13 @@ object IofXmlProcessor : FormatProcessor {
         race: Race,
         results: List<ResultWrapper>,
         dataProcessor: DataProcessor
-    ) {
+    ) = writeResultList(outStream, raceDataForResults(race, results), dataProcessor)
+
+    private fun writeResultList(outStream: OutputStream, raceData: EventRaceData, dataProcessor: DataProcessor) {
         try {
             outStream.write(
                 IofXmlExports.resultList(
-                    raceData = raceDataForResults(race, results),
+                    raceData = raceData,
                     creator = "Radio-Oracle ${dataProcessor.getAppVersion()}"
                 ).toByteArray(Charsets.UTF_8)
             )

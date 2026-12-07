@@ -224,6 +224,9 @@ class SplitResultExportsTest {
         val splits = SplitResultExports.model(exported).categories.single().results.single().splits
         assertEquals(listOf(60L, 40L, 15L), splits.map { it.legSeconds })
         assertEquals(115L, splits.last().cumulativeSeconds)
+        val xml = IofXmlExports.resultList(exported)
+        assertTrue("<SplitTime status=\"Additional\">\n          <ControlCode>32</ControlCode>\n          <Time>100</Time>" in xml)
+        assertFalse("<ControlCode>45</ControlCode>" in xml)
     }
 
     private fun raceData(): EventRaceData {
