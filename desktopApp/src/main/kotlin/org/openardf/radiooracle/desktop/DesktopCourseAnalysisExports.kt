@@ -301,6 +301,9 @@ object DesktopCourseAnalysisExports {
             appendLine("        <name>${DesktopExportPrimitives.xmlText(routeName)}</name>")
             appendLine("        <styleUrl>#$routeStyleId</styleUrl>")
             appendLine("        <description>${DesktopExportPrimitives.xmlText(kmlRouteDescription(folder))}</description>")
+            folder.prescribedVisits?.let { visits ->
+                appendLine("""        <ExtendedData><Data name="$KML_PRESCRIBED_VISITS"><value>${DesktopExportPrimitives.xmlText(visits)}</value></Data></ExtendedData>""")
+            }
             appendLine("        <LineString>")
             appendLine("          <tessellate>1</tessellate>")
             appendLine("          <coordinates>")

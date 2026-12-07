@@ -7,10 +7,12 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.openardf.radiooracle.backend.files.processors.IofXmlProcessor
 import org.openardf.radiooracle.backend.DataProcessor
 import org.openardf.radiooracle.backend.room.ARDFRepository
 import org.openardf.radiooracle.backend.room.entity.*
 import org.openardf.radiooracle.backend.room.entity.embeddeds.*
+import org.openardf.radiooracle.backend.shared.encodePortableCourseData
 import org.openardf.radiooracle.backend.shared.toEventRaceData
 import org.openardf.radiooracle.backend.sportident.SITime
 import org.openardf.radiooracle.shared.domain.ControlPointType
@@ -72,6 +74,48 @@ class AndroidRaceSetupTest {
         assertTrue(stored.categories.all { it.controlPoints.single { p -> p.portableControlId == fox.id }.siCode == 49 })
         assertTrue(exported.raceData.categories.all { fox.id in it.publicControlIds })
         assertTrue(runCatching { setup.reviewStationCode(EventCourseDrafts.start(exported), fox.id, 50, null) }.isFailure)
+    }
+
+    @Test fun explicitPunchingUnitMapsXml121BackToFoxAt221() = verifyIofStation(remap = true)
+
+    @Test fun importingOldSi121AsSeparateStationPreservesFoxAndRoomAssignments() = verifyIofStation(remap = false)
+
+    private fun verifyIofStation(remap: Boolean) = runBlocking {
+        // The catalog key predates both the public Fox-1 label and the station replacement.
+        val id = EventControlCatalog.stableId("121", 121, ControlPointType.CONTROL)
+        val control = EventControl(id, race.id.toString(), "121", 121, ControlPointType.CONTROL, publicLabel = "Fox-1")
+        val native = RaceData(race, listOf(long, short).map { category ->
+            CategoryData(category, listOf(ControlPoint(121).copy(categoryId = category.id, order = 1, portableControlId = id)), emptyList())
+        }, emptyList(), emptyList(), emptyList())
+        val portable = native.toEventRaceData().copy(controls = listOf(control))
+        processor.saveRaceData(native.copy(race = race.copy(portableCourseData = encodePortableCourseData(portable))))
+        val project = setup.stationCatalog(race.id)
+        setup.applyStationCode(setup.reviewStationCode(project, id, 221, null))
+        val initialRows = processor.getCategoryDataForRace(race.id).associateBy { it.category.id }
+        val station = if (remap) "<PunchingUnitId>221</PunchingUnitId>" else ""
+        val xml = """<CourseData iofVersion="3.0"><Event><Name>Test</Name></Event><RaceCourseData>
+            <Control><Id>121</Id>$station<Position lat="35.0" lng="-79.0"/></Control>
+            <Course><Name>Imported</Name><CourseControl><Control>121</Control></CourseControl></Course>
+            </RaceCourseData></CourseData>"""
+        val input = IofXmlProcessor.importCategories(xml.byteInputStream(), race, RuntimeEnvironment.getApplication())
+        var firstId: String? = null
+        repeat(2) {
+            processor.saveDataImportWrapper(input)
+            val saved = processor.getRaceData(race.id)
+            assertEquals(initialRows, saved.categories.filter { it.category.id in initialRows }.associateBy { it.category.id })
+            val reopened = EventProjectFileJson.decode(EventProjectFileJson.encode(EventProjectFile(raceData = saved.toEventRaceData())))
+            val fox = reopened.raceData.controls.single { it.siCode == 221 }
+            assertEquals(id, fox.id)
+            assertEquals("Fox-1", EventControlCatalog.displayLabel(fox))
+            val imported = reopened.raceData.categories.single { it.category.name == "Imported" }
+            val resolved = EventControlCatalog.assignedControls(imported, reopened.raceData.controls).single()
+            assertEquals(if (remap) 221 else 121, resolved.siCode)
+            assertEquals(remap, resolved.id == id)
+            assertEquals(if (remap) 1 else 2, reopened.raceData.controls.size)
+            assertEquals(resolved.id, imported.category.courseInfo!!.courseObjects.single().id)
+            firstId?.let { assertEquals(it, resolved.id) }
+            firstId = resolved.id
+        }
     }
 
     @Test fun aReadoutArrivingDuringReviewLocksBothMatchedAndUnmatchedCases() = runBlocking {

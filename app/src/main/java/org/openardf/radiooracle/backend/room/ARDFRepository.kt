@@ -36,6 +36,13 @@ import org.openardf.radiooracle.backend.room.database.MIGRATION_12_13
 import org.openardf.radiooracle.backend.room.database.MIGRATION_13_14
 import org.openardf.radiooracle.backend.room.database.MIGRATION_14_15
 import org.openardf.radiooracle.backend.room.database.MIGRATION_15_16
+import org.openardf.radiooracle.backend.room.database.MIGRATION_16_17
+import org.openardf.radiooracle.shared.event.EventControlCatalog
+import org.openardf.radiooracle.shared.event.resolveControlIds
+import org.openardf.radiooracle.shared.files.IofCourseDataPreview
+import org.openardf.radiooracle.backend.shared.encodePortableCourseData
+import org.openardf.radiooracle.backend.shared.toEventRaceData
+import org.openardf.radiooracle.backend.shared.toRoomCategoryDataPreservingControlOrder
 import org.openardf.radiooracle.backend.shared.toEventCategory
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -91,7 +98,8 @@ class ARDFRepository private constructor(context: Context) {
             MIGRATION_12_13,
             MIGRATION_13_14,
             MIGRATION_14_15,
-            MIGRATION_15_16
+            MIGRATION_15_16,
+            MIGRATION_16_17
         )
         .build()
 
@@ -137,9 +145,15 @@ class ARDFRepository private constructor(context: Context) {
         eventDatabase.categoryDao().createOrUpdateCategory(category)
 
     suspend fun createOrUpdateCategory(
-        category: Category, controlPoints: List<ControlPoint>?, isIofCourseData: Boolean = false
+        category: Category, controlPoints: List<ControlPoint>?, isIofCourseData: Boolean = false, manualEdit: Boolean = false
     ): Category = eventDatabase.withTransaction {
-        val target = if (isIofCourseData) courseImportTarget(category) else category
+        val target = if (manualEdit && getRace(category.raceId)?.raceType?.courseEditRestriction != null) {
+            require(controlPoints == null) { "Import an Orienteering course to change its visits." }
+            // Re-read the course inside the transaction; a metadata dialog may predate a new import.
+            getCategory(category.id)?.let { current -> current.copy(name = category.name, isMan = category.isMan,
+                isOpen = category.isOpen, maxAge = category.maxAge, length = category.length, climb = category.climb) }
+                ?: category.copy(controlPointsString = "")
+        } else if (isIofCourseData) courseImportTarget(category) else category
         eventDatabase.categoryDao().createOrUpdateCategory(target)
         if (controlPoints != null) {
             deleteControlPointsByCategory(target.id)
@@ -147,6 +161,39 @@ class ARDFRepository private constructor(context: Context) {
                 controlPoints.map { it.copy(categoryId = target.id) })
         }
         target
+    }
+
+    /** Resolve against the live catalog and persist it in the same transaction as all Room visits. */
+    suspend fun importIofCourses(raceId: UUID, preview: IofCourseDataPreview) = eventDatabase.withTransaction {
+        val race = requireNotNull(getRace(raceId))
+        val native = getCategoryDataForRace(raceId)
+        val current = RaceData(race, native, getAliasesByRace(raceId), emptyList(), emptyList()).toEventRaceData()
+        // Room replaces active categories by name; other courses keep their station placements.
+        val names = preview.categories.map { it.category.name }.toSet()
+        val replacedIds = current.categories.filter { it.category.name in names }.map { it.category.id }.toSet()
+        val resolved = preview.resolveControlIds(current, replacedIds)
+        val catalog = EventControlCatalog.mergeControls(resolved.controls, current.controls)
+        if (race.portableCourseData == null) {
+            // Older Room rows can carry parser IDs from before the first portable catalog was saved.
+            val byVisit = current.categories.flatMap { it.controlPoints }.associateBy { it.id }
+            for (point in native.flatMap { it.controlPoints }) {
+                val id = byVisit.getValue(point.id.toString()).controlId
+                if (point.portableControlId != id) eventDatabase.controlPointDao().updateStation(point.id, point.categoryId, id, point.siCode)
+            }
+        }
+        val updatedRace = race.copy(portableCourseData = encodePortableCourseData(current.copy(controls = catalog)))
+        eventDatabase.raceDao().updateRace(updatedRace)
+        val saved = resolved.categories.map { course ->
+            val row = course.toRoomCategoryDataPreservingControlOrder()
+            // XML visit IDs repeat across races. Namespace by race and source category, then let the
+            // normal category upsert bind these rows to the local category and preserve its eligibility.
+            val visits = row.controlPoints.map { visit ->
+                val localId = UUID.nameUUIDFromBytes("$raceId/${row.category.id}/${visit.id}".toByteArray(Charsets.UTF_8))
+                visit.copy(id = localId)
+            }
+            createOrUpdateCategory(row.category, visits, isIofCourseData = true)
+        }
+        updatedRace to saved
     }
 
     /** Re-read eligibility inside the write transaction in case it changed after preview. */
@@ -157,7 +204,7 @@ class ARDFRepository private constructor(context: Context) {
             isMan = existing.isMan, isOpen = existing.isOpen
         )
         val race = requireNotNull(getRace(incoming.raceId))
-        return incoming.copy(order = getHighestCategoryOrder(race.id) + 1,
+        return incoming.copy(id = UUID.randomUUID(), order = getHighestCategoryOrder(race.id) + 1,
             isOpen = StandardCategoryRules.allowsOpen(incoming.name, race.raceLevel))
     }
 

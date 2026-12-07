@@ -109,7 +109,8 @@ fun ControlPoint.toEventControlPoint(): EventControlPoint =
         siCode = siCode,
         type = type,
         order = order,
-        controlId = portableControlId.orEmpty()
+        controlId = portableControlId.orEmpty(),
+        randomOrder = randomOrder
     )
 
 /** Converts the Android Room alias entity into the portable shared race model. */
@@ -307,7 +308,8 @@ private fun EventControlPoint.toRoomControlPoint(
         siCode = control?.siCode ?: siCode,
         type = control?.type ?: type,
         order = order,
-        portableControlId = controlId.takeIf(String::isNotBlank)
+        portableControlId = controlId.takeIf(String::isNotBlank),
+        randomOrder = randomOrder
     )
 }
 
@@ -425,7 +427,7 @@ fun EventCategoryData.toRoomCategoryDataPreservingControlOrder(): CategoryData {
         }
     val category = category.toRoomCategory(idMapper).also { roomCategory ->
         roomCategory.controlPointsString = ControlPointRules.formatControlPoints(
-            controlPoints.map { ControlPointDefinition(it.siCode, it.type, it.order) }
+            controlPoints.map { ControlPointDefinition(it.siCode, it.type, it.order, it.randomOrder) }
         )
     }
     return CategoryData(
@@ -450,7 +452,7 @@ private fun EventCategoryData.toRoomCategoryData(
     val category = category.toRoomCategory(idMapper).also { roomCategory ->
         if (roomCategory.controlPointsString.isBlank() || raceType != RaceType.ORIENTEERING) {
             roomCategory.controlPointsString = ControlPointRules.formatControlPoints(
-                controlPoints.map { ControlPointDefinition(it.siCode, it.type, it.order) }
+                controlPoints.map { ControlPointDefinition(it.siCode, it.type, it.order, it.randomOrder) }
             )
         }
     }
@@ -465,6 +467,8 @@ private fun EventCategoryData.androidImportControlPoints(
     controlsById: Map<String, EventControl>,
     raceType: RaceType
 ): List<EventControlPoint> {
+    // Visit rows carry independent IDs and section flags even when a station repeats.
+    if (raceType == RaceType.ORIENTEERING && controlPoints.isNotEmpty()) return controlPoints.sortedBy { it.order }
     val pointsByControlId = controlPoints
         .filter { it.controlId.isNotBlank() }
         .associateBy { it.controlId }

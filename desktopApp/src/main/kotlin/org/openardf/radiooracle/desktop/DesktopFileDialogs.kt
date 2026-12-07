@@ -659,7 +659,8 @@ object DesktopFileDialogs {
     fun chooseExportCourseOverlays(
         eventName: String? = null,
         defaultStartRadiusMeters: Int,
-        defaultFinishRadiusMeters: Int
+        defaultFinishRadiusMeters: Int,
+        prescribed: Boolean
     ): DesktopCourseOverlayExportTarget? {
         val directory = DesktopEventFileLocations.preparePreferredEventFileDirectory()
         val baseMapChooser = JFileChooser(directory.toFile())
@@ -679,6 +680,10 @@ object DesktopFileDialogs {
         }
         val outputDirectory = outputChooser.selectedFile?.toPath() ?: return null
 
+        if (prescribed) {
+            DesktopEventFileLocations.rememberEventFileDirectory(outputDirectory)
+            return DesktopCourseOverlayExportTarget(baseMapPath, outputDirectory, 0, 0)
+        }
         val startRadiusField = javax.swing.JTextField(defaultStartRadiusMeters.toString(), 8)
         val finishRadiusField = javax.swing.JTextField(defaultFinishRadiusMeters.toString(), 8)
         val panel = javax.swing.JPanel(java.awt.GridLayout(0, 2, 8, 8)).apply {

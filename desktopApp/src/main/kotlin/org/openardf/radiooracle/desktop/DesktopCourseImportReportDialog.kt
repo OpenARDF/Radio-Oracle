@@ -81,7 +81,7 @@ internal fun CourseImportReportDialog(review: DesktopCourseImportReview,
                     if (review.importedProject.raceData.categories.none { it.category.id == report.categoryId }) {
                         Text("${report.courseName}: unassigned course. After acceptance, open Setup → Courses to assign it to categories or delete it.")
                     }
-                    CourseBriefReportSection(report, importedRoute = !review.analyzeIofCourses)
+                    CourseBriefReportSection(report)
                 }
                 if (reports?.isEmpty() == true) Text("Control definitions will be updated. No named course was supplied.")
                 error?.let { Text(it, color = MaterialTheme.colors.error) }

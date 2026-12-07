@@ -24,13 +24,18 @@
 
 package org.openardf.radiooracle.files.xml
 
+import java.io.ByteArrayOutputStream
 import junit.framework.TestCase.assertEquals
+import org.openardf.radiooracle.backend.files.processors.CsvProcessor
+import org.openardf.radiooracle.shared.domain.RaceType
+import org.openardf.radiooracle.shared.files.EventCsvImports
 import org.openardf.radiooracle.backend.DataProcessor
 import org.openardf.radiooracle.backend.files.DataImportValidator
 import org.openardf.radiooracle.backend.files.constants.DataType
 import org.openardf.radiooracle.backend.files.processors.IofXmlProcessor
 import org.openardf.radiooracle.backend.room.ARDFRepository
 import org.openardf.radiooracle.backend.room.entity.Race
+import org.openardf.radiooracle.backend.shared.toEventCategory
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertThrows
@@ -94,6 +99,73 @@ class CategoryXmlTests {
         assertEquals(33, cpB[5].siCode)
         assertEquals(31, cpB[6].siCode)
         assertEquals(100, cpB[7].siCode)
+    }
+
+    @Test
+    fun reimportKeepsSavedStationHeightAndRejectsAConflictingRoomCourse() = runTest {
+        val context = RuntimeEnvironment.getApplication()
+        ARDFRepository.initialize(context)
+        DataProcessor.initialize(context)
+        val processor = DataProcessor.get()
+        val race = Race()
+        processor.createRace(race)
+        suspend fun importCourse(name: String, position: String) {
+            val xml = """<CourseData iofVersion="3.0"><Event><Name>Test</Name></Event><RaceCourseData>
+                <Control><Id>123</Id><Position $position/></Control>
+                <Course><Name>$name</Name><CourseControl><Control>123</Control></CourseControl></Course>
+                </RaceCourseData></CourseData>"""
+            processor.saveDataImportWrapper(IofXmlProcessor.importCategories(xml.byteInputStream(), race, context))
+        }
+        val position = "lat='36.09' lng='-79.02'"
+        importCourse("Original", "$position alt='180.18'")
+        importCourse("New", position)
+        val saved = processor.getCategoryDataForRace(race.id)
+        val station = saved.single { it.category.name == "New" }.category.toEventCategory().courseInfo!!.controlPoints.single()
+        assertEquals(180.18, station.elevationMeters!!, 0.0)
+        val failure = runCatching { importCourse("New", "lat='36.10' lng='-79.02'") }.exceptionOrNull()
+        assertEquals(IllegalArgumentException::class.java, failure?.javaClass)
+        assertEquals(saved, processor.getCategoryDataForRace(race.id))
+    }
+
+    @Test
+    fun orienteeringCourseSurvivesAndroidImportDatabaseAndExports() = runTest {
+        val context = RuntimeEnvironment.getApplication()
+        ARDFRepository.initialize(context)
+        DataProcessor.initialize(context)
+        val processor = DataProcessor.get()
+        val race = Race().also { it.raceType = RaceType.ORIENTEERING }
+        processor.createRace(race)
+        val xml = """<CourseData iofVersion="3.0"><Event><Name>Test</Name></Event><RaceCourseData>
+            <Course><Name>Blue</Name><CourseControl><Control>80</Control></CourseControl>
+            <CourseControl randomOrder="true"><Control>45</Control></CourseControl>
+            <CourseControl randomOrder="true"><Control>32</Control></CourseControl>
+            <CourseControl><Control>80</Control></CourseControl></Course>
+            <ClassCourseAssignment><ClassName>Blue</ClassName><CourseName>Blue</CourseName></ClassCourseAssignment>
+            </RaceCourseData></CourseData>"""
+        val imported = IofXmlProcessor.importCategories(xml.byteInputStream(), race, context)
+        DataImportValidator.validateDataImport(imported, race.id, DataType.CATEGORIES, processor, context)
+        processor.saveDataImportWrapper(imported)
+        val stored = processor.getCategoryDataForRace(race.id)
+        val blue = stored.single()
+        val before = blue.controlPoints.sortedBy { it.order }
+        processor.createOrUpdateCategory(blue.category.copy(maxAge = 40, controlPointsString = "99"), null, manualEdit = true)
+        val rejected = runCatching {
+            processor.createOrUpdateCategory(blue.category.copy(), before.reversed(), manualEdit = true)
+        }.exceptionOrNull()
+        assertEquals(IllegalArgumentException::class.java, rejected?.javaClass)
+        val saved = processor.getCategoryDataForRace(race.id).single()
+        assertEquals(40, saved.category.maxAge)
+        assertEquals(before, saved.controlPoints.sortedBy { it.order })
+        assertEquals(blue.category.controlPointsString, saved.category.controlPointsString)
+        val exported = ByteArrayOutputStream()
+        IofXmlProcessor.exportCategories(exported, race, processor)
+        val visits = IofXmlProcessor.importCategories(exported.toByteArray().inputStream(), race, context).categories.single().controlPoints
+        assertEquals(listOf(80, 45, 32, 80), visits.map { it.siCode })
+        assertEquals(listOf(false, true, true, false), visits.map { it.randomOrder })
+        val csv = ByteArrayOutputStream()
+        CsvProcessor.exportCategories(csv, stored, race.raceType)
+        val rows = EventCsvImports.parseAndroidCategoryRows(csv.toString("UTF-8"))
+        assertEquals("80 45* 32* 80", rows.rows.single().controlPointsText)
     }
 
     @Test

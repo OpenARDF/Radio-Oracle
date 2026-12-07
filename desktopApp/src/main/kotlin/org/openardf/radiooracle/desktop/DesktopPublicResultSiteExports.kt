@@ -81,15 +81,9 @@ data class DesktopPublicResultSeriesRace(
     val includeCourseDiagrams: Boolean = protectedCourseInfoByCategoryId.isNotEmpty()
 )
 
-internal data class DesktopPublicResultCourseGraphic(
-    val categoryId: String,
-    val categoryName: String,
-    val courseInfo: ProtectedCourseInfo
-)
-
 internal fun publicResultCoursesForGraphics(
     race: DesktopPublicResultSeriesRace
-): List<DesktopPublicResultCourseGraphic> {
+): List<org.openardf.radiooracle.shared.publicresults.PublicResultsCourse> {
     if (!race.includeCourseDiagrams) return emptyList()
     val results = EventResultDetails.from(race.projectFile.raceData)
     val available = results.mapNotNull { result ->
@@ -99,7 +93,7 @@ internal fun publicResultCoursesForGraphics(
     }.toMap()
     return org.openardf.radiooracle.shared.publicresults.PublicResultsCourseSelection.resolve(
         race.projectFile.raceData, available, results
-    ).map { DesktopPublicResultCourseGraphic(it.categoryId, it.categoryName, it.courseInfo) }
+    )
 }
 
 /** Writes the static public-results site that can be uploaded to Cloudflare Pages. */
@@ -381,7 +375,7 @@ object DesktopPublicResultSiteExports {
         val graphicsDirectory = paths.eventDirectory.resolve("course-graphics")
         val resolvedCourses = publicResultCoursesForGraphics(race)
         val distinctCourses = resolvedCourses
-            .groupBy { it.courseInfo }
+            .groupBy { it.courseInfo to it.prescribed }
             .map { (_, courses) ->
                 courses.first().copy(
                     categoryName = courses.map { it.categoryName }.distinct().joinToString(", ")
@@ -393,31 +387,36 @@ object DesktopPublicResultSiteExports {
         return distinctCourses.map { course ->
             val (categoryId, categoryName, courseInfo) = course
             runCatching {
-                val unavailableReason = DesktopCourseAnalyzer.analysisUnavailableReason(
-                    race.projectFile,
-                    categoryId,
-                    courseInfo,
-                    courseInfo.idealOrder
-                )
-                if (unavailableReason != null) {
-                    DesktopDebugLog.warn(
-                        "PublicResults",
-                        "Skipped 2D course diagram race=${race.projectFile.raceData.race.name} " +
-                            "category=$categoryName reason=$unavailableReason"
+                val geometry = course.prescribed
+                val routeMap = if (geometry != null) requireNotNull(geometry.routeMap(categoryName)) {
+                    "No course locations are available for $categoryName."
+                } else {
+                    val unavailableReason = DesktopCourseAnalyzer.analysisUnavailableReason(
+                        race.projectFile,
+                        categoryId,
+                        courseInfo,
+                        courseInfo.idealOrder
                     )
-                    throw IllegalArgumentException("Course diagram for $categoryName is incomplete: $unavailableReason")
+                    if (unavailableReason != null) {
+                        DesktopDebugLog.warn(
+                            "PublicResults",
+                            "Skipped 2D course diagram race=${race.projectFile.raceData.race.name} " +
+                                "category=$categoryName reason=$unavailableReason"
+                        )
+                        throw IllegalArgumentException("Course diagram for $categoryName is incomplete: $unavailableReason")
+                    }
+                    val summary = DesktopCourseAnalyzer.analyze(
+                        projectFile = race.projectFile,
+                        categoryId = categoryId,
+                        protectedCourseInfo = courseInfo,
+                        protectedIdealOrderText = courseInfo.idealOrder,
+                        magneticDeclinationProvider = DesktopMagneticDeclination::result,
+                        // Published labels must match the controls/SI identities used by the results,
+                        // even when Course Analyzer saved alternate planning-time fox numbering.
+                        controlIdentityMode = DesktopCourseControlIdentityMode.RESULT_CONTROLS
+                    )
+                    requireNotNull(summary.routeMaps.firstOrNull()) { "No course diagram was produced for $categoryName." }
                 }
-                val summary = DesktopCourseAnalyzer.analyze(
-                    projectFile = race.projectFile,
-                    categoryId = categoryId,
-                    protectedCourseInfo = courseInfo,
-                    protectedIdealOrderText = courseInfo.idealOrder,
-                    magneticDeclinationProvider = DesktopMagneticDeclination::result,
-                    // Published labels must match the controls/SI identities used by the results,
-                    // even when Course Analyzer saved alternate planning-time fox numbering.
-                    controlIdentityMode = DesktopCourseControlIdentityMode.RESULT_CONTROLS
-                )
-                val routeMap = requireNotNull(summary.routeMaps.firstOrNull()) { "No course diagram was produced for $categoryName." }
                 val fileName = "course-${categoryId.safePathSegment()}.png"
                 val path = graphicsDirectory.resolve(fileName)
                 DesktopCourseGraphic.writeWebPng(

@@ -1,5 +1,7 @@
 package org.openardf.radiooracle.desktop
 
+import org.openardf.radiooracle.shared.domain.RaceType
+
 import java.nio.file.Path
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.*
@@ -43,17 +45,8 @@ internal object DesktopIofControlMappingReview {
         val parsed = IofXmlImports.courseDataWithControlMappings(review.xml, currentProject.raceData.race,
             mappings, useRouteBends)
         val warningLines = iofWarningLines(parsed.unsupportedItems)
-        val importedSiCodes = parsed.parsedData.controlSiCodes()
         val replacement = courseSetReplacement(currentProject, parsed.parsedData, password)
-        val previewImportProject = DesktopIofControlMappingReview.refreshSharedNames(currentProject,
-            EventProjectEditor.importIofCourseData(currentProject, parsed.parsedData, replacement.categoryIds).projectFile,
-            parsed.parsedData.reviewedControlNames, password)
-        val previewImportedControlIds = previewImportProject.raceData.controls
-            .filter { it.siCode in importedSiCodes }
-            .mapTo(mutableSetOf()) { it.id }
-        val deletedControlNames = DesktopControlImportPruning
-            .unmatchedControlsExceedingRaceLimits(previewImportProject, previewImportedControlIds)
-            .map { it.importDeletedControlDisplayName() }
+        val staged = stageCourses(currentProject, parsed.parsedData, replacement, password)
         return PendingIofCourseDataImportReview(
             path = path,
             transaction = transaction,
@@ -64,11 +57,24 @@ internal object DesktopIofControlMappingReview {
                 sourceName = path.fileName.toString(),
                 categories = parsed.parsedData.categories
             ),
-            deletedControlNames = deletedControlNames,
+            deletedControlNames = staged.deletedControlNames,
             warningLines = warningLines,
             useRouteBends = useRouteBends,
             replacement = replacement
         )
+    }
+
+    /** Preview and acceptance must protect the same stations, including assignments on retained courses. */
+    fun stageCourses(base: EventProjectFile, data: IofCourseDataPreview,
+                     replacement: DesktopIofCourseSetReplacement, password: String?): DesktopControlImportPruneResult {
+        val imported = EventProjectEditor.importIofCourseData(base, data, replacement.categoryIds) {
+            it.storedCourseInfo(password)
+        }.projectFile
+        val project = refreshSharedNames(base, imported, data.reviewedControlNames, password)
+        val assignedIds = (project.raceData.categories + project.raceData.courseMappings).flatMap { course ->
+            course.publicControlIds + course.controlPoints.map { it.controlId }
+        }.toSet()
+        return DesktopControlImportPruning.pruneUnmatchedControlsExceedingRaceLimits(project, assignedIds)
     }
 
     fun courseSetReplacement(
@@ -136,8 +142,10 @@ internal fun IofControlMappingReviewDialog(
     onCancel: () -> Unit
 ) {
     var mappings by remember(review) { mutableStateOf(review.mappings) }
+    val editedNames = remember(review) { mutableSetOf<String>() }
     var useRouteBends by remember(review) { mutableStateOf(false) }
     var preparationError by remember(review) { mutableStateOf<String?>(null) }
+    val orienteering = review.transaction.baseProject.raceData.race.raceType == RaceType.ORIENTEERING
     val errors = remember(mappings, useRouteBends) {
         IofCourseControlMappings.errors(review.sources, mappings, useRouteBends)
     }
@@ -152,8 +160,9 @@ internal fun IofControlMappingReviewDialog(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("File: ${review.path.fileName}")
                 Text(IOF_COURSE_DATA_RACE_WORKFLOW_TEXT)
-                Text("Review every point before continuing. Names, roles and SI codes are prefilled from the XML and existing race controls; correct any mistakes. One mapping is used by every course that references the same XML Id.")
-                if (review.sources.any { it.id.toIntOrNull() in 900..999 }) {
+                if (orienteering) Text("Check SI station codes. Control roles and visit order come from the course file.")
+                else Text("Review every point before continuing. Names, roles and SI codes are prefilled from the XML and existing race controls; correct any mistakes. One mapping is used by every course that references the same XML Id.")
+                if (!orienteering && review.sources.any { it.id.toIntOrNull() in 900..999 }) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Checkbox(useRouteBends, {
                             useRouteBends = it
@@ -168,27 +177,36 @@ internal fun IofControlMappingReviewDialog(
                     val routePoint = IofCourseControlMappings.isRoutePoint(row.sourceId, useRouteBends)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("XML Id: ${row.sourceId} · XML type: ${source.xmlType}", style = MaterialTheme.typography.subtitle2)
-                        OutlinedTextField(row.publicName, { update(index, row.copy(publicName = it)) },
+                        OutlinedTextField(row.publicName, {
+                            editedNames.add(row.sourceId)
+                            update(index, row.copy(publicName = it))
+                        },
                             label = { Text("Alias / public name") }, singleLine = true,
                             modifier = Modifier.fillMaxWidth().testTag("xml-name-${row.sourceId}"))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(Modifier.weight(1f)) {
                                 var expanded by remember { mutableStateOf(false) }
-                                OutlinedButton(onClick = { expanded = true }, enabled = !routePoint,
+                                OutlinedButton(onClick = { expanded = true }, enabled = !routePoint && !orienteering,
                                     modifier = Modifier.fillMaxWidth().testTag("xml-role-${row.sourceId}")) {
-                                    Text(if (routePoint) "Route point" else IofCourseControlMappings.typeLabel(row.pointType))
+                                    Text(if (routePoint) "Route point" else IofCourseControlMappings.typeLabel(row.pointType, orienteering))
                                 }
                                 DropdownMenu(expanded, { expanded = false }) {
-                                    IofCourseControlMappings.pointTypes.forEach { type ->
+                                    IofCourseControlMappings.pointTypes.filter { !orienteering || it != ProtectedCourseObjectType.BEACON && it != ProtectedCourseObjectType.SPECTATOR }.forEach { type ->
                                         DropdownMenuItem(onClick = {
                                             update(index, row.copy(pointType = type))
                                             expanded = false
-                                        }) { Text(IofCourseControlMappings.typeLabel(type)) }
+                                        }) { Text(IofCourseControlMappings.typeLabel(type, orienteering)) }
                                     }
                                 }
                             }
                             OutlinedTextField(if (routePoint) "" else row.siCode,
-                                { update(index, row.copy(siCode = it)) }, label = { Text("SI station code") },
+                                { code ->
+                                    // Reuse the destination name unless the operator explicitly supplied one.
+                                    val station = review.transaction.baseProject.raceData.controls.singleOrNull { it.siCode == code.trim().toIntOrNull() }
+                                    val name = if (row.sourceId in editedNames) row.publicName
+                                        else station?.let(EventControlCatalog::displayLabel) ?: review.mappings[index].publicName
+                                    update(index, row.copy(siCode = code, publicName = name))
+                                }, label = { Text("SI station code") },
                                 singleLine = true,
                                 enabled = !routePoint && row.pointType.controlRole() != null,
                                 modifier = Modifier.weight(1f).testTag("xml-si-${row.sourceId}"))

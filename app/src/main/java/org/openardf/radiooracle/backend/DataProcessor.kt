@@ -235,12 +235,12 @@ class DataProcessor private constructor(context: Context) {
     suspend fun getHighestCategoryOrder(raceId: UUID) =
         ardfRepository.getHighestCategoryOrder(raceId)
 
-    suspend fun createOrUpdateCategory(category: Category, controlPoints: List<ControlPoint>?, isIofCourseData: Boolean = false) {
+    suspend fun createOrUpdateCategory(category: Category, controlPoints: List<ControlPoint>?, isIofCourseData: Boolean = false, manualEdit: Boolean = false) {
         // Update the control points string
         controlPoints?.let {
             category.controlPointsString = ControlPointsHelper.getStringFromControlPoints(it)
         }
-        val saved = ardfRepository.createOrUpdateCategory(category, controlPoints, isIofCourseData)
+        val saved = ardfRepository.createOrUpdateCategory(category, controlPoints, isIofCourseData, manualEdit)
         getRace(saved.raceId)?.let { race -> updateResultsForCategory(saved.id, race, this) }
     }
 
@@ -1003,13 +1003,14 @@ class DataProcessor private constructor(context: Context) {
     suspend fun saveDataImportWrapper(
         data: DataImportWrapper
     ) {
-        //Upsert categories
-        for (catData in data.categories) {
-            createOrUpdateCategory(
-                catData.category,
-                catData.controlPoints,
-                isIofCourseData = data.isIofCourseData
-            )
+        val courseData = data.iofCourseData
+        if (courseData != null) {
+            // Recalculate only after the catalog and all imported assignments have committed together.
+            val first = courseData.categories.firstOrNull() ?: return
+            val (race, saved) = ardfRepository.importIofCourses(UUID.fromString(first.category.raceId), courseData)
+            for (category in saved) updateResultsForCategory(category.id, race, this)
+        } else {
+            for (row in data.categories) createOrUpdateCategory(row.category, row.controlPoints)
         }
         //Create competitors - TODO: ADD duplicates check
         for (compData in data.competitorCategories) {

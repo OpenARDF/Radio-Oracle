@@ -35,6 +35,9 @@ import org.openardf.radiooracle.backend.room.entity.embeddeds.ControlPointAlias
 import org.openardf.radiooracle.backend.room.enums.ControlPointType
 import org.openardf.radiooracle.backend.room.enums.RaceType
 import org.openardf.radiooracle.backend.room.enums.SIRecordType
+import org.openardf.radiooracle.shared.results.CourseEvaluator
+import org.openardf.radiooracle.shared.results.EvaluationControlPoint
+import org.openardf.radiooracle.shared.results.EvaluationPunch
 import org.openardf.radiooracle.shared.course.ControlPointDefinition
 import org.openardf.radiooracle.shared.course.ControlPointDisplayToken
 import org.openardf.radiooracle.shared.course.ControlPointRules
@@ -49,6 +52,11 @@ import java.util.UUID
  * Android adapter around shared control-point parsing, validation, and display formatting.
  */
 object ControlPointsHelper {
+    /** Room rows carry the same station code and section flag used by the portable scorer. */
+    fun prescribedVisitNumbers(punches: List<AliasPunch>, controls: List<ControlPoint>): List<Int?> =
+        CourseEvaluator.evaluate(RaceType.ORIENTEERING, punches.map { EvaluationPunch(it.punch.siCode, it.punch.punchType) },
+            controls.sortedBy { it.order }.map { EvaluationControlPoint(it.siCode, it.type, randomOrder = it.randomOrder) }).visitNumbers
+
     /**
      * Parses a course-control string into Room control points.
      *
@@ -85,12 +93,14 @@ object ControlPointsHelper {
         )
 
     /** Formats Room control points back into the compact course-control string. */
-    fun getStringFromControlPoints(controlPoints: List<ControlPoint>): String {
-        return ControlPointRules.formatControlPoints(
-            controlPoints.map { controlPoint ->
-                ControlPointDefinition(controlPoint.siCode, controlPoint.type, controlPoint.order)
-            }
-        )
+    fun getStringFromControlPoints(controlPoints: List<ControlPoint>): String =
+        ControlPointRules.formatControlPoints(controlPoints.definitions())
+
+    fun prescribedVisitText(controlPoints: List<ControlPoint>): String =
+        ControlPointRules.prescribedVisitLabels(controlPoints.definitions()).joinToString(" → ")
+
+    private fun List<ControlPoint>.definitions() = map { visit ->
+        ControlPointDefinition(visit.siCode, visit.type, visit.order, visit.randomOrder)
     }
 
     /** Converts a shared control-point definition into a Room entity for one category. */
@@ -100,7 +110,8 @@ object ControlPointsHelper {
             categoryId,
             siCode,
             type,
-            order
+            order,
+            randomOrder = randomOrder
         )
     }
 
@@ -168,12 +179,12 @@ object ControlPointsHelper {
         useAlias: Boolean
     ): String = controlPoints.joinToString(" ") { controlPointAlias ->
         val controlPoint = controlPointAlias.controlPoint
-        val base = if (useAlias && controlPointAlias.alias?.name != null) {
+        val base = if (!controlPoint.randomOrder && useAlias && controlPointAlias.alias?.name != null) {
             controlPointAlias.alias!!.name
         } else {
             controlPoint.siCode.toString()
         }
-        val marker = controlPoint.editMarkerFor(base, useAlias)
+        val marker = if (controlPoint.randomOrder) "*" else controlPoint.editMarkerFor(base, useAlias)
         ControlPointRules.formatEditableDisplayTokens(
             listOf(ControlPointDisplayToken(controlPoint.siCode, "$base$marker")),
             useAlias = true

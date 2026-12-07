@@ -4273,7 +4273,8 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
             DesktopFileDialogs.chooseExportCourseOverlays(
                 eventName = currentProject.raceData.race.name,
                 defaultStartRadiusMeters = defaultRadius,
-                defaultFinishRadiusMeters = defaultRadius
+                defaultFinishRadiusMeters = defaultRadius,
+                prescribed = currentProject.raceData.race.raceType == RaceType.ORIENTEERING
             )?.let { target ->
                 runCatching {
                     val summary = DesktopCourseOverlayExporter.exportOverlays(
@@ -4282,11 +4283,13 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                         password = password
                     )
                     syncProjectState()
-                    projectStatusText =
-                        "Exported editable OOM course overlays: ${summary.editableCompetitorPath.fileName}, " +
-                            "${summary.editableMasterPath.fileName}, and ${summary.editableCustodianPath.fileName}; " +
-                            "${summary.exportedPointCount} course points, ${summary.exclusionCircleCount} exclusion circles, " +
-                            "${summary.finishCorridorCount} finish corridor."
+                    val files = summary.files.joinToString { it.fileName.toString() }
+                    projectStatusText = if (currentProject.raceData.race.raceType == RaceType.ORIENTEERING) {
+                        "Exported ${summary.exportedPointCount} course points to $files."
+                    } else {
+                        "Exported editable OOM course overlays: $files; ${summary.exportedPointCount} course points, " +
+                            "${summary.exclusionCircleCount} exclusion circles, ${summary.finishCorridorCount} finish corridor."
+                    }
                 }.onFailure { error ->
                     projectStatusText = "Course overlay export failed: ${error.message ?: error::class.simpleName}"
                 }
@@ -5162,21 +5165,8 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                 } else {
                     review.courseData
                 }
-                val outcome = EventProjectEditor.importIofCourseData(
-                    projectFile = currentProject,
-                    preview = courseDataToImport,
-                    replacedIofCourseIds = review.replacement.categoryIds
-                )
-                val importedProject = DesktopIofControlMappingReview.refreshSharedNames(currentProject, outcome.projectFile,
-                    courseDataToImport.reviewedControlNames, currentProject.courseDataPassword(protectedCoursePassword))
-                val importedSiCodes = courseDataToImport.controlSiCodes()
-                val importedControlIds = importedProject.raceData.controls
-                    .filter { it.siCode in importedSiCodes }
-                    .mapTo(mutableSetOf()) { it.id }
-                val pruneResult = DesktopControlImportPruning.pruneUnmatchedControlsExceedingRaceLimits(
-                    projectFile = importedProject,
-                    importedControlIds = importedControlIds
-                )
+                val pruneResult = DesktopIofControlMappingReview.stageCourses(currentProject, courseDataToImport,
+                    review.replacement, currentProject.courseDataPassword(protectedCoursePassword))
                 val names = courseDataToImport.categories.map { StandardCategoryRules.normalizedCategoryName(it.category.name) }.toSet()
                 val ids = (pruneResult.projectFile.raceData.categories + pruneResult.projectFile.raceData.courseMappings)
                     .filter { StandardCategoryRules.normalizedCategoryName(it.category.name) in names }.map { it.category.id }.toSet()
@@ -6211,6 +6201,9 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
         fun isNavActionEnabled(action: DesktopNavAction): Boolean =
             if (action in DesktopCourseImportAvailability.designImportActions) {
                 DesktopCourseImportAvailability.disabledReason(projectFile) == null
+            } else if (action in setOf(DesktopNavAction.DeleteAllControls, DesktopNavAction.DeleteAllCategoryAssignedControls) &&
+                projectFile?.raceData?.race?.raceType?.courseEditRestriction != null) {
+                false
             } else when (action) {
                 DesktopNavAction.NewEventFile,
                 DesktopNavAction.OpenEventFile,
@@ -8779,7 +8772,7 @@ private fun EventCategoryData.restorableControlPointsText(): String =
     category.controlPointsString.takeIf { it.isNotBlank() }
         ?: ControlPointRules.formatControlPoints(
             controlPoints.map { controlPoint ->
-                ControlPointDefinition(controlPoint.siCode, controlPoint.type, controlPoint.order)
+                ControlPointDefinition(controlPoint.siCode, controlPoint.type, controlPoint.order, controlPoint.randomOrder)
             }
         )
 
@@ -9571,7 +9564,7 @@ internal fun IofCourseDataImportReviewDialog(
     onCancel: () -> Unit
 ) {
     var useRouteBends by remember(review) { mutableStateOf(review.useRouteBends) }
-    val hasRouteBendCodes = review.courseData.controlSiCodes().any { it in 900..999 }
+    val hasRouteBendCodes = review.transaction.baseProject.raceData.race.raceType != RaceType.ORIENTEERING && review.courseData.controlSiCodes().any { it in 900..999 }
     val selectedData = remember(review, useRouteBends) { runCatching {
         if (useRouteBends) review.courseData.withCondesRouteBends() else review.courseData
     } }
@@ -14447,6 +14440,7 @@ private fun SetupSectionWorkspaceContent(
             categories = EventCategoryDetails.from(projectFile.raceData, useAliases = areAliasesEnabled),
             controls = EventControlDetails.from(projectFile.raceData),
             raceLevel = projectFile.raceData.race.raceLevel,
+            courseReadOnly = projectFile.raceData.race.raceType.courseEditRestriction != null,
             syncPlan = EventCategoryCompetitorSync.plan(projectFile.raceData),
             onRenameCategory = onRenameCategory,
             onUpdateCategoryGender = onUpdateCategoryGender,
@@ -14462,7 +14456,8 @@ private fun SetupSectionWorkspaceContent(
         if (isProtectedCourseOrderUnlocked && candidate == null) {
             Text(design?.error ?: "Loading course draft…")
         } else {
-            Text("Course design edits are saved as a draft. Analyze and Apply Calculated Course when ready.")
+            if (projectFile.raceData.race.raceType.courseEditRestriction == null)
+                Text("Course design edits are saved as a draft. Analyze and Apply Calculated Course when ready.")
             ProtectedCourseOrderPanel(
                 projectFile = candidate ?: projectFile,
                 isUnlocked = isProtectedCourseOrderUnlocked,
@@ -21333,8 +21328,10 @@ private fun CourseAnalysisPanel(
     var exportStatusText by remember(projectFile.raceData.race.id) { mutableStateOf<String?>(null) }
     var speedStatusText by remember(projectFile.raceData.race.id) { mutableStateOf<String?>(null) }
     var isAnalyzing by remember(projectFile.raceData.race.id) { mutableStateOf(false) }
+    val analysisMessage = if (projectFile.raceData.race.raceType == RaceType.ORIENTEERING)
+        "Measuring the imported legs and drawing the course." else "Calculating route metrics, route optimization, route timing, rule checks, and report graphics."
     var analysisProgressMessage by remember(projectFile.raceData.race.id) {
-        mutableStateOf("Calculating route metrics, route optimization, route timing, rule checks, and report graphics.")
+        mutableStateOf(analysisMessage)
     }
     val analysisScope = rememberCoroutineScope()
     var speedFactorDraft by remember(
@@ -21459,7 +21456,7 @@ private fun CourseAnalysisPanel(
                         // begins; Foxoring hybrid search can otherwise make the UI appear
                         // unresponsive on slower machines.
                         delay(100)
-                        analysisProgressMessage = "Calculating route metrics, route optimization, route timing, rule checks, and report graphics."
+                        analysisProgressMessage = analysisMessage
                         val summary = analyzeWithLocalCachePreparation(categoryId)
                         acceptAnalysisSummary(categoryId, summary)
                     } catch (error: Throwable) {
@@ -21544,7 +21541,7 @@ private fun CourseAnalysisPanel(
                     } finally {
                         isAnalyzing = false
                         analysisProgressMessage =
-                            "Calculating route metrics, route optimization, route timing, rule checks, and report graphics."
+                            analysisMessage
                     }
                 }
             }
@@ -23203,6 +23200,7 @@ private fun CategoryDetailsPanel(
     categories: List<EventCategoryDetails>,
     controls: List<EventControlDetails>,
     raceLevel: RaceLevel,
+    courseReadOnly: Boolean,
     syncPlan: EventCategoryCompetitorSyncPlan,
     onRenameCategory: (String, String) -> Unit,
     onUpdateCategoryGender: (String, CategoryGender) -> Unit,
@@ -23294,6 +23292,7 @@ private fun CategoryDetailsPanel(
                                 tableColumns = tableColumns,
                                 showGenderColumn = showGenderColumn,
                                 raceLevel = raceLevel,
+                                courseReadOnly = courseReadOnly,
                                 showPhysicalStats = showPhysicalStats,
                                 onRenameCategory = onRenameCategory,
                                 onUpdateCategoryGender = onUpdateCategoryGender,
@@ -23496,6 +23495,10 @@ private fun ProtectedCourseOrderPanel(
     onUpdateControlLocation: (String, String, String) -> String
 ) {
     var passwordDraft by remember(projectFile.raceData.race.id, isUnlocked) { mutableStateOf("") }
+    projectFile.raceData.race.raceType.courseEditRestriction?.let {
+        Text(it)
+        return
+    }
     var locationStatusText by remember(projectFile.raceData.race.id, isUnlocked) { mutableStateOf<String?>(null) }
 
     if (projectFile.hasLockedProtectedCourseData(isUnlocked)) {
@@ -23855,6 +23858,7 @@ private fun CategoryAddRow(
 private fun CategoryDetailRow(
     category: EventCategoryDetails,
     raceLevel: RaceLevel,
+    courseReadOnly: Boolean,
     controls: List<EventControlDetails>,
     tableColumns: List<FixedTableColumn>,
     showGenderColumn: Boolean,
@@ -23975,7 +23979,9 @@ private fun CategoryDetailRow(
         } else {
             columnIndex
         }
-        AssignedControlsEditor(
+        if (courseReadOnly) {
+            Text(category.controlPointsText, modifier = Modifier.width(tableColumns[assignedControlsColumnIndex].width))
+        } else AssignedControlsEditor(
             controlPointsDraft = controlPointsDraft,
             controls = controls,
             onControlPointsDraftChange = {

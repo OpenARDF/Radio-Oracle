@@ -1,5 +1,7 @@
 package org.openardf.radiooracle.shared.files
 
+import org.openardf.radiooracle.shared.domain.RaceType
+
 import org.openardf.radiooracle.shared.event.*
 import org.openardf.radiooracle.shared.domain.ControlPointType
 import org.openardf.radiooracle.shared.sportident.SportIdentCodes
@@ -43,7 +45,8 @@ object IofCourseControlMappings {
             val existing = matches.singleOrNull()
             if (matches.size > 1) notes += "More than one existing control matches; choose the correct SI code."
             if (code.isBlank() && existing != null) code = existing.siCode.toString()
-            val inferred = inferredPointType(alias) ?: source.id.takeIf { it.any(Char::isLetter) }?.let(::inferredPointType)
+            val prescribed = project.raceData.race.raceType == RaceType.ORIENTEERING
+            val inferred = if (prescribed) null else inferredPointType(alias) ?: source.id.takeIf { it.any(Char::isLetter) }?.let(::inferredPointType)
             val existingType = when (existing?.type) {
                 ControlPointType.BEACON -> ProtectedCourseObjectType.BEACON
                 ControlPointType.SEPARATOR -> ProtectedCourseObjectType.SPECTATOR
@@ -53,7 +56,8 @@ object IofCourseControlMappings {
             val type = when (source.xmlType) {
                 "Start" -> ProtectedCourseObjectType.START
                 "Finish" -> ProtectedCourseObjectType.FINISH
-                else -> existingType ?: inferred ?: ProtectedCourseObjectType.CONTROL
+                else -> if (prescribed)
+                    ProtectedCourseObjectType.CONTROL else existingType ?: inferred ?: ProtectedCourseObjectType.CONTROL
             }
             if (inferred != null && inferred != type) notes += "The alias suggests ${typeLabel(inferred)}, but XML type or the existing control takes precedence. Review the role."
             if (source.xmlType == "Control" && type in listOf(ProtectedCourseObjectType.START, ProtectedCourseObjectType.FINISH))
@@ -112,8 +116,8 @@ object IofCourseControlMappings {
             }
         }
 
-    fun typeLabel(type: ProtectedCourseObjectType): String = when (type) {
-        ProtectedCourseObjectType.CONTROL -> "Fox"
+    fun typeLabel(type: ProtectedCourseObjectType, orienteering: Boolean = false): String = when (type) {
+        ProtectedCourseObjectType.CONTROL -> if (orienteering) "Control" else "Fox"
         ProtectedCourseObjectType.BEACON -> "Beacon"
         ProtectedCourseObjectType.SPECTATOR -> "Spectator"
         ProtectedCourseObjectType.START -> "Start"

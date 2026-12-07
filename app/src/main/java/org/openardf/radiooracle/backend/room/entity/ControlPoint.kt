@@ -52,13 +52,14 @@ data class ControlPoint(
     @ColumnInfo(name = "si_code") var siCode: Int,
     @ColumnInfo(name = "type") var type: ControlPointType,
     @ColumnInfo(name = "order") var order: Int,
-    @ColumnInfo(name = "portable_control_id") var portableControlId: String? = null
+    @ColumnInfo(name = "portable_control_id") var portableControlId: String? = null,
+    @ColumnInfo(name = "random_order", defaultValue = "0") var randomOrder: Boolean = false
 ) : Serializable {
 
     /** Formats this single control point as the compact CSV token used by exports. */
     fun toCsvString(): String {
         return ControlPointRules.formatControlPoints(
-            listOf(ControlPointDefinition(siCode, type, order))
+            listOf(ControlPointDefinition(siCode, type, order, randomOrder))
         )
     }
 

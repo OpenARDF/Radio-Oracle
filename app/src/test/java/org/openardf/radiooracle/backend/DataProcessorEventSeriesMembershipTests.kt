@@ -25,6 +25,7 @@
 package org.openardf.radiooracle.backend
 
 import android.os.Looper
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.delay
 import org.robolectric.Shadows.shadowOf
@@ -187,7 +188,7 @@ class DataProcessorEventSeriesMembershipTests {
         val series = processor.createEventSeriesFromRace(dayOne.race.id, "Results Series")
         processor.addRaceToEventSeries(dayTwo.race.id, series.series.seriesId)
 
-        val viewModel = SelectedRaceViewModel()
+        val viewModel = SelectedRaceViewModel(SavedStateHandle())
         try {
             viewModel.setRace(dayOne.race.id)
 

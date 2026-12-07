@@ -33,5 +33,6 @@ data class ControlPointDefinition(
     /** Control role within the event discipline. */
     val type: ControlPointType,
     /** Zero-based course order. */
-    val order: Int
+    val order: Int,
+    val randomOrder: Boolean = false
 )

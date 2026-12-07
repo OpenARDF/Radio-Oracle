@@ -30,6 +30,12 @@ import org.openardf.radiooracle.shared.sportident.SportIdentCodes
 
 /** Shared parser, formatter, and rule validator for category control-point sequences. */
 object ControlPointRules {
+    /** Course numbers belong to visits. The SI code continues to identify the same physical station. */
+    fun prescribedVisitLabels(visits: List<ControlPointDefinition>): List<String> =
+        visits.sortedBy { it.order }.mapIndexed { index, visit ->
+            "${index + 1} (SI ${visit.siCode})" + if (visit.randomOrder) " (any order)" else ""
+        }
+
     const val SPECTATOR_CONTROL_MARKER = '!'
     const val BEACON_CONTROL_MARKER = 'B'
 
@@ -43,17 +49,14 @@ object ControlPointRules {
             return emptyList()
         }
 
-        val controlPoints = tokenizeControlPoints(input).mapIndexed { index, token ->
-            val order = index + 1
-            tokenResolver(token, order) ?: parseControlPoint(order, token)
-        }
+        val controlPoints = parseVisits(input, raceType, tokenResolver)
 
         validateControlSequence(controlPoints, raceType)
         return controlPoints
     }
 
     /**
-     * Parses category Assigned Controls as a neutral set rather than an ideal route.
+     * Parses prescribed Orienteering visits and neutral radio-orienteering assignments.
      *
      * Radio-orienteering assigned controls are normalized before validation so the
      * stored/displayed list does not imply a preferred visiting order: foxes sort
@@ -69,16 +72,23 @@ object ControlPointRules {
             return emptyList()
         }
 
-        val controlPoints = tokenizeControlPoints(input).mapIndexed { index, token ->
-            val order = index + 1
-            tokenResolver(token, order) ?: parseControlPoint(order, token)
-        }
-        validateAssignedControlSet(controlPoints)
+        val controlPoints = parseVisits(input, raceType, tokenResolver)
+        if (raceType != RaceType.ORIENTEERING) validateAssignedControlSet(controlPoints)
         val normalizedControlPoints = normalizeAssignedControlPoints(controlPoints, raceType)
 
         validateControlSequence(normalizedControlPoints, raceType)
         return normalizedControlPoints
     }
+
+    // A trailing * marks each member of an IOF any-order section in editable text and CSV.
+    private fun parseVisits(input: String, raceType: RaceType,
+                           resolver: (String, Int) -> ControlPointDefinition?): List<ControlPointDefinition> =
+        tokenizeControlPoints(input).mapIndexed { index, raw ->
+            val order = index + 1
+            val anyOrder = raceType == RaceType.ORIENTEERING && raw.endsWith('*')
+            val token = if (anyOrder) raw.dropLast(1) else raw
+            (resolver(token, order) ?: parseControlPoint(order, token)).copy(randomOrder = anyOrder)
+        }
 
     /** Returns Assigned Controls in neutral display order without changing the original definitions. */
     fun normalizeAssignedControlPoints(
@@ -152,7 +162,7 @@ object ControlPointRules {
                 ControlPointType.SEPARATOR -> SPECTATOR_CONTROL_MARKER.toString()
                 ControlPointType.CONTROL -> ""
             }
-            "${controlPoint.siCode}$marker"
+            "${controlPoint.siCode}$marker" + if (controlPoint.randomOrder) "*" else ""
         }
     }
 
@@ -295,17 +305,9 @@ object ControlPointRules {
     }
 
     private fun validateOrienteeringControlSequence(controlPoints: List<ControlPointDefinition>) {
-        for (i in 1..<controlPoints.size) {
-            val controlPoint = controlPoints[i]
-            val previousControlPoint = controlPoints[i - 1]
-
-            if (controlPoint.type != ControlPointType.CONTROL) {
-                throw ControlPointValidationException(ControlPointValidationError.ORIENTEERING_SPECIAL)
-            }
-
-            if (controlPoint.siCode == previousControlPoint.siCode) {
-                throw ControlPointValidationException(ControlPointValidationError.TWO_IN_ROW)
-            }
+        // Even two visits to the same station are distinct requirements in a prescribed course.
+        if (controlPoints.any { it.type != ControlPointType.CONTROL }) {
+            throw ControlPointValidationException(ControlPointValidationError.ORIENTEERING_SPECIAL)
         }
     }
 

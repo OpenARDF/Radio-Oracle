@@ -246,15 +246,15 @@ class FinishTicketRendererTest {
     }
 
     @Test
-    fun leavesOrienteeringTicketControlLabelsUnchanged() {
+    fun unassignedOrienteeringPunchesShowThePhysicalCodeWithoutInventingAVisit() {
         val text = FinishTicketRenderer.render(
             raceData(raceType = RaceType.ORIENTEERING),
             resultId = "matched",
             useAliases = true
         )
 
-        assertEquals("1 (Foxhole)", text.lines()[8].substringAfter("[L]").take(14).trimEnd())
-        assertEquals("2 (32)MP", text.lines()[9].substringAfter("[L]").take(14).trimEnd())
+        assertEquals("31", text.lines()[8].substringAfter("[L]").take(14).trimEnd())
+        assertEquals("32MP", text.lines()[9].substringAfter("[L]").take(14).trimEnd())
     }
 
     private fun raceData(

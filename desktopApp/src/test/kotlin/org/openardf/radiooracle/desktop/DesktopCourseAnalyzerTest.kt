@@ -1657,7 +1657,8 @@ class DesktopCourseAnalyzerTest {
             }
         )
 
-        val affectedRaceTypes = RaceType.entries.filterNot { it == RaceType.FOXORING }
+        // This fixture models radio fox identities and a terminal beacon.
+        val affectedRaceTypes = listOf(RaceType.CLASSIC, RaceType.SHORT, RaceType.SPRINT)
         affectedRaceTypes.flatMap { raceType ->
             listOf(RaceBand.M2, RaceBand.M80).map { raceBand -> raceType to raceBand }
         }.forEach { (raceType, raceBand) ->

@@ -21,9 +21,67 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.openardf.radiooracle.shared.domain.RaceType
+import org.openardf.radiooracle.shared.event.EventProjectFile
 
 class DesktopCourseBriefReportUiTest {
     @get:Rule val rule = createComposeRule()
+
+    @Test fun pointToPointReportUsesRequiredOrderForScreenAndPdf() {
+        val base = courseReportFixture()
+        val project = base.copy(raceData = base.raceData.copy(race = base.raceData.race.copy(raceType = RaceType.ORIENTEERING)))
+        val report = DesktopCourseBriefReports.build(project, emptyMap()).first()
+        assertEquals(listOf("1 (SI 31)", "2 (SI 32)"), report.idealOrder)
+        assertScreenAndPdfLabels(project, report, "Required control order", "Estimated time", "Course legs", "Course leg")
+    }
+
+    @Test fun calculatedRadioCourseKeepsIdealLabelsOnScreenAndPdf() {
+        val project = courseReportFixture()
+        val report = DesktopCourseBriefReports.build(project, emptyMap()).first()
+        assertScreenAndPdfLabels(project, report, "Ideal order", "Estimated ideal time", "Ideal route legs", "Ideal-order leg")
+    }
+
+    @Test fun radioImportPreviewLabelsTheSuppliedOrderWhenTheIdealOrderDiffers() {
+        val imported = reversedRadioCourseReportFixture()
+        val category = imported.raceData.categories.single().category
+        val preview = DesktopCourseBriefReports.imported(imported, setOf(category.id), null).single()
+        assertEquals(listOf("S", "Fox2", "Fox1", "F"), preview.idealOrder)
+        assertScreenAndPdfLabels(imported, preview, "Specified order", "Estimated time", "Course legs", "Course leg")
+    }
+
+    @Test fun radioImportInIdealVisitOrderCanHaveDifferentLegsAndTime() {
+        val base = courseReportFixture()
+        val data = base.raceData.categories.first()
+        val info = requireNotNull(data.category.courseInfo)
+        // An extra track vertex takes a detour without changing which control comes next.
+        val route = info.route.take(1) + info.route.first().copy(longitude = -94.99) + info.route.drop(1)
+        val project = base.copy(raceData = base.raceData.copy(categories = listOf(
+            data.copy(category = data.category.copy(courseInfo = info.copy(route = route))))))
+        val preview = DesktopCourseBriefReports.imported(project, setOf(data.category.id), null).single()
+        val ideal = DesktopCourseBriefReports.build(project, emptyMap()).single()
+        assertEquals(ideal.idealOrder, preview.idealOrder)
+        assertTrue(requireNotNull(preview.horizontalLengthMeters) > requireNotNull(ideal.horizontalLengthMeters))
+        assertScreenAndPdfLabels(project, preview, "Ideal order", "Estimated time", "Course legs", "Course leg")
+    }
+
+    private fun assertScreenAndPdfLabels(project: EventProjectFile, report: DesktopCourseBriefReport,
+        order: String, time: String, legs: String, leg: String) {
+        rule.setContent { CourseBriefReportSection(report) }
+        val output = Path.of("build/reports/course-report/$order - $time.pdf")
+        DesktopCourseReportPdf.exportPdf(output, project, listOf(report))
+        val pdf = Files.readString(output, Charsets.ISO_8859_1)
+        for (label in listOf("Required control order", "Ideal order", "Specified order", "Estimated time", "Estimated ideal time")) {
+            val expected = label == order || label == time
+            rule.onAllNodesWithText("$label:", substring = true).assertCountEquals(if (expected) 1 else 0)
+            assertEquals("PDF field $label", expected, pdf.contains("($label:"))
+        }
+        for (label in listOf("Ideal route legs", "Course legs", "Ideal-order leg", "Course leg")) {
+            val expected = label == legs || label == leg
+            rule.onAllNodesWithText(label).assertCountEquals(if (expected) 1 else 0)
+            // Match a complete column label or the table title preceding the printable bend note.
+            assertEquals("PDF leg label $label", expected, pdf.contains("($label) Tj") || pdf.contains("($label - "))
+        }
+    }
 
     @Test fun routeMapShowsControlsButHidesMandatoryAndPhantomLabels() {
         val points = listOf(

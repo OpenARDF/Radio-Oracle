@@ -198,12 +198,7 @@ class ControlPointRulesTest {
                 ControlPointRules.parseControlPoints("31 36B", RaceType.ORIENTEERING)
             }.error
         )
-        assertEquals(
-            ControlPointValidationError.TWO_IN_ROW,
-            assertFailsWith<ControlPointValidationException> {
-                ControlPointRules.parseControlPoints("31 31", RaceType.ORIENTEERING)
-            }.error
-        )
+        assertEquals(listOf(31, 31), ControlPointRules.parseAssignedControlPoints("31 31", RaceType.ORIENTEERING).map { it.siCode })
     }
 
     @Test

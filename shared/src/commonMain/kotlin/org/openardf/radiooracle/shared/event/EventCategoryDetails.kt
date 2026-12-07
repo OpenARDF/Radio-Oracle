@@ -102,22 +102,18 @@ data class EventCategoryDetails(
             } else {
                 emptyList()
             }
-            val sortedControlPoints = if (raceType == RaceType.ORIENTEERING) {
-                publicControlPoints.sortedBy { it.order }
-            } else {
-                EventAssignedControlOrder.sort(publicControlPoints, controlsById, raceType)
-            }
+            val sortedControlPoints = EventAssignedControlOrder.sort(publicControlPoints, controlsById, raceType)
             val sortedControls = sortedControlPoints.map { controlPoint ->
                 requireNotNull(controlsById[controlPoint.controlId]) {
                     "${category.name} references an unknown control ID."
                 }
             }
             if (!useAliases || raceType == RaceType.ORIENTEERING) {
-                return ControlPointRules.formatControlPoints(
-                    sortedControlPoints.zip(sortedControls).map { (controlPoint, control) ->
-                        ControlPointDefinition(control.siCode, control.type, controlPoint.order)
-                    }
-                )
+                val visits = sortedControlPoints.zip(sortedControls).map { (controlPoint, control) ->
+                    ControlPointDefinition(control.siCode, control.type, controlPoint.order, controlPoint.randomOrder)
+                }
+                return if (raceType == RaceType.ORIENTEERING) ControlPointRules.prescribedVisitLabels(visits).joinToString(" → ")
+                    else ControlPointRules.formatControlPoints(visits)
             }
             return ControlPointRules.formatEditableDisplayTokens(
                 sortedControls.map { control ->

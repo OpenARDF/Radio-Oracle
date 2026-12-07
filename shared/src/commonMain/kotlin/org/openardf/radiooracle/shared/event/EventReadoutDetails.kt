@@ -26,6 +26,8 @@ package org.openardf.radiooracle.shared.event
 
 import org.openardf.radiooracle.shared.domain.PunchStatus
 import org.openardf.radiooracle.shared.domain.RaceType
+import org.openardf.radiooracle.shared.results.prescribedPunchLabel
+import org.openardf.radiooracle.shared.results.prescribedVisitNumbers
 import org.openardf.radiooracle.shared.domain.ResultStatus
 import org.openardf.radiooracle.shared.domain.SIRecordType
 import org.openardf.radiooracle.shared.domain.toResultStatusCode
@@ -62,6 +64,7 @@ data class EventReadoutDetails(
                 fromReadout(
                     readoutData = readoutData,
                     competitorName = competitorData.competitorCategory.competitor.fullName(),
+                    visits = raceData.prescribedVisitNumbers(readoutData.result.categoryId ?: competitorData.competitorCategory.competitor.categoryId, readoutData.punches),
                     matched = true,
                     isRentedSiCard = competitorData.competitorCategory.competitor.siRent,
                     raceType = raceData.race.raceType,
@@ -90,7 +93,8 @@ data class EventReadoutDetails(
             isRentedSiCard: Boolean,
             raceType: RaceType,
             useAliases: Boolean,
-            controlLabelsByCode: Map<Int, String>
+            controlLabelsByCode: Map<Int, String>,
+            visits: List<Int?> = emptyList()
         ): EventReadoutDetails {
             val result = readoutData.result
             val blocksScoreAndRunTime = readoutData.blocksScoreAndRunTimeDisplay()
@@ -108,17 +112,7 @@ data class EventReadoutDetails(
                 } else {
                     DurationFormatter.secondsToFormattedString(result.runTimeSeconds, useMinutes = false)
                 },
-                punchCodesText = readoutData.punches
-                    .filter { it.punch.punchType == SIRecordType.CONTROL }
-                    .joinToString(" ") { aliasPunch ->
-                        if (raceType != RaceType.ORIENTEERING && useAliases) {
-                            controlLabelsByCode[aliasPunch.punch.siCode]
-                                ?: aliasPunch.alias?.name
-                                ?: aliasPunch.punch.siCode.toString()
-                        } else {
-                            aliasPunch.punch.siCode.toString()
-                        }
-                    },
+                punchCodesText = readoutData.displayPunchCodes(" ", raceType, useAliases, controlLabelsByCode, visits),
                 hasWarning = readoutData.hasReadoutWarning(),
                 issueExplanation = readoutData.readoutIssueExplanation(),
                 isRentedSiCard = isRentedSiCard
@@ -126,6 +120,19 @@ data class EventReadoutDetails(
         }
     }
 }
+
+/** Raw card codes remain available even when a punch has no matching course visit. */
+internal fun EventReadoutData.displayPunchCodes(separator: String, raceType: RaceType, useAliases: Boolean,
+                                               labels: Map<Int, String>, visits: List<Int?>): String =
+    punches.mapIndexedNotNull { index, entry ->
+        val punch = entry.punch
+        if (punch.punchType != SIRecordType.CONTROL) return@mapIndexedNotNull null
+        when {
+            raceType == RaceType.ORIENTEERING -> prescribedPunchLabel(visits.getOrNull(index), punch.siCode)
+            useAliases -> labels[punch.siCode] ?: entry.alias?.name ?: punch.siCode.toString()
+            else -> punch.siCode.toString()
+        }
+    }.joinToString(separator)
 
 /** Shared status/warning decisions for readout and result displays on every platform. */
 data class EventReadoutDisplayState(

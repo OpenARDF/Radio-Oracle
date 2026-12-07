@@ -404,6 +404,19 @@ class CourseEvaluatorTest {
         )
     }
 
+    @Test
+    fun repeatedVisitsInAnAnyOrderSectionConsumeSeparatePunchesBetweenFixedVisits() {
+        fun visit(code: Int, any: Boolean = false) = EvaluationControlPoint(code, ControlPointType.CONTROL, randomOrder = any)
+        val course = listOf(visit(80), visit(46, true), visit(32, true), visit(46, true), visit(71), visit(80))
+        fun result(vararg codes: Int) = CourseEvaluator.evaluate(RaceType.ORIENTEERING, punches(*codes), course)
+        assertEquals(listOf(1, null, 3, 2, 4, 5, 6), result(80, 99, 32, 46, 46, 71, 80).visitNumbers)
+        assertEquals(ResultStatus.OK, result(80, 32, 46, 46, 71, 80).resultStatus)
+        assertEquals(ResultStatus.OK, result(80, 46, 32, 46, 71, 80).resultStatus)
+        assertEquals(ResultStatus.MISPUNCHED, result(80, 46, 32, 71, 80).resultStatus)
+        assertEquals(ResultStatus.MISPUNCHED, result(80, 46, 71, 32, 46, 80).resultStatus)
+        assertEquals(ResultStatus.MISPUNCHED, result(80, 32, 46, 46, 71).resultStatus)
+    }
+
     private fun punches(vararg codes: Int): List<EvaluationPunch> =
         codes.map { EvaluationPunch(it, SIRecordType.CONTROL) }
 

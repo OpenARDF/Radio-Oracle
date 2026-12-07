@@ -28,6 +28,7 @@ internal fun prepareAllCourseDesigns(
     elevationLookup: (CourseGeoPoint) -> Double? = { null },
     checkCancelled: () -> Unit = {}
 ): DesktopPreparedCourseDesign {
+    project.raceData.race.raceType.requireManualCourseEditing()
     EventCourseDrafts.requireCurrent(project)
     val source = EventCourseDrafts.candidate(project)
     val acceptedLabels = accepted.application.foxAssignments.associate { assignment ->
@@ -64,6 +65,7 @@ internal fun prepareAllCourseDesigns(
 }
 
 internal fun prepareCourseDesign(project: EventProjectFile, selections: List<DesktopCourseRouteSelection>, password: String?): DesktopPreparedCourseDesign {
+    project.raceData.race.raceType.requireManualCourseEditing()
     EventCourseDrafts.requireCurrent(project)
     EventCourseDrafts.requireDesignEditable(project)
     require(selections.isNotEmpty()) { "Select courses to apply." }

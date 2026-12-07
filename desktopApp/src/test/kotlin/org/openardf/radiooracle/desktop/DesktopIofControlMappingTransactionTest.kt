@@ -8,12 +8,12 @@ import org.openardf.radiooracle.shared.files.*
 
 class DesktopIofControlMappingTransactionTest {
     private fun xml() = DesktopIofCourseAnalysisTest().xml()
-    private fun imported(original: EventProjectFile, input: String, name: String? = null): EventProjectFile {
+    private fun imported(original: EventProjectFile, input: String, name: String? = null, password: String? = null): EventProjectFile {
         val rows = IofCourseControlMappings.prefill(IofXmlImports.courseControlSources(input), original).map {
             if (name != null && it.sourceId == "31") it.copy(publicName = name) else it
         }
         val parsed = IofXmlImports.courseDataWithControlMappings(input, original.raceData.race, rows).parsedData
-        return EventProjectEditor.importIofCourseData(original, parsed).projectFile
+        return EventProjectEditor.importIofCourseData(original, parsed) { it.storedCourseInfo(password) }.projectFile
     }
 
     @Test fun analysisAcceptanceAndSaveReopenKeepReviewedNamesAndIdentities() {
@@ -87,7 +87,8 @@ class DesktopIofControlMappingTransactionTest {
         val original = DesktopIofCourseAnalysis.prepare(candidate, candidate.raceData.categories.map { it.category.id }.toSet(),
             "fixture-password", elevationLookup = { 100.0 }).project
         val input = xml().replace("<ClassCourseAssignment><ClassName>W21</ClassName><CourseName>Shared course</CourseName></ClassCourseAssignment>", "")
-        val renamed = imported(original, input, "Fox1")
+        assertThrows(IllegalArgumentException::class.java) { imported(original, input, "Fox1") }
+        val renamed = imported(original, input, "Fox1", "fixture-password")
         val before = EventProjectFileJson.encode(original)
         assertThrows(IllegalArgumentException::class.java) {
             DesktopIofControlMappingReview.refreshSharedNames(original, renamed, mapOf(31 to "Fox1"), null)

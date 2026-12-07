@@ -147,6 +147,8 @@ object ProtectedIdealOrderRules {
         allowUncatalogedNumericControls: Boolean,
         missingControlMessage: (String) -> String
     ): EventControl {
+        // Saved orders use stored labels, even after a fox moves to another SI number.
+        // formatControlIds selects an unambiguous label for a new station reusing that number.
         controlsByStoredLabel[this]?.let { return it }
         if (matches(numericToken)) {
             val controlCode = toIntOrNull()

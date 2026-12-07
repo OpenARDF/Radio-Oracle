@@ -147,7 +147,8 @@ object ArdfJsonExports {
         }
         return ArdfControlPoint(
             siCode = control.siCode,
-            controlType = control.type.toArdfControlType()
+            controlType = control.type.toArdfControlType(),
+            randomOrder = randomOrder
         )
     }
 
@@ -318,7 +319,8 @@ object ArdfJsonExports {
     @Serializable
     data class ArdfControlPoint(
         @SerialName("si_code") val siCode: Int,
-        @SerialName("control_type") val controlType: String
+        @SerialName("control_type") val controlType: String,
+        @SerialName("random_order") val randomOrder: Boolean = false
     )
 
     @Serializable

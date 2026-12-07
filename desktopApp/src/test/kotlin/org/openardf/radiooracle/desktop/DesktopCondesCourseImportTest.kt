@@ -4,6 +4,8 @@ import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.openardf.radiooracle.shared.domain.ControlPointType
+import org.openardf.radiooracle.shared.domain.RaceType
+import org.openardf.radiooracle.shared.event.EventControlCatalog
 import org.openardf.radiooracle.shared.event.EventControl
 import org.openardf.radiooracle.shared.event.EventProjectFactory
 import org.openardf.radiooracle.shared.event.EventProjectFileJson
@@ -14,6 +16,20 @@ import java.util.zip.ZipOutputStream
 
 class DesktopCondesCourseImportTest {
     private val codes = listOf(71, 73, 75, 74, 79)
+
+    @Test fun pointToPointCondesFilesKeepCourseOrdinalsSeparateFromStationIdentity() {
+        val base = EventProjectFactory.createEmptyProject("race", "Condes test", "2026-09-10T09:00")
+        val project = base.copy(raceData = base.raceData.copy(race = base.raceData.race.copy(raceType = RaceType.ORIENTEERING)))
+        for (extension in listOf("kml", "gpx")) {
+            val (imported, summary) = DesktopCourseKmlImporter.importProtectedCourseInfo(fixture(extension), project, null,
+                createMissingCategories = true, createMissingControls = true, elevationProvider = { 100.0 })
+            assertEquals(1, summary.importedCategoryCount)
+            val data = imported.raceData.courseMappings.single()
+            val controls = EventControlCatalog.assignedControls(data, imported.raceData.controls)
+            assertEquals(codes, controls.map { it.siCode })
+            assertEquals(codes.map { it.toString() }, controls.map { it.label })
+        }
+    }
 
     @Test fun importsCondesGpxControlsAndCourse() = verifyImport(fixture("gpx"))
 
