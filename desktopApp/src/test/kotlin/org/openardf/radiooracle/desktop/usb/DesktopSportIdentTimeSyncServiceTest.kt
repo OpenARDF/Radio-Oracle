@@ -36,6 +36,7 @@ import org.openardf.radiooracle.shared.sportident.SportIdentFrameParser
 import org.openardf.radiooracle.shared.sportident.SportIdentProtocol
 import org.openardf.radiooracle.shared.sportident.SportIdentStationInfo
 import org.openardf.radiooracle.shared.sportident.SportIdentUsbDevice
+import org.openardf.radiooracle.shared.sportident.StationVoltageSource
 
 class DesktopSportIdentTimeSyncServiceTest {
     @Test
@@ -103,6 +104,47 @@ class DesktopSportIdentTimeSyncServiceTest {
             SportIdentFrameParser.firstFrame(it, requireValidCrc = true)?.command ==
                 DesktopSportIdentTimeSyncProtocol.POWER_OFF_COMMAND
         })
+    }
+
+    @Test
+    fun inspectionRefreshesAfterClockReadOnDirectAndCoupledStationsButNotOnTheRelay() {
+        val now = LocalDateTime.parse("2026-11-30T14:33:46")
+        for ((direct, echo) in listOf(true to false, false to false, false to true)) {
+            val reader = SportIdentStationInfo(if (direct || echo) 106128 else 554900, true, stationModeCode = 8)
+            val replies = buildList {
+                add(if (direct) normalModeReply() else remoteModeReply())
+                add(directSystemInfoReply(32, adcWord = 0x9984, model = 0x8197))
+                add(stationTimeReply(now, 0))
+                if (!echo) {
+                    add(applyReply())
+                    add(directSystemInfoReply(32, adcWord = 0xae74, model = 0x8197))
+                }
+                if (!direct) add(normalModeReply())
+            }
+            val port = FakePort(
+                readChunksByOpen = if (direct) listOf(replies) else listOf(listOf(remoteModeReply(), normalModeReply()), replies),
+                info = if (direct) ftdiPortInfo() else sportIdentUsbPortInfo()
+            )
+            val service = DesktopSportIdentTimeSyncService(
+                portSelector = ftdiPortSelector(port),
+                connectStation = { DesktopSportIdentStationConnection(SportIdentProtocol.BAUDRATE_LOW, byteArrayOf(), reader) },
+                currentTime = { now },
+                sleepMillis = {}
+            )
+            val inspection = service.inspectDownloadStation()
+            val commands = port.writeRequests.mapNotNull { SportIdentFrameParser.firstFrame(it, requireValidCrc = true) }
+            // Ignore mode selection, but prohibit all clock writes, erase and power commands.
+            val payloads = commands.filter { it.command != SportIdentProtocol.PROBE_COMMAND }
+            assertEquals(if (echo) listOf(0x83, 0xf7) else listOf(0x83, 0xf7, 0xf9, 0x83),
+                payloads.map { it.command.toInt() and 0xff })
+            if (!echo) {
+                assertArrayEquals(byteArrayOf(0, 0x80.toByte()), payloads.last().data)
+                assertEquals(0L, inspection.coupledStationClock?.stationMinusComputerMillis)
+                assertEquals(3.40, inspection.coupledStationClock?.stationInfo?.batteryVoltage)
+                assertEquals(StationVoltageSource.REFRESHED, inspection.coupledStationClock?.stationInfo?.batteryVoltageSource)
+            }
+            assertFalse(port.isOpen)
+        }
     }
 
     @Test
@@ -706,7 +748,7 @@ class DesktopSportIdentTimeSyncServiceTest {
             sleepMillis = {}
         )
         val result = service.syncTime(time, putStationToSleepAfterSync = true, eraseStationHistory = true)
-        assertEquals(3.4375, result.lastBatteryVoltageAfterSync)
+        assertEquals(3.43, result.lastBatteryVoltageAfterSync)
         assertEquals(true, result.historyEraseConfirmed)
         assertEquals(true, result.stationPowerStateWrite?.confirmed)
         val commands = port.writeRequests.map { SportIdentFrameParser.firstFrame(it)?.command }
@@ -1271,15 +1313,15 @@ class DesktopSportIdentTimeSyncServiceTest {
             )
         }
 
-        fun directSystemInfoReply(stationCodeNumber: Int, nextAddress: Int = 0x100, adcWord: Int = 0): ByteArray {
+        fun directSystemInfoReply(stationCodeNumber: Int, nextAddress: Int = 0x100, adcWord: Int = 0, model: Int = 0x8117): ByteArray {
             val data = ByteArray(131)
             data[1] = 0x06
             data[3] = 0x00
             data[4] = 0x01
             data[5] = 0x9E.toByte()
             data[6] = 0x90.toByte()
-            data[3 + 0x0B] = 0x81.toByte()
-            data[3 + 0x0C] = 0x17
+            data[3 + 0x0B] = (model ushr 8).toByte()
+            data[3 + 0x0C] = model.toByte()
             data[17] = stationCodeNumber.toByte()
             data[3 + 0x0D] = 32
             data[3 + 0x50] = (adcWord ushr 8).toByte()

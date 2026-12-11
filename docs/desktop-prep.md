@@ -606,7 +606,8 @@ compares raw system-info offsets against the first detected station. Use
 `RADIO_ORACLE_SI_PORTS=/dev/cu.SLAB_USBtoUART,/dev/cu.SLAB_USBtoUART5` to force
 an explicit comparison order.
 
-Time-sync readiness can be checked without writing station data:
+Time-sync readiness can be checked without writing station data. Like the
+Inspect Station button, this can beep once to refresh the battery reading:
 
 ```shell
 npm run desktop:usb-time-sync-inspect
@@ -720,12 +721,44 @@ file is named `SI Station History.txt` and its path is shown in Settings. It
 records the local date and time (with UTC offset), hardware serial, programmed
 SI code, voltage, model, firmware, battery installation date, and, when known,
 signed clock error, erase/sleep confirmation or number of punches read.
-Inspect and Read History report the cached station voltage; Time Sync records
-only its post-beep read. A dash means unavailable or not requested. The
+Read History reports cached voltage. Inspect records `Cached settings`,
+`Inspection reread`, or `Unconfirmed`. Time Sync records only its post-beep
+read. A dash means unavailable or not requested. The
 attached reader has its own entry when detected, not one per poll. Each
 explicit target read is retained, including repeat visits by the same unit.
 No SI-card numbers or competitor data are recorded. The file is independent
 of race files and rotating diagnostic logs; erasing a station cannot erase it.
+
+**Inspect Station:** On desktop and Android, an explicit inspection normally
+shows the cached voltage. For supported classic stations, SPORTident
+Communication SDK 2.59's GetSystemData logic treats 2.99 through 3.01 V as
+ambiguous on the first read. After reading the clock, Radio-Oracle sends
+one beep (`F9 01`), waits one second after acknowledgement, then requests
+full settings (`83 02 00 80`) from the still-selected target. It uses only
+the voltage from a valid reply with matching serial and model. A valid
+reread is labeled **Refreshed** even if the digits did not change. It is
+not a guarantee of a new ADC conversion. No second beep is sent.
+
+If the refresh fails, **Battery voltage unconfirmed** replaces the suspect
+number without discarding the clock result. Automatic status checks and sync
+fallbacks do not trigger this beep. Inspection never sets the time, erases
+punches or puts the station to sleep.
+
+For recognized classic station models,
+values below 3.00 V are red and marked low; 3.00 V to below 3.20 V is marked
+borderline, following the [Config+ battery bands](https://docs.sportident.com/user-guide/config-plus).
+A higher or missing post-sync value does not cancel the recheck notice if the
+same station showed a low value at inspection or in its pre-write settings.
+An ambiguous cached value alone is not evidence of a low battery. A voltage
+reading does not measure remaining capacity.
+
+To recheck an idle BSF7/8, activate it with an ordinary SI-Card and leave it
+on for 15 to 30 minutes. If it is still on, turn it off with the purple
+Service/OFF key. Turn it back on with that key and read the `BAT` voltage on
+its display. No second sync is needed. [SPORTident UK's battery guide](https://www.sportident.co.uk/support/documents/SPORTidentStations-WhenToReplaceBattery.pdf)
+recommends replacement below 3.10 V after this check, or below 3.15 V for
+a contactless beacon. Do not wait for the red warning to replace a battery
+that repeatedly reads below the applicable replacement level.
 
 `Erase station read history after sync` defaults off on desktop and Android.
 The tool remembers either checkbox choice across app restarts on that device.
@@ -744,10 +777,19 @@ apps take the timing-sensitive `F7` clock read first, wait one second for the
 battery result to settle, then request `83 02 00 52` on the still-selected
 station, before backup erasure or sleep. No extra beep is needed.
 The response includes the serial number and the stored big-endian voltage word
-at SYS_VAL offsets `50..51` (hex); volts = word * 5 / 65536. The result beside
+at SYS_VAL offsets `50..51` (hex). The result beside
 Time Error is the **last battery voltage reported by that station**. A missing,
 malformed, blank, or wrong-station reading is unavailable, not a reason to
 repeat the clock write. It never falls back to a pre-sync or reader voltage.
+
+**Voltage conversion:** Following the SDK's classic system-data parser, reject
+blank words (`0000`, `FFFF`). Above 13100 counts, divide by 131 and discard
+the remainder to obtain centivolts. Smaller nonblank values, including 13100,
+are already centivolts. BS11 uses centivolts directly. New rows show two
+decimals. Old history is not rewritten: the previous `word * 5 / 65536`
+calculation printed both `9984` and `9985` (hex) as 2.9984 V. Both decode
+as 3.00 V under the SDK rule. That pattern suggests a possible wake-up
+placeholder, not a reserved value that can safely be ignored on every read.
 
 **Bench evidence (2026-11-30):** reader 554900, coupled target 575853
 (code 202, model word `819E`, firmware 656), initially woken with a card.
@@ -756,8 +798,8 @@ clock-read control all returned raw `AC42`. After one isolated `F9 01`
 the first read (requested 150 ms after acknowledgement) was NAKed; the next
 valid word was `AC46`. A second clock-read control left it at `AC46`.
 Repeating the beep gave the same initial NAK, then `AC52`. Later samples
-in each group stayed constant. Those readings correspond to 3.364410,
-3.364716, and 3.365631 V; rounding to two decimals hides the first change.
+in each group stayed constant. The original conversion gave 3.364410,
+3.364716, and 3.365631 V; all three now display as 3.36 V.
 The short `00 52` and compatible `00 75` settings queries agreed. The
 station acknowledged `F8` but did not answer remote settings reads after
 the attempted wake, so the sleep/wake-only trial was inconclusive. No

@@ -16,7 +16,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.openardf.radiooracle.desktop.usb.DesktopSportIdentTimeSyncInspection
 import org.openardf.radiooracle.desktop.usb.DesktopSportIdentTimeSyncResult
 import org.openardf.radiooracle.shared.sportident.SportIdentStationBackupSnapshot
+import org.openardf.radiooracle.shared.sportident.SportIdentStationBatteryReading
 import org.openardf.radiooracle.shared.sportident.SportIdentStationInfo
+import org.openardf.radiooracle.shared.sportident.StationVoltageSource
 
 /** Operator-owned permanent history, separate from rotating debug logs and race files. */
 internal class DesktopStationActivityLog(val path: Path, private val clock: Clock = Clock.systemDefaultZone()) {
@@ -47,12 +49,13 @@ internal class DesktopStationActivityLog(val path: Path, private val clock: Cloc
         // A relay can answer for a missing or sleeping target. Do not call it an inspected field station.
         if (result.requiresCoupledStation && (target == null || target.stationInfo.serialNumber == result.stationInfo?.serialNumber)) return
         val info = target?.stationInfo ?: result.stationInfo ?: return
-        append("Inspect", info, delta = target?.stationMinusComputerMillis)
+        val reading = SportIdentStationBatteryReading.inspected(info)
+        append("Inspect", info, volts = reading.volts, source = reading.source, delta = target?.stationMinusComputerMillis)
     }
 
     fun synced(result: DesktopSportIdentTimeSyncResult) {
         append("Time sync", result.stationInfo, volts = result.lastBatteryVoltageAfterSync,
-            source = "Post-sync read", delta = result.confirmedStationMinusComputerMillis,
+            source = StationVoltageSource.POST_SYNC, delta = result.confirmedStationMinusComputerMillis,
             erase = confirmation(result.historyEraseConfirmed),
             sleep = result.stationPowerStateWrite?.let { confirmation(it.confirmed) ?: "Unconfirmed" })
     }
@@ -65,11 +68,18 @@ internal class DesktopStationActivityLog(val path: Path, private val clock: Cloc
 
     // Logging is secondary: a disk error must never turn a successful sync into an invitation to repeat it.
     private fun append(operation: String, info: SportIdentStationInfo, volts: Double? = info.batteryVoltage,
-                       source: String = "Cached settings", delta: Long? = null, erase: String? = null,
+                       source: StationVoltageSource = StationVoltageSource.CACHED, delta: Long? = null, erase: String? = null,
                        sleep: String? = null, punches: Int? = null): Boolean {
         val now = OffsetDateTime.now(clock)
+        // Keep the existing columns so older rows and their original precision remain readable.
+        val sourceLabel = when (source) {
+            StationVoltageSource.CACHED -> "Cached settings"
+            StationVoltageSource.REFRESHED -> "Inspection reread"
+            StationVoltageSource.UNCONFIRMED -> "Unconfirmed"
+            StationVoltageSource.POST_SYNC -> "Post-sync read"
+        }
         val fields = listOf(now.toLocalDate(), localTime.format(now), operation, info.serialNumber,
-            info.stationCodeNumber, volts?.let { String.format(Locale.ROOT, "%.4f", it) }, source,
+            info.stationCodeNumber, volts?.let { String.format(Locale.ROOT, "%.2f", it) }, sourceLabel,
             info.modelName, info.firmwareVersion, info.batteryDate, delta, erase, sleep, punches)
         return try {
             write(fields.joinToString("\t") { it?.toString() ?: "-" })

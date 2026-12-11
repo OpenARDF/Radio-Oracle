@@ -264,6 +264,9 @@ import org.openardf.radiooracle.shared.printing.FinishTicketRenderer
 import org.openardf.radiooracle.shared.results.EventResultSending
 import org.openardf.radiooracle.shared.sportident.SportIdentCodes
 import org.openardf.radiooracle.shared.sportident.SportIdentStationInfo
+import org.openardf.radiooracle.shared.sportident.SportIdentStationBatteryReading
+import org.openardf.radiooracle.shared.sportident.StationVoltageNotice
+import org.openardf.radiooracle.shared.sportident.StationVoltageSource
 import org.openardf.radiooracle.shared.time.DurationFormatter
 import org.jetbrains.skia.Image as SkiaImage
 import java.awt.Desktop
@@ -14619,6 +14622,8 @@ private fun SportIdentTimeSyncPanel(
     var inspectionStatus by remember { mutableStateOf<String?>(null) }
     var siCodeText by remember { mutableStateOf<String?>(null) }
     var stationTimeDeltaText by remember { mutableStateOf<String?>(null) }
+    var batteryReading by remember { mutableStateOf<SportIdentStationBatteryReading?>(null) }
+    var lastInspectedStation by remember { mutableStateOf<SportIdentStationInfo?>(null) }
     var syncStatus by remember { mutableStateOf<String?>(null) }
     var syncStatusColor by remember { mutableStateOf(DesktopPalette.Disconnected) }
     var isInspecting by remember { mutableStateOf(false) }
@@ -14675,12 +14680,16 @@ private fun SportIdentTimeSyncPanel(
                 onClick = {
                     isInspecting = true
                     stationTimeDeltaText = null
+                    batteryReading = null
                     syncStatus = null
                     scope.launch {
                         val inspection = inspectSportIdentStation(siPortMutex)
                         inspectionStatus = sportIdentInspectionStatusText(inspection)
                         siCodeText = sportIdentInspectionStationCodeText(inspection)
                         stationTimeDeltaText = sportIdentInspectionTimeDeltaText(inspection)
+                        lastInspectedStation = inspection.coupledStationClock?.stationInfo
+                            ?: inspection.stationInfo?.takeUnless { inspection.requiresCoupledStation }
+                        batteryReading = lastInspectedStation?.let(SportIdentStationBatteryReading::inspected)
                         isInspecting = false
                     }
                 },
@@ -14692,6 +14701,7 @@ private fun SportIdentTimeSyncPanel(
                 onClick = {
                     isSyncing = true
                     stationTimeDeltaText = null
+                    batteryReading = null
                     siCodeText = null
                     inspectionStatus = null
                     syncStatus = "Syncing current computer time to the station..."
@@ -14703,10 +14713,12 @@ private fun SportIdentTimeSyncPanel(
                         syncStatus = outcome.fold(
                             onSuccess = { result ->
                                 siCodeText = result.stationInfo.stationCodeNumber?.let { "SI Station: $it" }
-                                val delta = result.confirmedStationMinusComputerMillis
+                                stationTimeDeltaText = result.confirmedStationMinusComputerMillis
                                     ?.let(::formatSportIdentTimeDeltaRow) ?: "Time Error: unavailable"
-                                val volts = result.lastBatteryVoltageAfterSync?.let { "%.2f V".format(it) } ?: "unavailable"
-                                stationTimeDeltaText = "$delta    Last battery voltage: $volts"
+                                batteryReading = SportIdentStationBatteryReading.afterSync(
+                                    result.stationInfo, result.lastBatteryVoltageAfterSync, lastInspectedStation
+                                )
+                                lastInspectedStation = null
                                 syncStatusColor = if (result.historyEraseConfirmed == false) {
                                     DesktopPalette.Error
                                 } else DesktopPalette.Connected
@@ -14755,6 +14767,7 @@ private fun SportIdentTimeSyncPanel(
             inspectionStatus = null,
             siCodeText = null,
             stationTimeDeltaText = stationTimeDeltaText,
+            battery = batteryReading,
             syncStatus = syncStatus,
             syncStatusColor = syncStatusColor
         )
@@ -14807,7 +14820,8 @@ private fun SportIdentTimeSyncReadouts(
     siCodeText: String?,
     stationTimeDeltaText: String?,
     syncStatus: String?,
-    syncStatusColor: Color
+    syncStatusColor: Color,
+    battery: SportIdentStationBatteryReading? = null
 ) {
     inspectionStatus?.let { status ->
         Text(
@@ -14824,9 +14838,31 @@ private fun SportIdentTimeSyncReadouts(
             fontWeight = FontWeight.Bold
         )
     }
-    stationTimeDeltaText?.let { deltaText ->
+    if (stationTimeDeltaText != null || battery != null) {
         Text(
-            text = deltaText,
+            text = buildAnnotatedString {
+                stationTimeDeltaText?.let { append(it) }
+                battery?.let { reading ->
+                    if (length > 0) append("    ")
+                    // Battery warnings should not color the independent clock measurement.
+                    val color = if (reading.notice == StationVoltageNotice.LOW) DesktopPalette.Error else DesktopPalette.PrimaryVariant
+                    withStyle(SpanStyle(color = color)) {
+                        val volts = reading.formattedVolts(Locale.getDefault()) ?: "unavailable"
+                        append(when (reading.source) {
+                            StationVoltageSource.CACHED -> "Cached battery: $volts"
+                            StationVoltageSource.REFRESHED -> "Refreshed battery: $volts"
+                            StationVoltageSource.UNCONFIRMED -> "Battery voltage unconfirmed"
+                            StationVoltageSource.POST_SYNC -> "Post-sync battery: $volts"
+                        })
+                        append(when (reading.notice) {
+                            StationVoltageNotice.LOW -> " (low; recheck)"
+                            StationVoltageNotice.INTERMEDIATE -> " (borderline; recheck)"
+                            StationVoltageNotice.EARLIER_LOW -> " (earlier reading low; recheck)"
+                            StationVoltageNotice.NONE -> ""
+                        })
+                    }
+                }
+            },
             color = DesktopPalette.PrimaryVariant,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold
@@ -14979,7 +15015,6 @@ private fun formatSportIdentStationDiagnostics(stationInfo: SportIdentStationInf
         stationInfo.modelName?.let { add("model $it") }
         stationInfo.modelId?.let { add("modelId 0x${it.toString(16).uppercase().padStart(4, '0')}") }
         stationInfo.firmwareVersion?.let { add("firmware $it") }
-        stationInfo.batteryVoltage?.let { add("battery ${"%.2f".format(it)}V") }
         stationInfo.batteryDate?.let { add("battery date $it") }
         stationInfo.memorySizeKb?.let { add("memory ${it}KB") }
         stationInfo.activeTimeMinutes?.let { add("active ${it / 60}h ${it % 60}m") }

@@ -142,7 +142,8 @@ internal class DesktopSportIdentTimeSyncService(
             val coupledStationClockResult = readStationClockForInspection(
                 port = port,
                 baudRate = connection.baudRate,
-                accessMode = accessMode
+                accessMode = accessMode,
+                inspectionReader = stationInfo
             )
             val coupledStationClock = coupledStationClockResult.getOrNull()
             val coupledStationInspectionError = if (coupledStationClock == null) {
@@ -645,7 +646,8 @@ internal class DesktopSportIdentTimeSyncService(
     private fun readStationClock(
         port: DesktopSerialPort,
         baudRate: Int,
-        accessMode: DesktopSportIdentTimeSyncAccessMode
+        accessMode: DesktopSportIdentTimeSyncAccessMode,
+        inspectionReader: SportIdentStationInfo?
     ): Result<DesktopSportIdentCoupledStationClock> =
         runCatching {
             configure(port, baudRate)
@@ -672,8 +674,19 @@ internal class DesktopSportIdentTimeSyncService(
                 step = DesktopSportIdentTimeSyncProtocol.readStationTimeStep("Read station time for inspection")
             ).data.decodeStationTime("inspection station time")
 
+            // No inspection reader is passed during the sync fallback clock check.
+            val inspected = if (inspectionReader != null) {
+                val coupled = accessMode == DesktopSportIdentTimeSyncAccessMode.RELAY_COUPLED
+                SportIdentTimeSyncProtocol.refreshInspectionBattery(
+                    stationInfo, sleepMillis,
+                    relaySerial = inspectionReader.serialNumber.takeIf { coupled },
+                    directUsb = !coupled && port.info.matchesSportIdent()
+                ) { step ->
+                    commandClient.sendCommand(port, step.command, step.payload)
+                }
+            } else stationInfo
             DesktopSportIdentCoupledStationClock(
-                stationInfo = stationInfo,
+                stationInfo = inspected,
                 stationTime = stationTime.preciseDateTime,
                 computerTime = computerTime,
                 stationMinusComputerMillis = Duration.between(computerTime, stationTime.preciseDateTime).toMillis()
@@ -714,7 +727,8 @@ internal class DesktopSportIdentTimeSyncService(
     private fun readStationClockForInspection(
         port: DesktopSerialPort,
         baudRate: Int,
-        accessMode: DesktopSportIdentTimeSyncAccessMode
+        accessMode: DesktopSportIdentTimeSyncAccessMode,
+        inspectionReader: SportIdentStationInfo? = null
     ): Result<DesktopSportIdentCoupledStationClock> {
         val attempts = if (accessMode == DesktopSportIdentTimeSyncAccessMode.RELAY_COUPLED) {
             INSPECTION_CLOCK_READ_ATTEMPTS
@@ -729,7 +743,8 @@ internal class DesktopSportIdentTimeSyncService(
             val result = readStationClock(
                 port = port,
                 baudRate = baudRate,
-                accessMode = accessMode
+                accessMode = accessMode,
+                inspectionReader = inspectionReader
             )
             if (result.isSuccess) {
                 return result

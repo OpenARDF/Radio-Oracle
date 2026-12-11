@@ -37,6 +37,7 @@ import org.openardf.radiooracle.shared.sportident.SportIdentStationInfo
 import org.openardf.radiooracle.shared.sportident.SportIdentStationTimeCodec
 import org.openardf.radiooracle.shared.sportident.SportIdentTimeSyncCommandStep
 import org.openardf.radiooracle.shared.sportident.SportIdentTimeSyncProtocol
+import org.openardf.radiooracle.shared.sportident.StationVoltageSource
 
 class AndroidSportIdentTimeSyncControllerTest {
     @Test
@@ -67,6 +68,42 @@ class AndroidSportIdentTimeSyncControllerTest {
             ),
             transport.commands
         )
+    }
+
+    @Test
+    fun manualInspectionRefreshesBatteryWithoutRepeatingTheInspectionOnFailure() {
+        val now = LocalDateTime.parse("2026-11-30T14:33:46")
+        fun settings(word: Int, serial: Int = 575853): SportIdentFrame {
+            val data = systemInfoFrame(serial, 202).data.copyOf(131)
+            data[3 + 0x0b] = 0x81.toByte()
+            data[3 + 0x0c] = 0x9e.toByte()
+            data[3 + 0x50] = (word ushr 8).toByte()
+            data[3 + 0x51] = word.toByte()
+            return frame(SportIdentProtocol.GET_SYSTEM_INFO, data)
+        }
+        for (newSerial in listOf(575853, 554896, null)) {
+            val replies = buildList {
+                add(frame(SportIdentProtocol.PROBE_COMMAND))
+                add(settings(0x9984))
+                add(stationTimeFrame(SportIdentTimeSyncProtocol.GET_STATION_TIME_COMMAND, now, 0))
+                if (newSerial != null) {
+                    add(frame(SportIdentTimeSyncProtocol.APPLY_STATION_TIME_COMMAND, byteArrayOf(0, 1, 1)))
+                    add(settings(0xae74, newSerial))
+                }
+                add(frame(SportIdentProtocol.PROBE_COMMAND))
+            }
+            val transport = FakeTransport(*replies.toTypedArray())
+            val inspection = controller(transport, listOf(now)).inspectDownloadStation(refreshBattery = newSerial != null)
+            assertEquals(575853, inspection.stationInfo.serialNumber)
+            assertEquals(0L, inspection.stationMinusComputerMillis)
+            assertEquals(if (newSerial == null) listOf(0xf0, 0x83, 0xf7, 0xf0) else listOf(0xf0, 0x83, 0xf7, 0xf9, 0x83, 0xf0),
+                transport.commands.map { it.toInt() and 0xff })
+            when (newSerial) {
+                null -> assertEquals(StationVoltageSource.CACHED, inspection.stationInfo.batteryVoltageSource)
+                575853 -> assertEquals(3.40, inspection.stationInfo.batteryVoltage)
+                else -> assertEquals(StationVoltageSource.UNCONFIRMED, inspection.stationInfo.batteryVoltageSource)
+            }
+        }
     }
 
     @Test
@@ -227,7 +264,7 @@ class AndroidSportIdentTimeSyncControllerTest {
             select, target, frame(SportIdentTimeSyncProtocol.POWER_OFF_COMMAND), select
         )
         val result = controller(transport, listOf(time, time)).syncTime(writeEnabled = true, eraseStationHistory = true)
-        assertEquals(3.28125, result.lastBatteryVoltageAfterSync)
+        assertEquals(3.28, result.lastBatteryVoltageAfterSync)
         assertEquals(true, result.historyEraseConfirmed)
         assertEquals(true, result.stationPowerStateWrite?.confirmed)
         assertEquals(1, transport.commands.count { it == erase })

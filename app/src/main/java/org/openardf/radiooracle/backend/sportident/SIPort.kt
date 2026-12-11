@@ -229,11 +229,11 @@ class SIPort(
         return job
     }
 
-    suspend fun inspectTimeSyncStation(): AndroidSportIdentTimeSyncInspection =
+    suspend fun inspectTimeSyncStation(refreshBattery: Boolean): AndroidSportIdentTimeSyncInspection =
         stationAccessMutex.withLock {
             ensureConnectedForTimeSync()
             DebugLog.info("SI", "Inspecting SPORTident station clock")
-            timeSyncController.inspectDownloadStation().also { inspection ->
+            timeSyncController.inspectDownloadStation(refreshBattery).also { inspection ->
                 DebugLog.info(
                     "SI",
                     "Station clock inspected serial=${inspection.stationInfo.serialNumber} " +

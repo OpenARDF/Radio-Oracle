@@ -37,7 +37,8 @@ data class SportIdentStationInfo(
     val memorySizeKb: Int? = null,
     val batteryVoltage: Double? = null,
     val activeTimeMinutes: Int? = null,
-    val protocolByte: Int? = null
+    val protocolByte: Int? = null,
+    val batteryVoltageSource: StationVoltageSource = StationVoltageSource.CACHED
 ) {
     val stationModeLabel: String?
         get() = stationModeCode?.let(SportIdentStationMode::labelForModeCode)
@@ -139,12 +140,20 @@ object SportIdentStationInfoParser {
             batteryDate = frame.data.readSystemInfoDate(SYS_VAL_BATTERY_DATE_OFFSET),
             memorySizeKb = frame.data.readSystemInfoUInt8(SYS_VAL_MEMORY_SIZE_OFFSET),
             batteryVoltage = frame.data.readSystemInfoUInt16(SYS_VAL_BATTERY_VOLTAGE_OFFSET)
-                ?.takeUnless { it == 0 || it == 0xffff } // Empty/uninitialized words are not voltages.
-                ?.let { it * 5.0 / 65_536.0 },
+                ?.let { decodeBatteryVoltage(it, modelId) },
             activeTimeMinutes = frame.data.readSystemInfoUInt16(SYS_VAL_ACTIVE_TIME_OFFSET)
                 ?.takeIf { it in 0..MAX_ACTIVE_TIME_MINUTES },
             protocolByte = frame.data.readSystemInfoUInt8(SYS_VAL_PROTOCOL_OFFSET)
         )
+    }
+
+    // Communication SDK 2.59: classic ADC words use 131 counts per centivolt,
+    // truncated, not rounded. Smaller words and BS11 values are already centivolts.
+    internal fun decodeBatteryVoltage(word: Int, modelId: Int?): Double? {
+        if (word == 0 || word == 0xffff) return null
+        val isBs11 = modelId != null && (modelId and 0xff) in 0x99..0x9b
+        val centivolts = if (!isBs11 && word > 13_100) word / 131 else word
+        return centivolts / 100.0
     }
 
     private const val SERIAL_DATA_OFFSET = 3
@@ -226,6 +235,7 @@ object SportIdentStationModel {
         when (modelId) {
             0x8117, 0x8118, 0x8197 -> "BSF7"
             0x8198 -> "BSF8"
+            0x819E -> "BSF9"
             0x8187 -> "BS7-SI-Master"
             0x8188 -> "BS8-SI-Master"
             0x9197 -> "BSM7-RS232/USB"

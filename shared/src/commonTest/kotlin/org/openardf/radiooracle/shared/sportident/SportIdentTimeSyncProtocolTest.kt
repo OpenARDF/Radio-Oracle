@@ -33,6 +33,66 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class SportIdentTimeSyncProtocolTest {
+    private val station = SportIdentStationInfo(42, true, modelId = 0x819E, batteryVoltage = 3.00)
+    private val beep = SportIdentFrame(0xf9.toByte(), byteArrayOf(0, 1, 1), byteArrayOf(), extended = true, crcValid = true)
+
+    private fun settings(word: Int, serial: Int = 42, model: Int = 0x819E, offset: Int = 0): SportIdentFrame {
+        val data = ByteArray(3 + 0x80)
+        data[2] = offset.toByte()
+        data[6] = serial.toByte()
+        data[3 + 0x0b] = (model ushr 8).toByte()
+        data[3 + 0x0c] = model.toByte()
+        data[3 + 0x50] = (word ushr 8).toByte()
+        data[3 + 0x51] = word.toByte()
+        return SportIdentFrame(SportIdentProtocol.GET_SYSTEM_INFO, data, byteArrayOf(), extended = true, crcValid = true)
+    }
+
+    @Test
+    fun inspectionBeepsOnlyOnceForTheSdkBandAndRetainsValidLowRereads() {
+        for (initial in listOf(2.99, 3.00, 3.01)) {
+            val actions = mutableListOf<String>()
+            val result = SportIdentTimeSyncProtocol.refreshInspectionBattery(
+                station.copy(batteryVoltage = initial), { actions += "wait $it" }
+            ) { step ->
+                actions += (byteArrayOf(step.command) + step.payload).joinToString(" ") { "%02X".format(it) }
+                if (step.command == beep.command) beep else settings(0x9983)
+            }
+            assertEquals(listOf("F9 01", "wait 1000", "83 00 80"), actions)
+            assertEquals(StationVoltageSource.REFRESHED, result.batteryVoltageSource)
+            assertEquals(2.99, result.batteryVoltage)
+            assertEquals(StationVoltageNotice.LOW, SportIdentStationBatteryReading.inspected(result).notice)
+            assertEquals(result, SportIdentTimeSyncProtocol.refreshInspectionBattery(result, {}) { error("duplicate beep") })
+        }
+    }
+
+    @Test
+    fun inspectionSkipsOrdinaryMissingAndUnsupportedReadings() {
+        val unchanged = listOf(null, 2.98, 3.02, 3.40).map { station.copy(batteryVoltage = it) } +
+            listOf(null, 0x9d9a, 0x9198).map { station.copy(modelId = it) }
+        unchanged.forEach { info ->
+            assertEquals(info, SportIdentTimeSyncProtocol.refreshInspectionBattery(info, { error("wait") }) { error("beep") })
+        }
+        val usb = station.copy(modelId = 0x9197)
+        assertEquals(usb, SportIdentTimeSyncProtocol.refreshInspectionBattery(usb, {}, directUsb = true) { error("USB beep") })
+    }
+
+    @Test
+    fun failedRefreshIsUnconfirmedInsteadOfUsingTheInitialWordOrAnotherStation() {
+        fun unconfirmed(send: (SportIdentTimeSyncCommandStep) -> SportIdentFrame?) {
+            val result = SportIdentTimeSyncProtocol.refreshInspectionBattery(station, {}, send = send)
+            assertEquals(station.copy(batteryVoltage = null, batteryVoltageSource = StationVoltageSource.UNCONFIRMED), result)
+            assertEquals(StationVoltageNotice.NONE, SportIdentStationBatteryReading.inspected(result).notice)
+        }
+        unconfirmed { null }
+        unconfirmed { beep.copy(crcValid = false) }
+        unconfirmed { throw java.io.IOException("beep failed") }
+        unconfirmed { if (it.command == beep.command) beep else throw java.io.IOException("read failed") }
+        for (reply in listOf(null, settings(0), settings(0xffff), settings(300, serial = 43), settings(300, model = 0x8198),
+            settings(300, offset = 1), settings(300).copy(crcValid = false), settings(300).copy(data = ByteArray(8)))) {
+            unconfirmed { if (it.command == beep.command) beep else reply }
+        }
+    }
+
     @Test
     fun lastBatteryReadAcceptsOnlyValidDataFromTheSyncedSerial() {
         fun voltage(word: Int = 0xa800, serial: Int = 42, offset: Int = 0, length: Int = 0x52, crc: Boolean = true) =
@@ -46,7 +106,7 @@ class SportIdentTimeSyncProtocolTest {
                 data[3 + 0x51] = word.toByte()
                 SportIdentFrame(step.command, data.copyOf(3 + length), byteArrayOf(), extended = true, crcValid = crc)
             }
-        assertEquals(3.28125, voltage())
+        assertEquals(3.28, voltage())
         assertNull(voltage(serial = 43))
         assertNull(voltage(offset = 1))
         assertNull(voltage(length = 0x51))
