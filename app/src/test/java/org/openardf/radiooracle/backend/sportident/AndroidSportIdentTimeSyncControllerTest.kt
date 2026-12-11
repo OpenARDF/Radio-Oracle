@@ -37,6 +37,7 @@ import org.openardf.radiooracle.shared.sportident.SportIdentStationInfo
 import org.openardf.radiooracle.shared.sportident.SportIdentStationTimeCodec
 import org.openardf.radiooracle.shared.sportident.SportIdentTimeSyncCommandStep
 import org.openardf.radiooracle.shared.sportident.SportIdentTimeSyncProtocol
+import org.openardf.radiooracle.shared.sportident.StationVoltageSource
 
 class AndroidSportIdentTimeSyncControllerTest {
     @Test
@@ -67,6 +68,42 @@ class AndroidSportIdentTimeSyncControllerTest {
             ),
             transport.commands
         )
+    }
+
+    @Test
+    fun manualInspectionRefreshesBatteryWithoutRepeatingTheInspectionOnFailure() {
+        val now = LocalDateTime.parse("2026-11-30T14:33:46")
+        fun settings(word: Int, serial: Int = 575853): SportIdentFrame {
+            val data = systemInfoFrame(serial, 202).data.copyOf(131)
+            data[3 + 0x0b] = 0x81.toByte()
+            data[3 + 0x0c] = 0x9e.toByte()
+            data[3 + 0x50] = (word ushr 8).toByte()
+            data[3 + 0x51] = word.toByte()
+            return frame(SportIdentProtocol.GET_SYSTEM_INFO, data)
+        }
+        for (newSerial in listOf(575853, 554896, null)) {
+            val replies = buildList {
+                add(frame(SportIdentProtocol.PROBE_COMMAND))
+                add(settings(0x9984))
+                add(stationTimeFrame(SportIdentTimeSyncProtocol.GET_STATION_TIME_COMMAND, now, 0))
+                if (newSerial != null) {
+                    add(frame(SportIdentTimeSyncProtocol.APPLY_STATION_TIME_COMMAND, byteArrayOf(0, 1, 1)))
+                    add(settings(0xae74, newSerial))
+                }
+                add(frame(SportIdentProtocol.PROBE_COMMAND))
+            }
+            val transport = FakeTransport(*replies.toTypedArray())
+            val inspection = controller(transport, listOf(now)).inspectDownloadStation(refreshBattery = newSerial != null)
+            assertEquals(575853, inspection.stationInfo.serialNumber)
+            assertEquals(0L, inspection.stationMinusComputerMillis)
+            assertEquals(if (newSerial == null) listOf(0xf0, 0x83, 0xf7, 0xf0) else listOf(0xf0, 0x83, 0xf7, 0xf9, 0x83, 0xf0),
+                transport.commands.map { it.toInt() and 0xff })
+            when (newSerial) {
+                null -> assertEquals(StationVoltageSource.CACHED, inspection.stationInfo.batteryVoltageSource)
+                575853 -> assertEquals(3.40, inspection.stationInfo.batteryVoltage)
+                else -> assertEquals(StationVoltageSource.UNCONFIRMED, inspection.stationInfo.batteryVoltageSource)
+            }
+        }
     }
 
     @Test
@@ -167,6 +204,7 @@ class AndroidSportIdentTimeSyncControllerTest {
             stationTimeFrame(SportIdentTimeSyncProtocol.SET_STATION_TIME_COMMAND, targetTime, tick = 128),
             frame(SportIdentTimeSyncProtocol.APPLY_STATION_TIME_COMMAND),
             stationTimeFrame(SportIdentTimeSyncProtocol.GET_STATION_TIME_COMMAND, targetTime, tick = 128),
+            systemInfoFrame(serial = 781234, stationCode = 45),
             frame(SportIdentProtocol.PROBE_COMMAND),
             frame(SportIdentProtocol.PROBE_COMMAND),
             systemInfoFrame(serial = 781234, stationCode = 45),
@@ -194,6 +232,7 @@ class AndroidSportIdentTimeSyncControllerTest {
                 SportIdentTimeSyncProtocol.SET_STATION_TIME_COMMAND,
                 SportIdentTimeSyncProtocol.APPLY_STATION_TIME_COMMAND,
                 SportIdentTimeSyncProtocol.GET_STATION_TIME_COMMAND,
+                SportIdentProtocol.GET_SYSTEM_INFO,
                 SportIdentProtocol.PROBE_COMMAND,
                 SportIdentProtocol.PROBE_COMMAND,
                 SportIdentProtocol.GET_SYSTEM_INFO,
@@ -202,6 +241,34 @@ class AndroidSportIdentTimeSyncControllerTest {
             ),
             transport.commands
         )
+    }
+
+    @Test
+    fun syncErasesCoupledStationHistoryAndVerifiesBeforeSleep() {
+        val time = LocalDateTime.parse("2026-09-01T10:00:00")
+        val erase = 0xF5.toByte()
+        val select = frame(SportIdentProtocol.PROBE_COMMAND)
+        val target = systemInfoFrame(serial = 781234, stationCode = 45)
+        val emptyBackup = target.data.copyOf(120).also {
+            it[3 + 0x0D] = 32
+            it[3 + 0x21] = 1
+        }
+        val usedBackup = emptyBackup.copyOf().also { it[3 + 0x22] = 8 }
+        val readTime = stationTimeFrame(SportIdentTimeSyncProtocol.GET_STATION_TIME_COMMAND, time, 0)
+        val transport = FakeTransport(
+            select, target, readTime, stationTimeFrame(SportIdentTimeSyncProtocol.SET_STATION_TIME_COMMAND, time, 0),
+            frame(SportIdentTimeSyncProtocol.APPLY_STATION_TIME_COMMAND), readTime,
+            frame(SportIdentProtocol.GET_SYSTEM_INFO, emptyBackup.copyOf().also { it[3 + 0x50] = 0xa8.toByte() }), select,
+            select, frame(SportIdentProtocol.GET_SYSTEM_INFO, usedBackup), frame(erase),
+            frame(SportIdentProtocol.GET_SYSTEM_INFO, emptyBackup), select,
+            select, target, frame(SportIdentTimeSyncProtocol.POWER_OFF_COMMAND), select
+        )
+        val result = controller(transport, listOf(time, time)).syncTime(writeEnabled = true, eraseStationHistory = true)
+        assertEquals(3.28, result.lastBatteryVoltageAfterSync)
+        assertEquals(true, result.historyEraseConfirmed)
+        assertEquals(true, result.stationPowerStateWrite?.confirmed)
+        assertEquals(1, transport.commands.count { it == erase })
+        assertTrue(transport.commands.indexOf(erase) < transport.commands.indexOf(SportIdentTimeSyncProtocol.POWER_OFF_COMMAND))
     }
 
     @Test
@@ -219,6 +286,7 @@ class AndroidSportIdentTimeSyncControllerTest {
             stationTimeFrame(SportIdentTimeSyncProtocol.SET_STATION_TIME_COMMAND, targetTime, tick = 128),
             frame(SportIdentTimeSyncProtocol.APPLY_STATION_TIME_COMMAND),
             stationTimeFrame(SportIdentTimeSyncProtocol.GET_STATION_TIME_COMMAND, targetTime, tick = 128),
+            systemInfoFrame(serial = 781234, stationCode = 45),
             frame(SportIdentProtocol.PROBE_COMMAND)
         )
         val sleepsAfterCommand = mutableListOf<Pair<Int, Long>>()
@@ -238,7 +306,8 @@ class AndroidSportIdentTimeSyncControllerTest {
             listOf(
                 1 to 250L,
                 2 to 75L,
-                5 to 75L
+                5 to 75L,
+                6 to 1_000L
             ),
             sleepsAfterCommand
         )
@@ -261,6 +330,7 @@ class AndroidSportIdentTimeSyncControllerTest {
             stationTimeFrame(SportIdentTimeSyncProtocol.SET_STATION_TIME_COMMAND, targetTime, tick = 128),
             frame(SportIdentTimeSyncProtocol.APPLY_STATION_TIME_COMMAND),
             null,
+            systemInfoFrame(serial = 781234, stationCode = 45),
             frame(SportIdentProtocol.PROBE_COMMAND),
             frame(SportIdentProtocol.PROBE_COMMAND),
             systemInfoFrame(serial = 781234, stationCode = 45),
@@ -292,6 +362,7 @@ class AndroidSportIdentTimeSyncControllerTest {
                 SportIdentTimeSyncProtocol.SET_STATION_TIME_COMMAND,
                 SportIdentTimeSyncProtocol.APPLY_STATION_TIME_COMMAND,
                 SportIdentTimeSyncProtocol.GET_STATION_TIME_COMMAND,
+                SportIdentProtocol.GET_SYSTEM_INFO,
                 SportIdentProtocol.PROBE_COMMAND,
                 SportIdentProtocol.PROBE_COMMAND,
                 SportIdentProtocol.GET_SYSTEM_INFO,
@@ -321,6 +392,7 @@ class AndroidSportIdentTimeSyncControllerTest {
             stationTimeFrame(SportIdentTimeSyncProtocol.SET_STATION_TIME_COMMAND, targetTime, tick = 128),
             frame(SportIdentTimeSyncProtocol.APPLY_STATION_TIME_COMMAND),
             null,
+            systemInfoFrame(serial = 781234, stationCode = 45),
             null
         )
         val controller = controller(
@@ -345,6 +417,7 @@ class AndroidSportIdentTimeSyncControllerTest {
                 SportIdentTimeSyncProtocol.SET_STATION_TIME_COMMAND,
                 SportIdentTimeSyncProtocol.APPLY_STATION_TIME_COMMAND,
                 SportIdentTimeSyncProtocol.GET_STATION_TIME_COMMAND,
+                SportIdentProtocol.GET_SYSTEM_INFO,
                 SportIdentProtocol.PROBE_COMMAND
             ),
             transport.commands
@@ -411,6 +484,7 @@ class AndroidSportIdentTimeSyncControllerTest {
                 retryTargetTime,
                 tick = 128
             ),
+            systemInfoFrame(serial = 781234, stationCode = 45),
             frame(SportIdentProtocol.PROBE_COMMAND),
             negativeAcknowledgementCommandIndices = setOf(3)
         )
@@ -444,6 +518,7 @@ class AndroidSportIdentTimeSyncControllerTest {
                 SportIdentTimeSyncProtocol.SET_STATION_TIME_COMMAND,
                 SportIdentTimeSyncProtocol.APPLY_STATION_TIME_COMMAND,
                 SportIdentTimeSyncProtocol.GET_STATION_TIME_COMMAND,
+                SportIdentProtocol.GET_SYSTEM_INFO,
                 SportIdentProtocol.PROBE_COMMAND
             ),
             transport.commands

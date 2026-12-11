@@ -75,6 +75,7 @@ import androidx.compose.material.Text
 import androidx.compose.material.TextButton
 import androidx.compose.material.TextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -263,6 +264,9 @@ import org.openardf.radiooracle.shared.printing.FinishTicketRenderer
 import org.openardf.radiooracle.shared.results.EventResultSending
 import org.openardf.radiooracle.shared.sportident.SportIdentCodes
 import org.openardf.radiooracle.shared.sportident.SportIdentStationInfo
+import org.openardf.radiooracle.shared.sportident.SportIdentStationBatteryReading
+import org.openardf.radiooracle.shared.sportident.StationVoltageNotice
+import org.openardf.radiooracle.shared.sportident.StationVoltageSource
 import org.openardf.radiooracle.shared.time.DurationFormatter
 import org.jetbrains.skia.Image as SkiaImage
 import java.awt.Desktop
@@ -14605,7 +14609,7 @@ private fun SportIdentToolsPanel() {
     )
 }
 
-/** Shows SPORTident station time-sync readiness without writing station data yet. */
+/** Station settings and results for inspection, synchronization and sleep. */
 @Composable
 private fun SportIdentTimeSyncPanel(
     siReaderState: DesktopSiReaderUiState,
@@ -14618,12 +14622,15 @@ private fun SportIdentTimeSyncPanel(
     var inspectionStatus by remember { mutableStateOf<String?>(null) }
     var siCodeText by remember { mutableStateOf<String?>(null) }
     var stationTimeDeltaText by remember { mutableStateOf<String?>(null) }
+    var batteryReading by remember { mutableStateOf<SportIdentStationBatteryReading?>(null) }
+    var lastInspectedStation by remember { mutableStateOf<SportIdentStationInfo?>(null) }
     var syncStatus by remember { mutableStateOf<String?>(null) }
     var syncStatusColor by remember { mutableStateOf(DesktopPalette.Disconnected) }
     var isInspecting by remember { mutableStateOf(false) }
     var isSyncing by remember { mutableStateOf(false) }
     var isSleeping by remember { mutableStateOf(false) }
     var putStationToSleepAfterSync by remember { mutableStateOf(true) }
+    var eraseStationHistory by remember { mutableStateOf(DesktopAppSettingsPreferences.eraseHistoryAfterSync()) }
     val scope = rememberCoroutineScope()
     val localTimeText = remember(raceClockTick) {
         DesktopDateTimeText.displayIsoOrRaw(LocalDateTime.now().withNano(0).toString())
@@ -14641,6 +14648,7 @@ private fun SportIdentTimeSyncPanel(
         siReaderState.severity == DesktopSiReaderSeverity.CONNECTED
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        DesktopStationActivityLog.current.error.collectAsState().value?.let { Text(it, color = DesktopPalette.Error) }
         DetailRow("Computer time", localTimeText)
         DetailRow("SI station", siReaderState.statusText)
         SportIdentTimeSyncSettings(
@@ -14649,6 +14657,17 @@ private fun SportIdentTimeSyncPanel(
             onSetPortDiscoveryMode = onSetPortDiscoveryMode,
             onPutStationToSleepAfterSyncChange = { putStationToSleepAfterSync = it }
         )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(
+                checked = eraseStationHistory,
+                onCheckedChange = {
+                    eraseStationHistory = it
+                    DesktopAppSettingsPreferences.setEraseHistoryAfterSync(it)
+                },
+                enabled = canInspect
+            )
+            Text("Erase station read history after sync", color = DesktopPalette.Black, fontSize = 13.sp)
+        }
         SportIdentTimeSyncReadouts(
             inspectionStatus = inspectionStatus,
             siCodeText = siCodeText,
@@ -14660,11 +14679,17 @@ private fun SportIdentTimeSyncPanel(
             Button(
                 onClick = {
                     isInspecting = true
+                    stationTimeDeltaText = null
+                    batteryReading = null
+                    syncStatus = null
                     scope.launch {
                         val inspection = inspectSportIdentStation(siPortMutex)
                         inspectionStatus = sportIdentInspectionStatusText(inspection)
                         siCodeText = sportIdentInspectionStationCodeText(inspection)
                         stationTimeDeltaText = sportIdentInspectionTimeDeltaText(inspection)
+                        lastInspectedStation = inspection.coupledStationClock?.stationInfo
+                            ?: inspection.stationInfo?.takeUnless { inspection.requiresCoupledStation }
+                        batteryReading = lastInspectedStation?.let(SportIdentStationBatteryReading::inspected)
                         isInspecting = false
                     }
                 },
@@ -14675,18 +14700,28 @@ private fun SportIdentTimeSyncPanel(
             Button(
                 onClick = {
                     isSyncing = true
+                    stationTimeDeltaText = null
+                    batteryReading = null
+                    siCodeText = null
+                    inspectionStatus = null
                     syncStatus = "Syncing current computer time to the station..."
                     syncStatusColor = DesktopPalette.Disconnected
                     scope.launch {
                         val outcome = runCatching {
-                            syncSportIdentStationTime(siPortMutex, putStationToSleepAfterSync)
+                            syncSportIdentStationTime(siPortMutex, putStationToSleepAfterSync, eraseStationHistory)
                         }
                         syncStatus = outcome.fold(
                             onSuccess = { result ->
                                 siCodeText = result.stationInfo.stationCodeNumber?.let { "SI Station: $it" }
                                 stationTimeDeltaText = result.confirmedStationMinusComputerMillis
-                                    ?.let(::formatSportIdentTimeDeltaRow)
-                                syncStatusColor = DesktopPalette.Connected
+                                    ?.let(::formatSportIdentTimeDeltaRow) ?: "Time Error: unavailable"
+                                batteryReading = SportIdentStationBatteryReading.afterSync(
+                                    result.stationInfo, result.lastBatteryVoltageAfterSync, lastInspectedStation
+                                )
+                                lastInspectedStation = null
+                                syncStatusColor = if (result.historyEraseConfirmed == false) {
+                                    DesktopPalette.Error
+                                } else DesktopPalette.Connected
                                 sportIdentSyncSuccessStatusText(result)
                             },
                             onFailure = { error ->
@@ -14732,6 +14767,7 @@ private fun SportIdentTimeSyncPanel(
             inspectionStatus = null,
             siCodeText = null,
             stationTimeDeltaText = stationTimeDeltaText,
+            battery = batteryReading,
             syncStatus = syncStatus,
             syncStatusColor = syncStatusColor
         )
@@ -14784,7 +14820,8 @@ private fun SportIdentTimeSyncReadouts(
     siCodeText: String?,
     stationTimeDeltaText: String?,
     syncStatus: String?,
-    syncStatusColor: Color
+    syncStatusColor: Color,
+    battery: SportIdentStationBatteryReading? = null
 ) {
     inspectionStatus?.let { status ->
         Text(
@@ -14801,9 +14838,31 @@ private fun SportIdentTimeSyncReadouts(
             fontWeight = FontWeight.Bold
         )
     }
-    stationTimeDeltaText?.let { deltaText ->
+    if (stationTimeDeltaText != null || battery != null) {
         Text(
-            text = deltaText,
+            text = buildAnnotatedString {
+                stationTimeDeltaText?.let { append(it) }
+                battery?.let { reading ->
+                    if (length > 0) append("    ")
+                    // Battery warnings should not color the independent clock measurement.
+                    val color = if (reading.notice == StationVoltageNotice.LOW) DesktopPalette.Error else DesktopPalette.PrimaryVariant
+                    withStyle(SpanStyle(color = color)) {
+                        val volts = reading.formattedVolts(Locale.getDefault()) ?: "unavailable"
+                        append(when (reading.source) {
+                            StationVoltageSource.CACHED -> "Cached battery: $volts"
+                            StationVoltageSource.REFRESHED -> "Refreshed battery: $volts"
+                            StationVoltageSource.UNCONFIRMED -> "Battery voltage unconfirmed"
+                            StationVoltageSource.POST_SYNC -> "Post-sync battery: $volts"
+                        })
+                        append(when (reading.notice) {
+                            StationVoltageNotice.LOW -> " (low; recheck)"
+                            StationVoltageNotice.INTERMEDIATE -> " (borderline; recheck)"
+                            StationVoltageNotice.EARLIER_LOW -> " (earlier reading low; recheck)"
+                            StationVoltageNotice.NONE -> ""
+                        })
+                    }
+                }
+            },
             color = DesktopPalette.PrimaryVariant,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold
@@ -14834,19 +14893,21 @@ private suspend fun inspectSportIdentStation(siPortMutex: Mutex): DesktopSportId
     withContext(Dispatchers.IO) {
         siPortMutex.withLock {
             desktopSportIdentTimeSyncService().inspectDownloadStation()
-        }
+        }.also(DesktopStationActivityLog.current::inspected)
     }
 
 private suspend fun syncSportIdentStationTime(
     siPortMutex: Mutex,
-    putStationToSleepAfterSync: Boolean
+    putStationToSleepAfterSync: Boolean,
+    eraseStationHistory: Boolean
 ): DesktopSportIdentTimeSyncResult =
     withContext(Dispatchers.IO) {
         siPortMutex.withLock {
             desktopSportIdentTimeSyncService().syncTime(
-                putStationToSleepAfterSync = putStationToSleepAfterSync
+                putStationToSleepAfterSync = putStationToSleepAfterSync,
+                eraseStationHistory = eraseStationHistory
             )
-        }
+        }.also(DesktopStationActivityLog.current::synced)
     }
 
 private suspend fun sleepSportIdentStation(siPortMutex: Mutex): DesktopSportIdentStationPowerStateWriteResult =
@@ -14916,9 +14977,14 @@ private fun sportIdentSyncSuccessStatusText(result: DesktopSportIdentTimeSyncRes
     val powerStateText = result.stationPowerStateWrite
         ?.let { " ${it.message}" }
         ?: ""
+    val historyText = when (result.historyEraseConfirmed) {
+        true -> " Station history verified empty."
+        false -> " Could not confirm that station history was erased."
+        null -> ""
+    }
     return "Synced station ${result.stationInfo.serialNumber} to $requested. " +
         "After sync, station is $delta. Previous station time: $before." +
-        offsetText + leadText + boundaryText + retryText + powerStateText
+        offsetText + leadText + boundaryText + retryText + historyText + powerStateText
 }
 
 private fun sportIdentSleepStatusColor(result: DesktopSportIdentStationPowerStateWriteResult): Color =
@@ -14949,7 +15015,6 @@ private fun formatSportIdentStationDiagnostics(stationInfo: SportIdentStationInf
         stationInfo.modelName?.let { add("model $it") }
         stationInfo.modelId?.let { add("modelId 0x${it.toString(16).uppercase().padStart(4, '0')}") }
         stationInfo.firmwareVersion?.let { add("firmware $it") }
-        stationInfo.batteryVoltage?.let { add("battery ${"%.2f".format(it)}V") }
         stationInfo.batteryDate?.let { add("battery date $it") }
         stationInfo.memorySizeKb?.let { add("memory ${it}KB") }
         stationInfo.activeTimeMinutes?.let { add("active ${it / 60}h ${it % 60}m") }
@@ -15343,6 +15408,23 @@ private fun AppSettingsPanel(
                 color = Color.DarkGray,
                 fontSize = 13.sp
             )
+        }
+        AppSettingsSection("SPORTident station history") {
+            val history = DesktopStationActivityLog.current
+            val scope = rememberCoroutineScope()
+            var openError by remember { mutableStateOf<String?>(null) }
+            SelectionContainer { Text(history.path.toString(), fontSize = 13.sp) }
+            Button(onClick = {
+                scope.launch {
+                    openError = try {
+                        withContext(Dispatchers.IO) { Desktop.getDesktop().open(history.fileForOpening().toFile()) }
+                        null
+                    } catch (e: Exception) {
+                        "Could not open station history: ${e.message}"
+                    }
+                }
+            }) { ButtonLabel("Open Station History") }
+            (openError ?: history.error.collectAsState().value)?.let { Text(it, color = DesktopPalette.Error) }
         }
         AppSettingsSection("Cloudflare Pages publishing") {
             CloudflarePagesPublishSettingsPanel(
@@ -25571,11 +25653,12 @@ private fun Modifier.commitOnEnter(onCommit: () -> Unit): Modifier =
 
 private fun detectDesktopSiReaderState(): DesktopSiReaderUiState {
     val port = desktopSportIdentPortSelector().selectPort()
-        ?: return DesktopSiReaderUiState.disconnected()
+        ?: return DesktopSiReaderUiState.disconnected().also { DesktopStationActivityLog.current.readerDetected(null) }
 
     return runCatching {
         val connection = DesktopSportIdentStationProbe().connect(port)
         val stationInfo = connection.stationInfo
+        DesktopStationActivityLog.current.readerDetected(stationInfo)
         val modeLabel = stationInfo.stationModeLabel ?: "unknown"
         when (stationInfo.isReadoutMode) {
             false -> {

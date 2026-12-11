@@ -27,8 +27,19 @@ package org.openardf.radiooracle.shared.sportident
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 class SportIdentStationInfoParserTest {
+    @Test
+    fun readsProgrammedCodeIncludingUpperBitsInsteadOfReplyPrefix() {
+        val data = systemInfoData(575853, true, stationCodeNumber = 14, size = 120)
+        data[3 + 0x72] = 44
+        data[3 + 0x73] = 0x45 // Enabled feedback bits do not contribute to the code.
+        val frame = assertNotNull(SportIdentFrameParser.firstFrame(
+            SportIdentProtocol.buildExtendedMessage(SportIdentProtocol.GET_SYSTEM_INFO, data)))
+        assertEquals(300, SportIdentStationInfoParser.fromSystemInfoFrame(frame)?.stationCodeNumber)
+    }
+
     @Test
     fun parsesLongSystemInfoFrame() {
         val frame = assertNotNull(
@@ -194,9 +205,23 @@ class SportIdentStationInfoParserTest {
         assertEquals("2008-06-16", info.buildDate)
         assertEquals("2023-03-31", info.batteryDate)
         assertEquals(128, info.memorySizeKb)
-        assertEquals(2.499, info.batteryVoltage!!, 0.001)
+        assertEquals(2.50, info.batteryVoltage)
         assertEquals(0x01, info.protocolByte)
         assertEquals(300, info.activeTimeMinutes)
+    }
+
+    @Test
+    fun decodesSdkCentivoltsWithoutRoundingOrRescalingLegacyValues() {
+        fun voltage(word: Int) = SportIdentStationInfoParser.decodeBatteryVoltage(word, 0x819E)
+        // Both words map to 2.9984 under the old four-decimal conversion.
+        assertEquals(3.00, voltage(0x9984))
+        assertEquals(3.00, voltage(0x9985))
+        assertEquals(2.99, voltage(0x9983))
+        assertEquals(3.40, voltage(0xae74))
+        assertEquals(3.27, voltage(327))
+        assertEquals(3.00, SportIdentStationInfoParser.decodeBatteryVoltage(300, 0x9D9A))
+        assertNull(voltage(0))
+        assertNull(voltage(0xffff))
     }
 
     private fun systemInfoData(

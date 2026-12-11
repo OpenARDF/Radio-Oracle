@@ -32,7 +32,11 @@ import android.widget.TextView
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.Toolbar
+import androidx.core.content.edit
+import androidx.core.text.buildSpannedString
+import androidx.core.text.color
 import androidx.lifecycle.lifecycleScope
+import androidx.preference.PreferenceManager
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.color.MaterialColors
 import java.time.LocalDateTime
@@ -50,6 +54,9 @@ import org.openardf.radiooracle.backend.sounds.SoundProcessor
 import org.openardf.radiooracle.backend.sportident.AndroidSportIdentTimeSyncInspection
 import org.openardf.radiooracle.backend.sportident.AndroidSportIdentTimeSyncResult
 import org.openardf.radiooracle.backend.sportident.SIReaderService
+import org.openardf.radiooracle.shared.sportident.SportIdentStationBatteryReading
+import org.openardf.radiooracle.shared.sportident.StationVoltageNotice
+import org.openardf.radiooracle.shared.sportident.StationVoltageSource
 
 /** Station inspection, time synchronization, diagnostics, and sleep controls. */
 class SportIdentStationFragment :
@@ -61,6 +68,9 @@ class SportIdentStationFragment :
     private lateinit var syncButton: Button
     private lateinit var sleepButton: Button
     private lateinit var sleepAfterCheckBox: MaterialCheckBox
+    private lateinit var eraseHistoryCheckBox: MaterialCheckBox
+    private lateinit var eraseResultView: TextView
+    private lateinit var clockAndBatteryView: TextView
 
     private var operationJob: Job? = null
     private var clockJob: Job? = null
@@ -83,13 +93,21 @@ class SportIdentStationFragment :
         syncButton = view.findViewById(R.id.sportident_time_sync_run)
         sleepButton = view.findViewById(R.id.sportident_station_sleep)
         sleepAfterCheckBox = view.findViewById(R.id.sportident_time_sync_sleep_after)
+        eraseHistoryCheckBox = view.findViewById(R.id.sportident_time_sync_erase_history)
+        eraseResultView = view.findViewById(R.id.sportident_time_sync_erase_result)
+        clockAndBatteryView = view.findViewById(R.id.sportident_time_sync_clock_battery)
+        val preferences = PreferenceManager.getDefaultSharedPreferences(requireContext())
+        eraseHistoryCheckBox.isChecked = preferences.getBoolean(ERASE_HISTORY_AFTER_SYNC_KEY, false)
+        eraseHistoryCheckBox.addOnCheckedStateChangedListener { _, state ->
+            preferences.edit { putBoolean(ERASE_HISTORY_AFTER_SYNC_KEY, state == MaterialCheckBox.STATE_CHECKED) }
+        }
         statusNormalColor = stationStatusView.currentTextColor
         statusErrorColor = MaterialColors.getColor(
             stationStatusView,
             android.R.attr.colorError
         )
 
-        inspectButton.setOnClickListener { inspectStation() }
+        inspectButton.setOnClickListener { inspectStation(refreshBattery = true) }
         syncButton.setOnClickListener { confirmTimeSync() }
         sleepButton.setOnClickListener { confirmStationSleep() }
     }
@@ -108,6 +126,7 @@ class SportIdentStationFragment :
     override fun onSportIdentBinderChanged(binder: SIReaderService.LocalBinder?) {
         if (binder == null) {
             lastInspection = null
+            clockAndBatteryView.visibility = View.GONE
             showStatus(R.string.sportident_time_sync_disconnected, isError = true)
             updateButtons(isBusy = operationJob?.isActive == true)
         } else if (operationJob?.isActive != true) {
@@ -129,7 +148,9 @@ class SportIdentStationFragment :
         }
     }
 
-    private fun inspectStation() {
+    // Automatic connection and post-sync status checks must not beep the station.
+    private fun inspectStation(keepResultForSerial: Int? = null, refreshBattery: Boolean = false) {
+        if (keepResultForSerial == null) clockAndBatteryView.visibility = View.GONE
         val activeBinder = sportIdentBinder ?: run {
             showStatus(R.string.sportident_time_sync_disconnected, isError = true)
             return
@@ -140,11 +161,16 @@ class SportIdentStationFragment :
             showStatus(R.string.sportident_time_sync_inspecting)
             updateButtons(isBusy = true)
             runCatching {
-                withContext(Dispatchers.IO) { activeBinder.inspectTimeSyncStation() }
+                withContext(Dispatchers.IO) { activeBinder.inspectTimeSyncStation(refreshBattery) }
             }.onSuccess { inspection ->
+                // The automatic same-station inspection must not replace a post-sync reading with a cached one.
+                if (inspection.stationInfo.serialNumber != keepResultForSerial) {
+                    showClockAndBattery(inspection.stationMinusComputerMillis, SportIdentStationBatteryReading.inspected(inspection.stationInfo))
+                }
                 lastInspection = inspection
                 showStatus(inspection.summaryText())
             }.onFailure { error ->
+                clockAndBatteryView.visibility = View.GONE
                 showStatus(
                     getString(
                         R.string.sportident_time_sync_inspection_failed,
@@ -164,7 +190,8 @@ class SportIdentStationFragment :
             .setTitle(R.string.sportident_time_sync_confirm_title)
             .setMessage(
                 getString(
-                    R.string.sportident_time_sync_confirm_message,
+                    if (eraseHistoryCheckBox.isChecked) R.string.sportident_time_sync_confirm_erase
+                    else R.string.sportident_time_sync_confirm_message,
                     inspection.stationInfo.serialNumber
                 )
             )
@@ -175,7 +202,12 @@ class SportIdentStationFragment :
 
     private fun runTimeSync() {
         val activeBinder = sportIdentBinder ?: return
-        val inspectedStationSerialNumber = lastInspection?.stationInfo?.serialNumber ?: return
+        val inspected = lastInspection?.stationInfo ?: return
+        val inspectedStationSerialNumber = inspected.serialNumber
+        val eraseHistory = eraseHistoryCheckBox.isChecked
+        val sleepAfterSync = sleepAfterCheckBox.isChecked
+        eraseResultView.visibility = View.GONE
+        clockAndBatteryView.visibility = View.GONE
         operationJob?.cancel()
         operationJob = viewLifecycleOwner.lifecycleScope.launch {
             var inspectAgain = false
@@ -186,13 +218,27 @@ class SportIdentStationFragment :
                 withContext(Dispatchers.IO) {
                     activeBinder.syncTime(
                         writeEnabled = true,
-                        putStationToSleepAfterSync = sleepAfterCheckBox.isChecked,
-                        expectedStationSerialNumber = inspectedStationSerialNumber
+                        putStationToSleepAfterSync = sleepAfterSync,
+                        expectedStationSerialNumber = inspectedStationSerialNumber,
+                        eraseStationHistory = eraseHistory
                     )
                 }
             }.onSuccess { result ->
                 showStatus(result.successText())
-                inspectAgain = !sleepAfterCheckBox.isChecked
+                showClockAndBattery(
+                    result.confirmedStationMinusComputerMillis,
+                    SportIdentStationBatteryReading.afterSync(result.stationInfo, result.lastBatteryVoltageAfterSync, inspected)
+                )
+                // Keep the verification visible when the automatic inspection refreshes station status.
+                result.historyEraseConfirmed?.let { confirmed ->
+                    eraseResultView.text = getString(
+                        if (confirmed) R.string.sportident_history_empty else R.string.sportident_history_unconfirmed,
+                        result.stationInfo.serialNumber
+                    )
+                    eraseResultView.setTextColor(if (confirmed) statusNormalColor else statusErrorColor)
+                    eraseResultView.visibility = View.VISIBLE
+                }
+                inspectAgain = !sleepAfterSync
             }.onFailure { error ->
                 showStatus(
                     getString(
@@ -204,7 +250,7 @@ class SportIdentStationFragment :
             }
             operationJob = null
             updateButtons(isBusy = false)
-            if (inspectAgain) inspectStation()
+            if (inspectAgain) inspectStation(keepResultForSerial = inspectedStationSerialNumber)
         }
     }
 
@@ -260,6 +306,7 @@ class SportIdentStationFragment :
         syncButton.isEnabled = sportIdentBinder != null && lastInspection != null && !isBusy
         sleepButton.isEnabled = sportIdentBinder != null && lastInspection != null && !isBusy
         sleepAfterCheckBox.isEnabled = !isBusy
+        eraseHistoryCheckBox.isEnabled = !isBusy
     }
 
     private fun showStatus(@StringRes stringResource: Int, isError: Boolean = false) {
@@ -270,6 +317,31 @@ class SportIdentStationFragment :
         stationStatusView.setTextColor(if (isError) statusErrorColor else statusNormalColor)
         stationStatusView.text = text
         if (isError) SoundProcessor.makeErrorSound(requireContext())
+    }
+
+    private fun showClockAndBattery(deltaMillis: Long?, reading: SportIdentStationBatteryReading) {
+        val volts = reading.formattedVolts(resources.configuration.locales[0]) ?: getString(R.string.sportident_voltage_unavailable)
+        val battery = when (reading.source) {
+            StationVoltageSource.CACHED -> getString(R.string.sportident_cached_battery, volts)
+            StationVoltageSource.REFRESHED -> getString(R.string.sportident_refreshed_battery, volts)
+            StationVoltageSource.UNCONFIRMED -> getString(R.string.sportident_battery_unconfirmed)
+            StationVoltageSource.POST_SYNC -> getString(R.string.sportident_post_sync_battery, volts)
+        }
+        val noticeId = when (reading.notice) {
+            StationVoltageNotice.LOW -> R.string.sportident_battery_low
+            StationVoltageNotice.INTERMEDIATE -> R.string.sportident_battery_borderline
+            StationVoltageNotice.EARLIER_LOW -> R.string.sportident_battery_earlier_low
+            StationVoltageNotice.NONE -> null
+        }
+        clockAndBatteryView.text = buildSpannedString {
+            append(getString(R.string.sportident_time_error, formatDelta(deltaMillis)))
+            append("    ")
+            color(if (reading.notice == StationVoltageNotice.LOW) statusErrorColor else clockAndBatteryView.currentTextColor) {
+                append(battery)
+                noticeId?.let { append(" ("); append(getString(it)); append(")") }
+            }
+        }
+        clockAndBatteryView.visibility = View.VISIBLE
     }
 
     private fun AndroidSportIdentTimeSyncInspection.summaryText(): String {
@@ -286,9 +358,6 @@ class SportIdentStationFragment :
         val details = listOfNotNull(
             stationInfo.modelName?.let { "model $it" },
             stationInfo.firmwareVersion?.let { "firmware $it" },
-            stationInfo.batteryVoltage?.let {
-                String.format(Locale.US, "battery %.2f V", it)
-            },
             stationInfo.memorySizeKb?.let { "memory $it KB" },
             stationInfo.activeTimeMinutes?.let { "active $it min" },
             stationInfo.protocolByte?.let {
@@ -337,6 +406,7 @@ class SportIdentStationFragment :
     }
 
     private companion object {
+        const val ERASE_HISTORY_AFTER_SYNC_KEY = "sportIdentEraseHistoryAfterSync"
         val DISPLAY_TIME_FORMAT: DateTimeFormatter =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
     }

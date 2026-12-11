@@ -125,6 +125,7 @@ internal fun desktopPublicResultsPublicationStatus(value: String?): PublicResult
 object DesktopAppSettingsPreferences : DesktopAppSettingsStore {
     private const val CHECK_FOR_UPDATES_KEY = "checkForRadioOracleUpdates"
     private const val SPORT_IDENT_PORT_DISCOVERY_MODE_KEY = "sportIdentPortDiscoveryMode"
+    private const val ERASE_HISTORY_AFTER_SYNC_KEY = "sportIdentEraseHistoryAfterSync"
     private const val SPORT_IDENT_REMEMBERED_FTDI_PORT_PATH_KEY = "sportIdentRememberedFtdiPortPath"
     private const val CLOUDFLARE_PROJECT_NAME_KEY = "cloudflarePagesProjectName"
     private const val CLOUDFLARE_BRANCH_KEY = "cloudflarePagesBranch"
@@ -143,6 +144,12 @@ object DesktopAppSettingsPreferences : DesktopAppSettingsStore {
 
     override fun isUpdateCheckingEnabled(): Boolean =
         preferences.getBoolean(CHECK_FOR_UPDATES_KEY, true)
+
+    internal fun eraseHistoryAfterSync(store: Preferences = preferences): Boolean =
+        store.getBoolean(ERASE_HISTORY_AFTER_SYNC_KEY, false)
+
+    internal fun setEraseHistoryAfterSync(enabled: Boolean, store: Preferences = preferences) =
+        store.putBoolean(ERASE_HISTORY_AFTER_SYNC_KEY, enabled)
 
     override fun setUpdateCheckingEnabled(enabled: Boolean) {
         preferences.putBoolean(CHECK_FOR_UPDATES_KEY, enabled)

@@ -72,14 +72,79 @@ object SportIdentTimeSyncProtocol {
         payload = byteArrayOf()
     )
 
+    // Start at zero to get the serial number and the last battery ADC word in the same reply.
+    // Reading SYS_VAL is not evidence that the firmware performed a new conversion.
+    fun readLastBatteryStep() = SportIdentTimeSyncCommandStep(
+        label = "Read last station battery voltage",
+        command = SportIdentProtocol.GET_SYSTEM_INFO,
+        payload = byteArrayOf(0x00, 0x52)
+    )
+
+    fun readLastBatteryVoltage(
+        expectedSerial: Int,
+        sleepMillis: (Long) -> Unit,
+        send: (SportIdentTimeSyncCommandStep) -> SportIdentFrame?
+    ): Double? = readAfterBeep(expectedSerial, readLastBatteryStep(), sleepMillis, send)?.batteryVoltage
+
+    /** Called only on the selected target after its clock was read. No time write or power change. */
+    fun refreshInspectionBattery(
+        info: SportIdentStationInfo,
+        sleepMillis: (Long) -> Unit,
+        relaySerial: Int? = null,
+        directUsb: Boolean = false,
+        send: (SportIdentTimeSyncCommandStep) -> SportIdentFrame?
+    ): SportIdentStationInfo {
+        // A relay can answer for a sleeping station. The SDK also excludes
+        // a USB-powered BSM7, but not the same model attached via RS232.
+        if (info.serialNumber == relaySerial || (directUsb && info.modelId == 0x9197)) return info
+        if (!SportIdentStationBatteryReading.needsRefresh(info)) return info
+
+        // Communication SDK 2.59 GetSystemData: one F9 01, then 83 00 80.
+        // Never retry the beep or replace the inspected identity with the reread.
+        val reply = try {
+            send(beepStep())
+        } catch (_: java.io.IOException) {
+            null
+        }
+        val volts = if (reply?.command == APPLY_STATION_TIME_COMMAND && reply.crcValid == true) {
+            readAfterBeep(info.serialNumber, readSystemInfoStep(), sleepMillis, send)
+                ?.takeIf { it.modelId == info.modelId }?.batteryVoltage
+        } else null
+        return info.copy(
+            batteryVoltage = volts,
+            batteryVoltageSource = if (volts == null) StationVoltageSource.UNCONFIRMED else StationVoltageSource.REFRESHED
+        )
+    }
+
+    private fun readAfterBeep(
+        expectedSerial: Int,
+        step: SportIdentTimeSyncCommandStep,
+        sleepMillis: (Long) -> Unit,
+        send: (SportIdentTimeSyncCommandStep) -> SportIdentFrame?
+    ): SportIdentStationInfo? =
+        try {
+            // FW 656 NAKed a read 150 ms after the beep. Keep this delay after
+            // the timing-sensitive F7; sync already supplied its own F9 01.
+            sleepMillis(1_000L)
+            send(step)
+                ?.takeIf { it.crcValid == true && it.data.getOrNull(2) == 0.toByte() }
+                ?.let(SportIdentStationInfoParser::fromSystemInfoFrame)
+                ?.takeIf { it.serialNumber == expectedSerial }
+        } catch (_: java.io.IOException) {
+            // Optional diagnostics must not retry the write or discard a successful clock sync.
+            null
+        }
+
     fun writeStationTimeStep(sourceTime: LocalDateTime) = SportIdentTimeSyncCommandStep(
         label = "Write station time",
         command = SET_STATION_TIME_COMMAND,
         payload = SportIdentStationTimeCodec.encodePayload(sourceTime)
     )
 
-    fun applyStationTimeStep() = SportIdentTimeSyncCommandStep(
-        label = "Apply station time write",
+    fun applyStationTimeStep() = beepStep().copy(label = "Apply station time write")
+
+    private fun beepStep() = SportIdentTimeSyncCommandStep(
+        label = "Beep for station battery measurement",
         command = APPLY_STATION_TIME_COMMAND,
         payload = byteArrayOf(0x01)
     )

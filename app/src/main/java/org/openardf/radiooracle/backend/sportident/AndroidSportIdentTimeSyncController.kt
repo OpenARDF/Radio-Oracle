@@ -31,6 +31,7 @@ import kotlin.math.abs
 import org.openardf.radiooracle.shared.sportident.SportIdentCommandResult
 import org.openardf.radiooracle.shared.sportident.SportIdentExplicitWriteRejectedException
 import org.openardf.radiooracle.shared.sportident.SportIdentFrame
+import org.openardf.radiooracle.shared.sportident.SportIdentStationBackupProtocol
 import org.openardf.radiooracle.shared.sportident.SportIdentStationInfo
 import org.openardf.radiooracle.shared.sportident.SportIdentStationInfoParser
 import org.openardf.radiooracle.shared.sportident.SportIdentStationTime
@@ -56,7 +57,9 @@ data class AndroidSportIdentTimeSyncResult(
     val computerTimeAfterSync: LocalDateTime,
     val confirmedStationMinusComputerMillis: Long?,
     val attempts: Int,
-    val stationPowerStateWrite: AndroidSportIdentStationPowerStateWriteResult?
+    val stationPowerStateWrite: AndroidSportIdentStationPowerStateWriteResult?,
+    val historyEraseConfirmed: Boolean? = null,
+    val lastBatteryVoltageAfterSync: Double? = null
 )
 
 data class AndroidSportIdentStationPowerStateWriteResult(
@@ -84,7 +87,7 @@ internal class AndroidSportIdentTimeSyncController(
     private val currentTime: () -> LocalDateTime = LocalDateTime::now,
     private val sleepMillis: (Long) -> Unit = Thread::sleep
 ) {
-    fun inspectDownloadStation(): AndroidSportIdentTimeSyncInspection {
+    fun inspectDownloadStation(refreshBattery: Boolean = true): AndroidSportIdentTimeSyncInspection {
         val readerInfo = readerStationInfo()
         val accessMode = readerInfo.timeSyncAccessMode()
         val attempts = if (accessMode == AndroidSportIdentTimeSyncAccessMode.RELAY_COUPLED) {
@@ -94,7 +97,7 @@ internal class AndroidSportIdentTimeSyncController(
         }
         var lastFailure: Throwable? = null
         repeat(attempts) { attemptIndex ->
-            runCatching { inspectOnce(readerInfo, accessMode) }
+            runCatching { inspectOnce(readerInfo, accessMode, refreshBattery) }
                 .onSuccess { return it }
                 .onFailure { lastFailure = it }
             if (attemptIndex < attempts - 1) sleepMillis(INSPECTION_RETRY_DELAY_MS)
@@ -105,7 +108,8 @@ internal class AndroidSportIdentTimeSyncController(
     fun syncTime(
         writeEnabled: Boolean,
         putStationToSleepAfterSync: Boolean = true,
-        expectedStationSerialNumber: Int? = null
+        expectedStationSerialNumber: Int? = null,
+        eraseStationHistory: Boolean = false
     ): AndroidSportIdentTimeSyncResult {
         require(writeEnabled) { "SPORTident time sync writes require explicit user confirmation." }
 
@@ -130,14 +134,18 @@ internal class AndroidSportIdentTimeSyncController(
                     abs(postSyncDeltaMillis) <= CORRECTION_THRESHOLD_MILLIS ||
                     attemptIndex == MAX_WRITE_ATTEMPTS - 1
                 ) {
+                    // Erase once after the final clock write and before optional power-off.
+                    val finished = if (eraseStationHistory) {
+                        result.copy(historyEraseConfirmed = eraseHistory(result.stationInfo.serialNumber))
+                    } else result
                     return if (putStationToSleepAfterSync) {
-                        result.copy(
+                        finished.copy(
                             stationPowerStateWrite = sleepStationInSeparateTransaction(
                                 expectedStationSerialNumber = result.stationInfo.serialNumber
                             )
                         )
                     } else {
-                        result
+                        finished
                     }
                 }
                 sleepMillis(WRITE_RETRY_DELAY_MS)
@@ -170,9 +178,24 @@ internal class AndroidSportIdentTimeSyncController(
         return sleepStationInSeparateTransaction(expectedStationSerialNumber)
     }
 
+    private fun eraseHistory(expectedSerial: Int): Boolean = runCatching {
+        val reader = readerStationInfo()
+        val accessMode = reader.timeSyncAccessMode()
+        if (accessMode == AndroidSportIdentTimeSyncAccessMode.RELAY_COUPLED &&
+            reader.serialNumber == expectedSerial
+        ) return false
+        withStationTransaction(accessMode) {
+            SportIdentStationBackupProtocol.eraseAndVerify(expectedSerial, { step ->
+                paceRemoteCommand(accessMode)
+                transport.sendCommand(step)
+            }, sleepMillis)
+        }
+    }.getOrDefault(false)
+
     private fun inspectOnce(
         readerInfo: SportIdentStationInfo,
-        accessMode: AndroidSportIdentTimeSyncAccessMode
+        accessMode: AndroidSportIdentTimeSyncAccessMode,
+        refreshBattery: Boolean
     ): AndroidSportIdentTimeSyncInspection =
         withStationTransaction(accessMode) {
             val stationInfo = readStationInfo(accessMode)
@@ -182,9 +205,21 @@ internal class AndroidSportIdentTimeSyncController(
                 SportIdentTimeSyncProtocol.readStationTimeStep("Read station time for inspection")
             ).data.decodeStationTime("inspection station time")
 
+            // Android's direct connection is native SPORTident USB, not desktop's RS232 adapter.
+            val inspected = if (refreshBattery) {
+                val coupled = accessMode == AndroidSportIdentTimeSyncAccessMode.RELAY_COUPLED
+                SportIdentTimeSyncProtocol.refreshInspectionBattery(
+                    stationInfo, sleepMillis,
+                    relaySerial = readerInfo.serialNumber.takeIf { coupled },
+                    directUsb = !coupled
+                ) { step ->
+                    paceRemoteCommand(accessMode)
+                    transport.sendCommand(step).replyOrNull()
+                }
+            } else stationInfo
             AndroidSportIdentTimeSyncInspection(
                 readerStationInfo = readerInfo,
-                stationInfo = stationInfo,
+                stationInfo = inspected,
                 stationTime = stationTime.preciseDateTime,
                 computerTime = computerTime,
                 stationMinusComputerMillis = Duration.between(
@@ -247,7 +282,10 @@ internal class AndroidSportIdentTimeSyncController(
                 computerTimeAfterSync = computerTimeAfterSync,
                 confirmedStationMinusComputerMillis = postSyncDelta,
                 attempts = attempt,
-                stationPowerStateWrite = null
+                stationPowerStateWrite = null,
+                lastBatteryVoltageAfterSync = SportIdentTimeSyncProtocol.readLastBatteryVoltage(stationInfo.serialNumber, sleepMillis) { step ->
+                    transport.sendCommand(step).replyOrNull()
+                }
             )
         }
     }
@@ -257,7 +295,7 @@ internal class AndroidSportIdentTimeSyncController(
     ): AndroidSportIdentTimeSyncResult {
         if (confirmedStationMinusComputerMillis != null) return this
 
-        val inspection = runCatching { inspectDownloadStation() }.getOrNull()
+        val inspection = runCatching { inspectDownloadStation(refreshBattery = false) }.getOrNull()
             ?.takeIf { inspected ->
                 expectedStationSerialNumber == null ||
                     inspected.stationInfo.serialNumber == expectedStationSerialNumber

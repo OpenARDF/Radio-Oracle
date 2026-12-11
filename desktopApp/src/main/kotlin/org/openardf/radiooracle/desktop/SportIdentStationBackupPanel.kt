@@ -107,7 +107,7 @@ internal fun SportIdentStationBackupPanel(
                         withContext(Dispatchers.IO) {
                             siPortMutex.withLock {
                                 desktopSportIdentStationBackupService().readBackup()
-                            }
+                            }.also(DesktopStationActivityLog.current::backupRead)
                         }
                     }
                     outcome.onSuccess { result ->

@@ -24,6 +24,11 @@
 
 package org.openardf.radiooracle.desktop.usb
 
+import java.util.Locale
+import org.openardf.radiooracle.shared.sportident.SportIdentStationBatteryReading
+import org.openardf.radiooracle.shared.sportident.SportIdentStationInfo
+import org.openardf.radiooracle.shared.sportident.StationVoltageSource
+
 fun main() {
     val requestedPort = System.getenv("RADIO_ORACLE_SI_PORT")?.trim()?.takeIf { it.isNotEmpty() }
     val provider = JSerialCommDesktopSerialPortProvider
@@ -65,13 +70,19 @@ fun main() {
     inspection.disabledReason?.let { println("Disabled reason: $it") }
 }
 
-private fun printStationDiagnostics(station: org.openardf.radiooracle.shared.sportident.SportIdentStationInfo) {
+private fun printStationDiagnostics(station: SportIdentStationInfo) {
     station.modelName?.let { println("Station model: $it") }
     station.modelId?.let { println("Station model ID: 0x${it.toString(16).uppercase().padStart(4, '0')}") }
     station.firmwareVersion?.let { println("Station firmware: $it") }
     station.buildDate?.let { println("Station build date: $it") }
     station.batteryDate?.let { println("Station battery date: $it") }
-    station.batteryVoltage?.let { println("Station battery voltage: ${"%.2f".format(it)}V") }
+    // Apply the same placeholder handling as the graphical inspection tool.
+    val battery = SportIdentStationBatteryReading.inspected(station)
+    if (battery.source == StationVoltageSource.UNCONFIRMED) {
+        println("Battery voltage unconfirmed")
+    } else {
+        battery.formattedVolts(Locale.ROOT)?.let { println("Station battery voltage: $it (${battery.source})") }
+    }
     station.memorySizeKb?.let { println("Station memory: ${it}KB") }
     station.activeTimeMinutes?.let { println("Station active time: ${it} minutes") }
     station.protocolByte?.let { println("Station protocol byte: 0x${it.toString(16).uppercase().padStart(2, '0')}") }

@@ -229,11 +229,11 @@ class SIPort(
         return job
     }
 
-    suspend fun inspectTimeSyncStation(): AndroidSportIdentTimeSyncInspection =
+    suspend fun inspectTimeSyncStation(refreshBattery: Boolean): AndroidSportIdentTimeSyncInspection =
         stationAccessMutex.withLock {
             ensureConnectedForTimeSync()
             DebugLog.info("SI", "Inspecting SPORTident station clock")
-            timeSyncController.inspectDownloadStation().also { inspection ->
+            timeSyncController.inspectDownloadStation(refreshBattery).also { inspection ->
                 DebugLog.info(
                     "SI",
                     "Station clock inspected serial=${inspection.stationInfo.serialNumber} " +
@@ -246,7 +246,8 @@ class SIPort(
     suspend fun syncTime(
         writeEnabled: Boolean,
         putStationToSleepAfterSync: Boolean,
-        expectedStationSerialNumber: Int
+        expectedStationSerialNumber: Int,
+        eraseStationHistory: Boolean = false
     ): AndroidSportIdentTimeSyncResult =
         stationAccessMutex.withLock {
             ensureConnectedForTimeSync()
@@ -258,7 +259,8 @@ class SIPort(
                 timeSyncController.syncTime(
                     writeEnabled = writeEnabled,
                     putStationToSleepAfterSync = putStationToSleepAfterSync,
-                    expectedStationSerialNumber = expectedStationSerialNumber
+                    expectedStationSerialNumber = expectedStationSerialNumber,
+                    eraseStationHistory = eraseStationHistory
                 ).also { result ->
                     DebugLog.info(
                         "SI",

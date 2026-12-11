@@ -32,8 +32,10 @@ import org.openardf.radiooracle.shared.sportident.SportIdentCommandResult
 import org.openardf.radiooracle.shared.sportident.SportIdentExplicitWriteRejectedException
 import org.openardf.radiooracle.shared.sportident.SportIdentFrame
 import org.openardf.radiooracle.shared.sportident.SportIdentProtocol
+import org.openardf.radiooracle.shared.sportident.SportIdentStationBackupProtocol
 import org.openardf.radiooracle.shared.sportident.SportIdentStationInfo
 import org.openardf.radiooracle.shared.sportident.SportIdentStationInfoParser
+import org.openardf.radiooracle.shared.sportident.SportIdentTimeSyncProtocol
 import org.openardf.radiooracle.shared.sportident.SportIdentTimeSyncRetryPolicy
 
 data class DesktopSportIdentTimeSyncInspection(
@@ -82,7 +84,9 @@ data class DesktopSportIdentTimeSyncResult(
     val attempts: Int,
     val secondBoundaryWaitMillis: Long?,
     val secondBoundaryLeadMillis: Long?,
-    val stationPowerStateWrite: DesktopSportIdentStationPowerStateWriteResult?
+    val stationPowerStateWrite: DesktopSportIdentStationPowerStateWriteResult?,
+    val historyEraseConfirmed: Boolean? = null,
+    val lastBatteryVoltageAfterSync: Double? = null
 )
 
 data class DesktopSportIdentStationPowerStateWriteResult(
@@ -138,7 +142,8 @@ internal class DesktopSportIdentTimeSyncService(
             val coupledStationClockResult = readStationClockForInspection(
                 port = port,
                 baudRate = connection.baudRate,
-                accessMode = accessMode
+                accessMode = accessMode,
+                inspectionReader = stationInfo
             )
             val coupledStationClock = coupledStationClockResult.getOrNull()
             val coupledStationInspectionError = if (coupledStationClock == null) {
@@ -179,13 +184,15 @@ internal class DesktopSportIdentTimeSyncService(
 
     fun syncTime(
         sourceTime: LocalDateTime? = null,
-        putStationToSleepAfterSync: Boolean = false
+        putStationToSleepAfterSync: Boolean = false,
+        eraseStationHistory: Boolean = false
     ): DesktopSportIdentTimeSyncResult {
         return writeTimeWithReadBack(
             sourceTime = sourceTime,
             writeEnabled = true,
             toleranceSeconds = DEFAULT_TOLERANCE_SECONDS,
-            putStationToSleepAfterSync = putStationToSleepAfterSync
+            putStationToSleepAfterSync = putStationToSleepAfterSync,
+            eraseStationHistory = eraseStationHistory
         )
     }
 
@@ -210,7 +217,8 @@ internal class DesktopSportIdentTimeSyncService(
         maxAttempts: Int = DEFAULT_WRITE_ATTEMPTS,
         correctionThresholdMillis: Long = DEFAULT_CORRECTION_THRESHOLD_MILLIS,
         alignToSecondBoundary: Boolean = DEFAULT_ALIGN_TO_SECOND_BOUNDARY,
-        putStationToSleepAfterSync: Boolean = false
+        putStationToSleepAfterSync: Boolean = false,
+        eraseStationHistory: Boolean = false
     ): DesktopSportIdentTimeSyncResult {
         require(writeEnabled) {
             "SPORTident time sync writes require explicit hardware opt-in."
@@ -241,7 +249,7 @@ internal class DesktopSportIdentTimeSyncService(
                     secondBoundaryLeadMillis = leadForAttempt,
                     alignToSecondBoundary = alignToSecondBoundary,
                     attemptCount = attemptIndex + 1,
-                    putStationToSleepAfterSync = putStationToSleepAfterSync,
+                    putStationToSleepAfterSync = putStationToSleepAfterSync && !eraseStationHistory,
                     correctionThresholdMillis = correctionThresholdMillis,
                     canUseCorrectionAttempt = attemptIndex < maxAttempts - 1,
                     onStationIdentified = { stationInfo ->
@@ -268,7 +276,11 @@ internal class DesktopSportIdentTimeSyncService(
                     leadForAttempt = (leadForAttempt - postSyncDeltaMillis).coerceIn(0L, 999L)
                     sleepMillis(RETRY_DELAY_MS)
                 } else {
-                    return result.withOptionalSeparateStationPowerOff(putStationToSleepAfterSync)
+                    // Finish all clock correction attempts before erasing once, while the target is awake.
+                    val finished = if (eraseStationHistory) {
+                        result.copy(historyEraseConfirmed = eraseHistory(result.stationInfo.serialNumber))
+                    } else result
+                    return finished.withOptionalSeparateStationPowerOff(putStationToSleepAfterSync)
                 }
             } catch (error: Throwable) {
                 if (
@@ -372,7 +384,10 @@ internal class DesktopSportIdentTimeSyncService(
                 attempts = attemptCount,
                 secondBoundaryWaitMillis = targetTimeSelection.secondBoundaryWaitMillis,
                 secondBoundaryLeadMillis = targetTimeSelection.secondBoundaryLeadMillis,
-                stationPowerStateWrite = null
+                stationPowerStateWrite = null,
+                lastBatteryVoltageAfterSync = SportIdentTimeSyncProtocol.readLastBatteryVoltage(stationInfo.serialNumber, sleepMillis) { step ->
+                    commandClient.sendCommand(port, step.command, step.payload)
+                }
             )
             val shouldDeferPowerOffForCorrection =
                 sourceTime == null &&
@@ -518,13 +533,31 @@ internal class DesktopSportIdentTimeSyncService(
         )
     }
 
-    private fun attemptStationPowerOffInSingleSeparateTransaction(): DesktopSportIdentStationPowerStateWriteResult {
-        val preparedPort = runCatching { prepareTimeSyncPort() }.getOrElse { error ->
-            return DesktopSportIdentStationPowerStateWriteResult(
-                confirmed = false,
-                message = "Station sleep command was not sent: ${error.message ?: error::class.simpleName}."
-            )
+    private fun eraseHistory(expectedSerial: Int): Boolean = runCatching {
+        val prepared = prepareTimeSyncPort()
+        // A reader can briefly answer for a sleeping coupled station. Never erase the relay itself.
+        if (prepared.accessMode == DesktopSportIdentTimeSyncAccessMode.RELAY_COUPLED &&
+            connectStation(prepared.port).stationInfo.serialNumber == expectedSerial
+        ) return false
+        withSelectedStation(prepared) { port ->
+            SportIdentStationBackupProtocol.eraseAndVerify(expectedSerial, { step ->
+                commandClient.sendCommandResult(port, step.command, step.payload)
+            }, sleepMillis)
         }
+    }.getOrDefault(false)
+
+    private fun attemptStationPowerOffInSingleSeparateTransaction(): DesktopSportIdentStationPowerStateWriteResult =
+        runCatching {
+            val prepared = prepareTimeSyncPort()
+            withSelectedStation(prepared) { port -> attemptStationPowerOff(port, prepared.accessMode) }
+        }.getOrElse { error ->
+            DesktopSportIdentStationPowerStateWriteResult(false, "Station sleep command failed: ${error.message}.")
+        }
+
+    private fun <T> withSelectedStation(
+        preparedPort: DesktopSportIdentPreparedTimeSyncPort,
+        action: (DesktopSerialPort) -> T
+    ): T {
         val port = preparedPort.port
         return try {
             configure(port, preparedPort.baudRate)
@@ -535,12 +568,7 @@ internal class DesktopSportIdentTimeSyncService(
                 port = port,
                 step = preparedPort.accessMode.initialStep()
             )
-            attemptStationPowerOff(port, preparedPort.accessMode)
-        } catch (error: Throwable) {
-            DesktopSportIdentStationPowerStateWriteResult(
-                confirmed = false,
-                message = "Station sleep command failed: ${error.message ?: error::class.simpleName}."
-            )
+            action(port)
         } finally {
             if (port.isOpen) {
                 if (preparedPort.accessMode == DesktopSportIdentTimeSyncAccessMode.RELAY_COUPLED) {
@@ -618,7 +646,8 @@ internal class DesktopSportIdentTimeSyncService(
     private fun readStationClock(
         port: DesktopSerialPort,
         baudRate: Int,
-        accessMode: DesktopSportIdentTimeSyncAccessMode
+        accessMode: DesktopSportIdentTimeSyncAccessMode,
+        inspectionReader: SportIdentStationInfo?
     ): Result<DesktopSportIdentCoupledStationClock> =
         runCatching {
             configure(port, baudRate)
@@ -645,8 +674,19 @@ internal class DesktopSportIdentTimeSyncService(
                 step = DesktopSportIdentTimeSyncProtocol.readStationTimeStep("Read station time for inspection")
             ).data.decodeStationTime("inspection station time")
 
+            // No inspection reader is passed during the sync fallback clock check.
+            val inspected = if (inspectionReader != null) {
+                val coupled = accessMode == DesktopSportIdentTimeSyncAccessMode.RELAY_COUPLED
+                SportIdentTimeSyncProtocol.refreshInspectionBattery(
+                    stationInfo, sleepMillis,
+                    relaySerial = inspectionReader.serialNumber.takeIf { coupled },
+                    directUsb = !coupled && port.info.matchesSportIdent()
+                ) { step ->
+                    commandClient.sendCommand(port, step.command, step.payload)
+                }
+            } else stationInfo
             DesktopSportIdentCoupledStationClock(
-                stationInfo = stationInfo,
+                stationInfo = inspected,
                 stationTime = stationTime.preciseDateTime,
                 computerTime = computerTime,
                 stationMinusComputerMillis = Duration.between(computerTime, stationTime.preciseDateTime).toMillis()
@@ -687,7 +727,8 @@ internal class DesktopSportIdentTimeSyncService(
     private fun readStationClockForInspection(
         port: DesktopSerialPort,
         baudRate: Int,
-        accessMode: DesktopSportIdentTimeSyncAccessMode
+        accessMode: DesktopSportIdentTimeSyncAccessMode,
+        inspectionReader: SportIdentStationInfo? = null
     ): Result<DesktopSportIdentCoupledStationClock> {
         val attempts = if (accessMode == DesktopSportIdentTimeSyncAccessMode.RELAY_COUPLED) {
             INSPECTION_CLOCK_READ_ATTEMPTS
@@ -702,7 +743,8 @@ internal class DesktopSportIdentTimeSyncService(
             val result = readStationClock(
                 port = port,
                 baudRate = baudRate,
-                accessMode = accessMode
+                accessMode = accessMode,
+                inspectionReader = inspectionReader
             )
             if (result.isSuccess) {
                 return result

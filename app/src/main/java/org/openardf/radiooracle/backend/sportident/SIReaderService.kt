@@ -66,18 +66,20 @@ class SIReaderService :
     override fun onBind(intent: Intent?): IBinder = binder
 
     inner class LocalBinder : Binder() {
-        suspend fun inspectTimeSyncStation(): AndroidSportIdentTimeSyncInspection =
-            requirePort().inspectTimeSyncStation()
+        suspend fun inspectTimeSyncStation(refreshBattery: Boolean): AndroidSportIdentTimeSyncInspection =
+            requirePort().inspectTimeSyncStation(refreshBattery)
 
         suspend fun syncTime(
             writeEnabled: Boolean,
             putStationToSleepAfterSync: Boolean,
-            expectedStationSerialNumber: Int
+            expectedStationSerialNumber: Int,
+            eraseStationHistory: Boolean = false
         ): AndroidSportIdentTimeSyncResult =
             requirePort().syncTime(
                 writeEnabled,
                 putStationToSleepAfterSync,
-                expectedStationSerialNumber
+                expectedStationSerialNumber,
+                eraseStationHistory
             )
 
         suspend fun sleepStation(
