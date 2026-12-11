@@ -25,6 +25,7 @@ internal object DesktopCourseImportAvailability {
 
     fun controlEditDisabledReason(project: EventProjectFile?): String? = when {
         project == null -> "Open or create a Race File before editing controls."
+        project.raceData.race.raceType.courseEditRestriction != null -> project.raceData.race.raceType.courseEditRestriction
         EventCourseDrafts.hasRecordedActivity(project.raceData) -> ControlEditReadoutRestriction
         else -> null
     }

@@ -672,6 +672,19 @@ class ResultsEvaluationUnitTests {
     }
 
     @Test
+    fun orienteeringReadoutUsesStoredVisitOrderAndSectionBoundaries() {
+        val course = listOf(80, 45, 32, 45, 71, 80).mapIndexed { index, code ->
+            ControlPoint(code).copy(order = index, randomOrder = index in 1..3)
+        }.reversed()
+        fun readout(vararg codes: Int): Result {
+            val punches = codes.mapIndexedTo(ArrayList()) { index, code -> Punch(code, SITime(), SIRecordType.CONTROL, index) }
+            return Result().also { ResultsProcessor.evaluateOrienteering(punches, course, it) }
+        }
+        assertEquals(ResultStatus.OK, readout(80, 32, 45, 45, 71, 80).resultStatus)
+        assertEquals(ResultStatus.MISPUNCHED, readout(80, 45, 32, 71, 45, 80).resultStatus)
+    }
+
+    @Test
     fun testOrienteeringCorrectData() {
         val result = Result()
         val punches = ArrayList<Punch>()

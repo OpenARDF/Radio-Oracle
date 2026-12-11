@@ -1,6 +1,7 @@
 package org.openardf.radiooracle.desktop
 
 import org.openardf.radiooracle.shared.event.*
+import org.openardf.radiooracle.shared.domain.RaceType
 
 /** Final Apply uses the exact prepared candidate shown in the report. */
 internal data class DesktopCourseImportReview(
@@ -48,11 +49,21 @@ internal object DesktopAuthoritativeCourseImport {
             val finish = order.indexOfFirst { placements[it]?.type == ProtectedCourseObjectType.FINISH }
                 .takeIf { it >= 0 } ?: order.size
             order.addAll(finish, missing)
+            // Geometry can omit an unlocated visit. Keep the complete assignment and its section
+            // flags, and leave partial geometry unbound until a complete course is imported.
+            val prescribed = data.category.effectiveRaceType(candidate.raceData.race) == RaceType.ORIENTEERING
+            val visits = data.controlPoints.sortedBy { it.order }.map { it.controlId }
+            if (prescribed && order.mapNotNull(bindings::get) != visits) {
+                candidate = candidate.withStoredCourseInfo(data.category.id, info.copy(appliedBindings = null), storagePassword)
+                return@forEach
+            }
             val bound = CourseDesignBindings.prepare(info, candidate.raceData.controls,
                 bindings, order, "import-${info.sourceSha256.ifBlank { "course" }}")
-            candidate = EventProjectEditor.replaceCategoryAssignedControls(candidate, data.category.id,
-                bound.appliedBindings!!.controls.map { it.controlId }) { index ->
-                data.controlPoints.getOrNull(index)?.id ?: "${data.category.id}-import-$index"
+            val applied = requireNotNull(bound.appliedBindings)
+            if (!prescribed) {
+                candidate = EventProjectEditor.replaceCategoryAssignedControls(candidate, data.category.id, applied.controls.map { it.controlId }) { index ->
+                    data.controlPoints.getOrNull(index)?.id ?: "${data.category.id}-import-$index"
+                }
             }
             candidate = candidate.withStoredCourseInfo(data.category.id, bound, storagePassword)
                 .withStoredIdealOrder(data.category.id, info.idealOrder, storagePassword)

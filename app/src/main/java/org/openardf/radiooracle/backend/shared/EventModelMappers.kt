@@ -75,7 +75,8 @@ fun Race.toEventRace(): EventRace =
         raceType = raceType,
         raceLevel = raceLevel,
         raceBand = raceBand,
-        timeLimitSeconds = timeLimit.seconds
+        timeLimitSeconds = timeLimit.seconds,
+        omitMispunchesFromResults = omitMispunchesFromResults
     )
 
 /** Converts the Android Room category entity into the portable shared race model. */
@@ -109,7 +110,8 @@ fun ControlPoint.toEventControlPoint(): EventControlPoint =
         siCode = siCode,
         type = type,
         order = order,
-        controlId = portableControlId.orEmpty()
+        controlId = portableControlId.orEmpty(),
+        randomOrder = randomOrder
     )
 
 /** Converts the Android Room alias entity into the portable shared race model. */
@@ -258,7 +260,8 @@ private fun EventRace.toRoomRace(idMapper: RoomIdMapper): Race =
         raceType = raceType,
         raceLevel = raceLevel,
         raceBand = raceBand,
-        timeLimit = Duration.ofSeconds(timeLimitSeconds)
+        timeLimit = Duration.ofSeconds(timeLimitSeconds),
+        omitMispunchesFromResults = omitMispunchesFromResults
     )
 
 /** Converts the portable shared category model back into an Android Room entity. */
@@ -307,7 +310,8 @@ private fun EventControlPoint.toRoomControlPoint(
         siCode = control?.siCode ?: siCode,
         type = control?.type ?: type,
         order = order,
-        portableControlId = controlId.takeIf(String::isNotBlank)
+        portableControlId = controlId.takeIf(String::isNotBlank),
+        randomOrder = randomOrder
     )
 }
 
@@ -425,7 +429,7 @@ fun EventCategoryData.toRoomCategoryDataPreservingControlOrder(): CategoryData {
         }
     val category = category.toRoomCategory(idMapper).also { roomCategory ->
         roomCategory.controlPointsString = ControlPointRules.formatControlPoints(
-            controlPoints.map { ControlPointDefinition(it.siCode, it.type, it.order) }
+            controlPoints.map { ControlPointDefinition(it.siCode, it.type, it.order, it.randomOrder) }
         )
     }
     return CategoryData(
@@ -450,7 +454,7 @@ private fun EventCategoryData.toRoomCategoryData(
     val category = category.toRoomCategory(idMapper).also { roomCategory ->
         if (roomCategory.controlPointsString.isBlank() || raceType != RaceType.ORIENTEERING) {
             roomCategory.controlPointsString = ControlPointRules.formatControlPoints(
-                controlPoints.map { ControlPointDefinition(it.siCode, it.type, it.order) }
+                controlPoints.map { ControlPointDefinition(it.siCode, it.type, it.order, it.randomOrder) }
             )
         }
     }
@@ -465,6 +469,8 @@ private fun EventCategoryData.androidImportControlPoints(
     controlsById: Map<String, EventControl>,
     raceType: RaceType
 ): List<EventControlPoint> {
+    // Visit rows carry independent IDs and section flags even when a station repeats.
+    if (raceType == RaceType.ORIENTEERING && controlPoints.isNotEmpty()) return controlPoints.sortedBy { it.order }
     val pointsByControlId = controlPoints
         .filter { it.controlId.isNotBlank() }
         .associateBy { it.controlId }

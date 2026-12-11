@@ -13,6 +13,14 @@ In Practice races, category fox-count limits are advisory. Missing beacons, inva
 
 The Course Analyzer evaluates protected radio-orienteering course data after controls and route geometry have been imported for a category. It uses the course-design definitions from `Radio Orienteering Courses: Design and Set Guidelines, Rev 23-Mar-2024`, and checks course requirements from `USA Rules for Radio Orienteering, Effective Date: 1 Jan 2026`. The analyzer report names the rules document once in the report header.
 
+## Orienteering races
+
+Select **Orienteering** under **Setup → Race File** before importing a course. The desktop analyzer measures the setter’s sequence. Each visit appears in the report, including a return to the same station. Sections marked as any order are drawn in file order for measuring distance and climb.
+
+Both desktop and Android require a separate control punch for each visit. In Assigned Controls and category CSV, `80 45* 32* 71 80` means visit 80, visit both 45 and 32 in either order, then visit 71 and return to 80. IOF CourseData carries these sections in its `randomOrder` attributes. Race Files with any-order sections use format 9 and require a reader that supports it.
+
+Desktop KML, KMZ and GPX imports follow the supplied route. Radio-Oracle KML exports include the explicit visits and section boundaries. For a file containing only locations, import the controls and enter the visit sequence under **Assigned Controls**. Score-O point values and alternative-control choices require a different scoring model and are flagged during IOF import.
+
 ## Definitions
 
 - Draft route: the route/order in the pending course design, including imports, edits and accepted draft numbering. Save Race preserves it without applying it; race downloads and result exports continue to use the applied course.

@@ -47,7 +47,11 @@ data class EventRace(
     val raceBand: RaceBand,
     val timeLimitSeconds: Long,
     val courseAnalyzerSpeedCompensationFactor: Double = 1.0,
-    val combinedNationalRegionalAwards: Boolean = false
+    val combinedNationalRegionalAwards: Boolean = false,
+    /** Older Race Files export every recorded punch unless the operator opts in. */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val omitMispunchesFromResults: Boolean = false
 )
 
 /**
@@ -134,7 +138,11 @@ data class ProtectedCourseInfo(
 data class ProtectedCourseLegLength(
     val fromId: String,
     val toId: String,
-    val lengthMeters: Double
+    val lengthMeters: Double,
+    /** Destination index disambiguates repeated traversals with different declared distances. */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val visitIndex: Int? = null
 )
 
 @Serializable
@@ -194,7 +202,11 @@ data class EventControlPoint(
     @Deprecated("Use controlId and resolve through EventRaceData.controls.")
     val type: ControlPointType,
     val order: Int,
-    val controlId: String = ""
+    val controlId: String = "",
+    /** Consecutive marked visits form one IOF any-order section. Older race files are ordered. */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val randomOrder: Boolean = false
 )
 
 /** Race-level logical control backed by a physical SportIdent code. */

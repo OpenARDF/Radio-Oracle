@@ -270,12 +270,15 @@ object IofXmlExports {
                     return@mapNotNull null
                 }
                 val type = control?.type ?: point.type
+                require(raceType != RaceType.ORIENTEERING || type == ControlPointType.CONTROL) {
+                    "${category.name} assigns a radio control role to SI $siCode. Import the prescribed course before exporting it."
+                }
                 IofAssignedControl(
                     code = siCode.toString(),
                     name = control?.displayCourseLabel().orEmpty().ifBlank { siCode.toString() },
                     type = type,
                     controlId = control?.id ?: point.controlId,
-                    randomOrder = raceType != RaceType.ORIENTEERING && type == ControlPointType.CONTROL
+                    randomOrder = if (raceType == RaceType.ORIENTEERING) point.randomOrder else type == ControlPointType.CONTROL
                 )
             }
         return IofCategoryCourse(

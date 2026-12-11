@@ -24,6 +24,7 @@
 
 package org.openardf.radiooracle.backend.files.processors
 
+import org.openardf.radiooracle.backend.shared.forNativeResultExport
 import ResultJsonAdapter
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
@@ -87,7 +88,10 @@ object JsonProcessor : FormatProcessor {
             DataType.RESULTS_LIVE -> exportLiveResults(
                 outStream,
                 race,
-                dataProcessor
+                dataProcessor,
+                fileRows = if (race.omitMispunchesFromResults) {
+                    dataProcessor.getRaceData(race.id).forNativeResultExport(true).competitorData
+                } else null
             )
 
             DataType.RESULTS_FINAL -> exportFinalResults(
@@ -162,7 +166,7 @@ object JsonProcessor : FormatProcessor {
             val adapter = moshi.adapter<RaceData>()
             val raceData: RaceData = dataProcessor.getRaceData(race.id)
 
-            val json = adapter.toJson(raceData)
+            val json = adapter.toJson(raceData.forNativeResultExport(race.omitMispunchesFromResults))
             outStream.write(json.toByteArray(Charsets.UTF_8))
             outStream.flush()
         }
@@ -172,7 +176,8 @@ object JsonProcessor : FormatProcessor {
     suspend fun exportLiveResults(
         outStream: OutputStream,
         race: Race,
-        dataProcessor: DataProcessor
+        dataProcessor: DataProcessor,
+        fileRows: List<CompetitorData>? = null
     ) {
         withContext(Dispatchers.IO) {
             val moshi: Moshi = Moshi.Builder()
@@ -185,7 +190,8 @@ object JsonProcessor : FormatProcessor {
                 Types.newParameterizedType(List::class.java, ResultCompetitorJson::class.java)
             val adapter = moshi.adapter<List<ResultCompetitorJson>>(type)
 
-            val results = ResultsProcessor.getCompetitorDataByRace(race.id, dataProcessor)
+            // Background live timing sends use their usual data independently of file export choices.
+            val results = fileRows ?: ResultsProcessor.getCompetitorDataByRace(race.id, dataProcessor)
             val exportList = results.mapNotNull { rd ->
                 // Live result feeds only include competitors with a readout and assigned category.
                 val result = rd.readoutData ?: return@mapNotNull null

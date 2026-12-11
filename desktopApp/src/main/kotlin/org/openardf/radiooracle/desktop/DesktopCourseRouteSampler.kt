@@ -64,8 +64,13 @@ internal object DesktopCourseRouteSampler {
             ceil(start.distanceMetersTo(end) / sampleMeters).toInt()
         )
         return (0..intervals).map { index ->
-            start.interpolate(end, index.toDouble() / intervals.toDouble())
-                .withCachedElevation(elevationLookup)
+            // Keep the exact station coordinates for endpoint elevation lookups.
+            val point = when (index) {
+                0 -> start
+                intervals -> end
+                else -> start.interpolate(end, index.toDouble() / intervals.toDouble())
+            }
+            point.withCachedElevation(elevationLookup)
         }
     }
 

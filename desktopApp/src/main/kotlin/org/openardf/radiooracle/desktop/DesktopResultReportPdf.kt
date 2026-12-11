@@ -24,6 +24,7 @@
 
 package org.openardf.radiooracle.desktop
 
+import org.openardf.radiooracle.shared.files.forResultExport
 import org.openardf.radiooracle.shared.event.EventAwardDisplayMode
 import org.openardf.radiooracle.shared.event.EventProjectFile
 import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
@@ -72,7 +73,7 @@ object DesktopResultReportPdf {
         awardDisplayMode: EventAwardDisplayMode = EventAwardDisplayMode.FIRST_TO_THIRD
     ): ByteArray {
         val report = ResultReportExports.model(
-            projectFile.raceData,
+            projectFile.raceData.forResultExport(),
             protectedCourseInfoByCategoryId,
             awardDisplayMode,
             routeLengths = DesktopClassicRouteAnalysis.projection(projectFile)

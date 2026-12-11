@@ -615,4 +615,7 @@
     <string name="category_sync_remove">Odebrat prázdnou kategorii %1$s</string>
     <string name="category_sync_remove_course">Odebrat prázdnou kategorii %1$s včetně údajů o trati</string>
     <string name="category_sync_saved">Přidané kategorie: %1$d, opravená přiřazení: %2$d, odebrané prázdné kategorie: %3$d.</string>
+    <string name="results_omit_mispunches">Vynechat chybné ražení (kontroly mimo všechny tratě tohoto závodu)</string>
+    <string name="results_export_race_missing">Vybraný závod již neexistuje.</string>
+    <string name="results_omit_mispunches_for_race">Vynechat chybné ražení pro závod %1$s (kontroly mimo všechny tratě tohoto závodu)</string>
 </resources>

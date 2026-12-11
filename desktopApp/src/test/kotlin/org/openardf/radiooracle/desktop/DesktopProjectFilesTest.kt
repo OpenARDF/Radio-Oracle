@@ -260,6 +260,23 @@ class DesktopProjectFilesTest {
     }
 
     @Test
+    fun savedChoiceFiltersResultFilesAndPreservesOriginalReadoutInBackup() {
+        val directory = Files.createTempDirectory("rom-filtered-results")
+        val source = raceDataWithSplitReadout()
+        val project = EventProjectFile(raceData = source.copy(race = source.race.copy(omitMispunchesFromResults = true)))
+        val csv = directory.resolve("splits.csv")
+        val backup = directory.resolve("race.rom.json")
+        DesktopProjectFiles.exportSplitResultsCsv(csv, project)
+        DesktopProjectFiles.exportAndroidRaceBackupJson(backup, project)
+
+        // This race has no course visits. Only the 20-minute leg to Finish survives.
+        assertTrue(Files.readString(csv).contains(",Start,Finish,,OK,00:20:00,1200,"))
+        val restored = DesktopProjectFiles.read(backup)
+        assertTrue(restored.raceData.race.omitMispunchesFromResults)
+        assertEquals(source.competitorData.single().readoutData, restored.raceData.competitorData.single().readoutData)
+    }
+
+    @Test
     fun exportsRobisStartListCsvFile() {
         val directory = Files.createTempDirectory("rom-desktop-robis-start-list")
         val path = directory.resolve("robis-start-list.csv")

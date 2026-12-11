@@ -156,7 +156,7 @@ class CategoryEditDialogFragment : DialogFragment() {
                 null,
                 null,
                 null,
-                args.controlPoints,
+                if (race.raceType.courseEditRestriction == null) args.controlPoints else "",
                 isOpen = race.raceLevel == RaceLevel.PRACTICE
             )
 
@@ -225,6 +225,7 @@ class CategoryEditDialogFragment : DialogFragment() {
         }
         showGender(category.name)
         nameEditText.doAfterTextChanged { showGender(it.toString()) }
+        controlPointsLayout.isEnabled = race.raceType.courseEditRestriction == null
         controlPointsEditText.setText(getEditableControlPointsString())
 
         //TODO: Process the saving - this is just to preserve the filtering after screen rotation
@@ -249,7 +250,7 @@ class CategoryEditDialogFragment : DialogFragment() {
             }
         }
 
-        if (controlPointsEditText.text.toString().isNotBlank()) {
+        if (args.race.raceType.courseEditRestriction == null && controlPointsEditText.text.toString().isNotBlank()) {
             val text = controlPointsEditText.text.toString().trim()
 
             try {
@@ -303,12 +304,12 @@ class CategoryEditDialogFragment : DialogFragment() {
                 category.timeLimit = null
                 val controlPointsString =
                     controlPointsEditText.text.toString().trim()
-                //Get control points
-                val controlPoints = getControlPointsFromEditorString(
+                // A metadata edit must leave imported visit rows and their identities intact.
+                val controlPoints = if (args.race.raceType.courseEditRestriction != null) null else getControlPointsFromEditorString(
                     controlPointsString,
                     category.id
                 )
-                selectedRaceViewModel.createOrUpdateCategory(category, controlPoints)
+                selectedRaceViewModel.createOrUpdateCategory(category, controlPoints, manualEdit = true)
 
                 setFragmentResult(
                     REQUEST_CATEGORY_MODIFICATION,
@@ -333,6 +334,9 @@ class CategoryEditDialogFragment : DialogFragment() {
     }
 
     private fun getEditableControlPointsString(): String {
+        if (!args.create && args.race.raceType.courseEditRestriction != null) {
+            return ControlPointsHelper.prescribedVisitText(selectedRaceViewModel.getControlPointsByCategory(category.id))
+        }
         if (!shouldUseAliasEditor() || args.create) {
             return category.controlPointsString
         }

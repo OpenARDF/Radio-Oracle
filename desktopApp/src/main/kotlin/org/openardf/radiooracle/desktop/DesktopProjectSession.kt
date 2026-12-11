@@ -91,6 +91,21 @@ class DesktopProjectSession(private val store: ProjectFileStore) {
             org.openardf.radiooracle.shared.event.EventCourseDrafts.edit(current, transform)
         }
 
+    /** Remember an export option without implicitly saving pending race or course edits. */
+    fun setOmitMispunchesFromResults(omit: Boolean) {
+        val current = requireNotNull(currentProject)
+        if (current.raceData.race.omitMispunchesFromResults == omit) return
+        fun EventProjectFile.withPreference() = copy(
+            raceData = raceData.copy(race = raceData.race.copy(omitMispunchesFromResults = omit))
+        )
+        currentPath?.let { path ->
+            val saved = store.read(path)
+            require(saved.raceData.race.id == current.raceData.race.id) { "The saved Race File was replaced." }
+            store.write(path, saved.withPreference())
+        }
+        currentProject = current.withPreference()
+    }
+
     /** Saves the current Race File to its existing path. */
     fun save() {
         val path = requireNotNull(currentPath) {

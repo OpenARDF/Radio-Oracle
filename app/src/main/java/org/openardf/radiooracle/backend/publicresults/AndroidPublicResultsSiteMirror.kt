@@ -33,6 +33,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.openardf.radiooracle.shared.publicresults.CloudflarePagesPublisher
+import org.openardf.radiooracle.shared.publicresults.PublicResultsArtifactVerification
 import org.openardf.radiooracle.shared.publicresults.PublicResultsSiteCatalog
 import java.io.File
 import java.net.URI
@@ -148,7 +149,7 @@ class AndroidPublicResultsRemoteSynchronizer(
         publicationId: String
     ): AndroidPublicResultsRemotePublication? {
         val rootUrl = baseUrl.trim().trimEnd('/')
-        val catalogBytes = get("$rootUrl/data/races.json", optional = true) ?: return null
+        val catalogBytes = getIfPresent("$rootUrl/data/races.json") ?: return null
         val entries = PublicResultsSiteCatalog.parseStrict(
             catalogBytes.toString(StandardCharsets.UTF_8)
         )
@@ -167,7 +168,7 @@ class AndroidPublicResultsRemoteSynchronizer(
 
     fun synchronize(baseUrl: String, targetDirectory: File, cacheDirectory: File) {
         val rootUrl = baseUrl.trim().trimEnd('/')
-        val catalogBytes = get("$rootUrl/data/races.json", optional = true)
+        val catalogBytes = getIfPresent("$rootUrl/data/races.json")
         if (catalogBytes == null) {
             replaceTargetWithEmptyCatalog(targetDirectory, cacheDirectory)
             return
@@ -183,13 +184,12 @@ class AndroidPublicResultsRemoteSynchronizer(
             "Could not create a public-results synchronization directory."
         }
         try {
+            val siteIndex = getIfPresent("$rootUrl/index.html")
             write(staging, "data/races.json", catalogBytes)
             write(
                 staging,
                 "index.html",
-                get("$rootUrl/index.html", optional = true)
-                    ?: PublicResultsSiteCatalog.rootIndexHtml(entries)
-                        .toByteArray(StandardCharsets.UTF_8)
+                siteIndex ?: PublicResultsSiteCatalog.rootIndexHtml(entries).toByteArray(StandardCharsets.UTF_8)
             )
             val synchronizedPaths = mutableSetOf<String>()
             entries.forEach { entry ->
@@ -197,7 +197,8 @@ class AndroidPublicResultsRemoteSynchronizer(
                     rootUrl,
                     entry.path,
                     staging,
-                    synchronizedPaths
+                    synchronizedPaths,
+                    siteIndex
                 )
             }
             replaceTarget(staging, targetDirectory)
@@ -232,7 +233,8 @@ class AndroidPublicResultsRemoteSynchronizer(
         rootUrl: String,
         publishedPath: String,
         staging: File,
-        synchronizedPaths: MutableSet<String>
+        synchronizedPaths: MutableSet<String>,
+        siteIndex: ByteArray?
     ) {
         if (!synchronizedPaths.add(publishedPath)) return
         val fixedFiles = listOf(
@@ -248,11 +250,13 @@ class AndroidPublicResultsRemoteSynchronizer(
             "downloads/final-results.json",
             "downloads/live-results.json",
             "downloads/iof-result-list.xml",
-            "downloads/printable-results.html"
+            "downloads/printable-results.html",
+            "downloads/split-results.pdf",
+            "downloads/split-results.csv"
         )
         val downloaded = mutableMapOf<String, ByteArray>()
         fixedFiles.forEach { suffix ->
-            get("$rootUrl/$publishedPath/$suffix", optional = true)?.let { bytes ->
+            getIfPresent("$rootUrl/$publishedPath/$suffix", siteIndex)?.let { bytes ->
                 val relativePath = "$publishedPath/$suffix"
                 downloaded[relativePath] = bytes
                 write(staging, relativePath, bytes)
@@ -271,23 +275,28 @@ class AndroidPublicResultsRemoteSynchronizer(
             "The existing public results site has an incomplete event directory: $publishedPath."
         }
 
-        downloaded
-            .filterKeys { it.endsWith(".json") }
-            .values
-            .flatMap { referencedPublicPaths(rootUrl, publishedPath, it) }
-            .distinct()
+        val referencedPaths = downloaded.flatMap { (path, bytes) ->
+            when {
+                path.endsWith(".json") -> referencedPublicPaths(rootUrl, publishedPath, bytes)
+                // Standalone desktop races may name course diagrams only in their HTML.
+                // The catalog and series data handle links to other event directories.
+                path.endsWith(".html") -> PublicResultsArtifactVerification.linkedArtifactPaths(path, bytes)
+                    .filter { it.startsWith("$publishedPath/") && safeRelativePath(it) }
+                else -> emptyList()
+            }
+        }
+        referencedPaths.distinct()
+            .filterNot(downloaded::containsKey)
             .forEach { relativePath ->
-                get("$rootUrl/$relativePath", optional = true)?.let { bytes ->
-                    write(staging, relativePath, bytes)
-                    if (relativePath.endsWith("/data/public-results.json")) {
-                        val memberPath = relativePath.substringBefore("/data/public-results.json")
-                        synchronizePublishedDirectory(
-                            rootUrl,
-                            memberPath,
-                            staging,
-                            synchronizedPaths
-                        )
+                if (relativePath.endsWith("/data/public-results.json")) {
+                    // Series pages load member results through JavaScript; the HTML link check cannot see these.
+                    val memberPath = relativePath.removeSuffix("/data/public-results.json")
+                    synchronizePublishedDirectory(rootUrl, memberPath, staging, synchronizedPaths, siteIndex)
+                    require(staging.resolve(relativePath).isFile) {
+                        "The existing public results site is missing $relativePath."
                     }
+                } else {
+                    getIfPresent("$rootUrl/$relativePath", siteIndex)?.let { write(staging, relativePath, it) }
                 }
             }
     }
@@ -304,14 +313,7 @@ class AndroidPublicResultsRemoteSynchronizer(
         val root = URI.create("$rootUrl/")
         return document.stringValues()
             .mapNotNull { value ->
-                if (
-                    !value.endsWith(".json") &&
-                    !value.endsWith(".html") &&
-                    !value.endsWith(".xml") &&
-                    !value.endsWith(".svg") &&
-                    !value.endsWith(".png") &&
-                    !value.endsWith(".webp")
-                ) {
+                if (value.substringAfterLast('.', "") !in referencedFileExtensions) {
                     return@mapNotNull null
                 }
                 val resolved = base.resolve(value).normalize()
@@ -334,14 +336,14 @@ class AndroidPublicResultsRemoteSynchronizer(
             is JsonObject -> values.flatMap { it.stringValues() }
         }
 
-    private fun get(url: String, optional: Boolean): ByteArray? {
+    private fun getIfPresent(url: String, siteIndex: ByteArray? = null): ByteArray? {
         val request = Request.Builder()
             .url(url)
             .header("Accept", "*/*")
             .header("Cache-Control", "no-cache")
             .build()
         return client.newCall(request).execute().use { response ->
-            if (optional && response.code == 404) {
+            if (response.code == 404) {
                 return@use null
             }
             if (!response.isSuccessful) {
@@ -353,7 +355,9 @@ class AndroidPublicResultsRemoteSynchronizer(
             require(bytes.size <= 25 * 1024 * 1024) {
                 "Existing public results file is larger than 25 MiB: $url"
             }
-            bytes
+            // Pages may serve the site's homepage with HTTP 200 for missing files, even HTML
+            // downloads. Compare the actual bytes so genuine printable pages remain available.
+            bytes.takeUnless { it.contentEquals(siteIndex) }
         }
     }
 
@@ -387,4 +391,8 @@ class AndroidPublicResultsRemoteSynchronizer(
         path.isNotBlank() &&
             !path.startsWith('/') &&
             path.split('/', '\\').none { it.isBlank() || it == "." || it == ".." }
+
+    private companion object {
+        val referencedFileExtensions = setOf("json", "html", "xml", "svg", "png", "webp", "pdf", "csv")
+    }
 }

@@ -136,7 +136,7 @@ class CategoryRecyclerViewAdapter(
 
     private fun getDisplayControlPoints(item: CategoryData, raceType: RaceType): CharSequence {
         if (raceType == RaceType.ORIENTEERING) {
-            return item.category.controlPointsString
+            return ControlPointsHelper.prescribedVisitText(item.controlPoints)
         }
 
         return runBlocking {

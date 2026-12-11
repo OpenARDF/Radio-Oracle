@@ -7,7 +7,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -27,7 +26,11 @@ internal fun ActiveCourseReports(
     if (ready == null) Text("Calculating active course reports…")
     else if (ready.isEmpty()) Text("No active courses. Activate a category for this race to include its course here.")
     else {
-        Text("Ideal routes use the current control labels and Course Analyzer speed settings. Times are estimates.")
+        Text(when {
+            ready.all { it.prescribed } -> "Required visits follow course order. Times are estimates."
+            ready.all { it.followsIdealRoute } -> "Ideal routes use the current control labels and Course Analyzer speed settings. Times are estimates."
+            else -> "Reports use the current control labels and Course Analyzer speed settings. Times are estimates."
+        })
         if (ready.any { it.isLocked }) Button(onClick = onUnlock) { Text("Unlock Course Data") }
         ready.forEach { CourseBriefReportSection(it) }
     }
@@ -55,7 +58,7 @@ internal fun courseReports(
 }
 
 @Composable
-internal fun CourseBriefReportSection(report: DesktopCourseBriefReport, importedRoute: Boolean = false,
+internal fun CourseBriefReportSection(report: DesktopCourseBriefReport,
     showHeading: Boolean = true) {
     Column(Modifier.fillMaxWidth().testTag("course-report-${report.categoryId}"),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -66,11 +69,8 @@ internal fun CourseBriefReportSection(report: DesktopCourseBriefReport, imported
         Text("Horizontal length: ${DesktopCourseAnalyzer.summaryLengthText(report.horizontalLengthMeters)}")
         Text("Total climb: ${DesktopCourseAnalyzer.summaryClimbText(report.climbMeters)}")
         Text("Effective length: ${DesktopCourseAnalyzer.summaryLengthText(report.effectiveLengthMeters)}")
-        Text("${if (importedRoute) "Imported order" else "Ideal order"}: ${report.idealOrder.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "Unavailable"}")
-        report.estimatedIdealSeconds?.let { seconds ->
-            val pace = report.assumedPaceMinutesPerKm?.let { " (${String.format(Locale.ROOT, "%.1f", it)} min/km)" }.orEmpty()
-            Text("${if (importedRoute) "Estimated time" else "Estimated ideal time"}: ${DesktopCourseAnalyzer.summaryDurationText(seconds)}$pace")
-        }
+        Text("${report.orderKind.label}: ${report.idealOrder.takeIf { it.isNotEmpty() }?.joinToString(" → ") ?: "Unavailable"}")
+        report.estimatedTimeText?.let { Text(it) }
         CourseBriefLegDistanceTable(report)
         report.legWarnings.forEach { Text(it, color = DesktopPalette.Warning) }
         report.notice?.let { Text(it, color = DesktopPalette.Disconnected) }
@@ -85,12 +85,13 @@ private fun CourseBriefLegDistanceTable(report: DesktopCourseBriefReport) {
         Modifier.fillMaxWidth().testTag("course-report-leg-table-${report.categoryId}"),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        Text("Ideal route legs", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.subtitle2)
+        Text(report.legsTitle, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.subtitle2)
         Text(
-            "Each distance follows the ideal route between the listed course objects, including any mandatory bends.",
+            if (report.followsIdealRoute) "Each distance follows the ideal route between the listed course objects, including any mandatory bends."
+            else "Distances follow the listed visits and any mandatory bends.",
             style = MaterialTheme.typography.caption
         )
-        CourseBriefLegDistanceRow("Ideal-order leg", "Distance", header = true)
+        CourseBriefLegDistanceRow(report.legLabel, "Distance", header = true)
         Divider()
         report.idealRouteLegs.forEach { leg ->
             CourseBriefLegDistanceRow(

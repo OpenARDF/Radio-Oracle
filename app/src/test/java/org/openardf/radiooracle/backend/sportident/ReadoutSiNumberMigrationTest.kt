@@ -10,6 +10,9 @@ import org.openardf.radiooracle.backend.room.database.EventDatabase
 import org.openardf.radiooracle.backend.room.database.MIGRATION_13_14
 import org.openardf.radiooracle.backend.room.database.MIGRATION_14_15
 import org.openardf.radiooracle.backend.room.database.MIGRATION_15_16
+import org.openardf.radiooracle.backend.room.database.MIGRATION_16_17
+import org.openardf.radiooracle.backend.room.database.MIGRATION_17_18
+import org.openardf.radiooracle.backend.room.entity.ControlPoint
 import org.openardf.radiooracle.backend.room.entity.Category
 import org.openardf.radiooracle.backend.room.entity.Punch
 import org.openardf.radiooracle.backend.room.entity.Race
@@ -76,12 +79,15 @@ class ReadoutSiNumberMigrationTest {
             // Recreate the pre-Open category schema before exercising the full Room upgrade.
             before.openHelper.writableDatabase.execSQL("ALTER TABLE category DROP COLUMN is_open")
             before.openHelper.writableDatabase.execSQL("ALTER TABLE competitor DROP COLUMN pending_category")
+            before.controlPointDao().createControlPoint(ControlPoint(73).copy(categoryId = oldCategories.first().id))
+            before.openHelper.writableDatabase.execSQL("ALTER TABLE control_point DROP COLUMN random_order")
+            before.openHelper.writableDatabase.execSQL("ALTER TABLE race DROP COLUMN omit_mispunches_from_results")
             before.openHelper.writableDatabase.version = 13
         } finally {
             before.close()
         }
         val after = Room.databaseBuilder(context, EventDatabase::class.java, name)
-            .allowMainThreadQueries().addMigrations(MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16).build()
+            .allowMainThreadQueries().addMigrations(MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18).build()
         try {
             expectedResults.forEach { result ->
                 assertEquals(result.toString(), after.resultDao().getResult(result.id).toString())
@@ -89,7 +95,12 @@ class ReadoutSiNumberMigrationTest {
             expectedPunches.forEach { punch ->
                 assertEquals(punch.toString(), after.punchDao().getPunch(punch.id).toString())
             }
-            assertEquals(16, after.openHelper.writableDatabase.version)
+            assertEquals(18, after.openHelper.writableDatabase.version)
+            assertEquals(false, after.raceDao().getRace(race.id)?.omitMispunchesFromResults)
+            after.raceDao().setOmitMispunchesFromResults(race.id, true)
+            assertEquals(true, after.raceDao().getRace(race.id)?.omitMispunchesFromResults)
+            assertEquals(false, after.raceDao().getRace(otherRace.id)?.omitMispunchesFromResults)
+            assertEquals(false, after.controlPointDao().getControlPointsByCategory(oldCategories.first().id).single().randomOrder)
             oldCategories.forEach { assertEquals(it, after.categoryDao().getCategory(it.id)) }
             // Running the repair again cannot change a recovered or unresolved readout.
             MIGRATION_13_14.migrate(after.openHelper.writableDatabase)

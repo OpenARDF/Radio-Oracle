@@ -51,6 +51,10 @@ interface RaceDao {
     @Update
     suspend fun updateRace(race: Race)
 
+    /** An export changes only this race's presentation preference. */
+    @Query("UPDATE race SET omit_mispunches_from_results = :omit WHERE id = :id")
+    suspend fun setOmitMispunchesFromResults(id: UUID, omit: Boolean): Int
+
     /** Deletes one race by primary key. */
     @Query("DELETE FROM race WHERE id =(:id)")
     suspend fun deleteRace(id: UUID)

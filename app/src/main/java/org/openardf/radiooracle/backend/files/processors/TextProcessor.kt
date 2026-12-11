@@ -33,7 +33,7 @@ import org.openardf.radiooracle.backend.files.constants.DataType
 import org.openardf.radiooracle.backend.files.wrappers.DataImportWrapper
 import org.openardf.radiooracle.backend.helpers.ControlPointsHelper
 import org.openardf.radiooracle.backend.helpers.TimeProcessor
-import org.openardf.radiooracle.backend.results.ResultsProcessor
+import org.openardf.radiooracle.backend.shared.resultFileGroups
 import org.openardf.radiooracle.backend.room.entity.Category
 import org.openardf.radiooracle.backend.room.entity.Race
 import org.openardf.radiooracle.backend.room.entity.embeddeds.AliasPunch
@@ -43,11 +43,9 @@ import org.openardf.radiooracle.backend.room.enums.ResultStatus
 import org.openardf.radiooracle.backend.room.enums.SIRecordType
 import org.openardf.radiooracle.backend.wrappers.ResultWrapper
 import org.openardf.radiooracle.shared.files.FileConstants
-import kotlinx.coroutines.flow.first
 import java.io.InputStream
 import java.io.OutputStream
 import java.time.LocalDateTime
-import java.util.UUID
 
 /** Export-only processor for templated plain-text and HTML live results. */
 object TextProcessor : FormatProcessor {
@@ -71,7 +69,7 @@ object TextProcessor : FormatProcessor {
         race: Race
     ) {
         when (dataType) {
-            DataType.RESULTS_LIVE -> exportResults(format, outStream, race.id, dataProcessor)
+            DataType.RESULTS_LIVE -> exportResults(format, outStream, race, dataProcessor)
             else -> {
                 TODO()
             }
@@ -83,24 +81,15 @@ object TextProcessor : FormatProcessor {
     private suspend fun exportResults(
         format: DataFormat,
         outStream: OutputStream,
-        raceId: UUID,
+        race: Race,
         dataProcessor: DataProcessor
     ) {
-        val results = ResultsProcessor.getResultWrapperFlowByRace(raceId, dataProcessor).first()
+        val results = dataProcessor.resultFileGroups(race)
         val params = HashMap<String, String>()
         val context = dataProcessor.getContext()
 
         if (context != null) {
-            dataProcessor.getRace(raceId)?.let { race ->
-                initParams(
-                    dataProcessor,
-                    context,
-                    params,
-                    results,
-                    race,
-                    format
-                )
-            }
+            initParams(dataProcessor, context, params, results, race, format)
 
             val templateType =
                 if (format == DataFormat.TXT) {

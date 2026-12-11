@@ -239,6 +239,8 @@ object DesktopImportPreviews {
         controlCount: Int? = null,
         controlTypes: List<ControlPointType> = emptyList()
     ): List<String> {
+        // Foot orienteering also has sprints. A filename or control count cannot override the selected discipline.
+        if (eventRaceType == RaceType.ORIENTEERING) return emptyList()
         val inferredTypes = DesktopCourseFormatDetector.inferredRaceTypes(sourceName, clues, controlCount, controlTypes)
             .filterNot { it == eventRaceType }
         if (inferredTypes.isEmpty()) {

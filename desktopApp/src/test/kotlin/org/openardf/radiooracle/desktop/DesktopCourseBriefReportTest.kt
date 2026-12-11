@@ -16,6 +16,7 @@ class DesktopCourseBriefReportTest {
         val detourReports = DesktopCourseBriefReports.build(detour, emptyMap(), elevationLookup = { 100.0 })
         assertEquals(2, detourReports.size)
         detourReports.zip(directReports).forEach { (report, straight) ->
+            assertEquals(CourseReportOrder.IDEAL, report.orderKind)
             assertNotNull(report.routeMap)
             assertEquals(listOf("S", "Fox 1", "B", "F"), report.idealOrder)
             assertTrue(report.horizontalLengthMeters!! > straight.horizontalLengthMeters!! + 1000)
@@ -205,15 +206,9 @@ class DesktopCourseBriefReportTest {
     }
 
     @Test fun usesTheCalculatedIdealRouteWhenTheStoredRouteTakesADetour() {
-        val base = courseReportFixture()
-        val data = base.raceData.categories.first()
-        val info = data.category.courseInfo!!
-        val reversed = info.copy(idealOrder = "Fox2 Fox1",
-            route = listOf(info.route.first(), info.route[2], info.route[1], info.route.last()))
-        val project = base.copy(raceData = base.raceData.copy(categories = listOf(
-            data.copy(category = data.category.copy(courseInfo = reversed))
-        )))
-        val analysis = DesktopCourseAnalyzer.analyze(project, data.category.id, reversed, null,
+        val project = reversedRadioCourseReportFixture()
+        val category = project.raceData.categories.single().category
+        val analysis = DesktopCourseAnalyzer.analyze(project, category.id, category.courseInfo, null,
             controlIdentityMode = DesktopCourseControlIdentityMode.RESULT_CONTROLS, allowFoxRenumbering = false)
         val calculated = analysis.calculatedRouteSection!!
         assertFalse(calculated.summaryOnly)
@@ -321,6 +316,16 @@ internal fun courseReportFixture(): EventProjectFile {
     }
     return project.copy(raceData = project.raceData.copy(controls = controls, categories = categories,
         courseMappings = listOf(categories.first().copy(category = categories.first().category.copy(id = "inactive", name = "M70")))))
+}
+
+internal fun reversedRadioCourseReportFixture(): EventProjectFile {
+    val project = courseReportFixture()
+    val data = project.raceData.categories.first()
+    val info = requireNotNull(data.category.courseInfo)
+    val reversed = info.copy(idealOrder = "Fox2 Fox1",
+        route = listOf(info.route.first(), info.route[2], info.route[1], info.route.last()))
+    val category = data.copy(category = data.category.copy(courseInfo = reversed))
+    return project.copy(raceData = project.raceData.copy(categories = listOf(category)))
 }
 
 internal fun courseReportFixtureWithMandatoryBend(): EventProjectFile {

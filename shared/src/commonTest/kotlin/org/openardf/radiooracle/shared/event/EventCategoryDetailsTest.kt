@@ -82,10 +82,10 @@ class EventCategoryDetailsTest {
     }
 
     @Test
-    fun leavesOrienteeringControlDisplayUnchanged() {
+    fun displaysOrienteeringVisitNumbersAlongsideStationCodes() {
         val rows = EventCategoryDetails.from(raceData(defaultRaceType = RaceType.ORIENTEERING))
 
-        assertEquals("31 32", rows.first { it.name == "M21" }.controlPointsText)
+        assertEquals("1 (SI 31) → 2 (SI 32)", rows.first { it.name == "M21" }.controlPointsText)
     }
 
     @Test

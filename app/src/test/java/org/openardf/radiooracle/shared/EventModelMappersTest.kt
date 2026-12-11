@@ -24,6 +24,10 @@
 
 package org.openardf.radiooracle.shared
 
+import org.openardf.radiooracle.backend.shared.forNativeResultExport
+import org.openardf.radiooracle.shared.files.IofXmlImports
+import org.openardf.radiooracle.shared.event.EventProjectFactory
+import org.openardf.radiooracle.shared.event.EventProjectEditor
 import junit.framework.TestCase.assertEquals
 import org.openardf.radiooracle.backend.room.entity.Alias
 import org.openardf.radiooracle.backend.room.entity.Category
@@ -75,6 +79,7 @@ class EventModelMappersTest {
         val race = Race(
             id = raceId,
             name = "Test Race",
+            omitMispunchesFromResults = true,
             apiKey = "api-key",
             startDateTime = LocalDateTime.of(2026, 5, 30, 10, 0),
             raceType = RaceType.CLASSIC,
@@ -172,10 +177,23 @@ class EventModelMappersTest {
             unmatchedReadoutData = emptyList()
         )
 
+        // Android's TXT/HTML and JSON writers must see the same accumulated split as the portable exporters.
+        val row = raceData.competitorData.single()
+        val recorded = requireNotNull(row.readoutData)
+        val outside = punch.copy(id = UUID.randomUUID(), siCode = 45, order = 0, split = Duration.ofMinutes(2))
+        val native = raceData.copy(competitorData = listOf(row.copy(
+            readoutData = recorded.copy(punches = listOf(AliasPunch(outside, null)) + recorded.punches))))
+        val filtered = native.forNativeResultExport(true).competitorData.single().readoutData!!
+        assertEquals(31, filtered.punches.single().punch.siCode)
+        assertEquals(Duration.ofMinutes(17), filtered.punches.single().punch.split)
+        assertEquals(1, filtered.result.place)
+        assertEquals(2, native.forNativeResultExport(false).competitorData.single().readoutData!!.punches.size)
+
         val shared = raceData.toEventRaceData()
 
         assertEquals(raceId.toString(), shared.race.id)
         assertEquals("2026-05-30T10:00", shared.race.startDateTimeIso)
+        assertEquals(true, shared.race.omitMispunchesFromResults)
         assertEquals(7_200L, shared.race.timeLimitSeconds)
         assertEquals(false, shared.categories.single().category.differentProperties)
         assertEquals(null, shared.categories.single().category.raceType)
@@ -194,6 +212,7 @@ class EventModelMappersTest {
 
         val room = shared.toRoomRaceData()
         assertEquals(raceId, room.race.id)
+        assertEquals(true, room.race.omitMispunchesFromResults)
         assertEquals(Duration.ofHours(2), room.race.timeLimit)
         assertEquals(null, room.categories.single().category.timeLimit)
         assertEquals("M21,1,99,5000,100,1,,,", room.categories.single().category.toCSVString())
@@ -297,6 +316,28 @@ class EventModelMappersTest {
         assertEquals("S 1 2 F", roundTripCategory.idealOrder)
         assertEquals(0, roundTripCategory.courseInfo?.controlPoints?.size)
         assertEquals(0, roundTripCategory.courseInfo?.route?.size)
+    }
+
+    @Test
+    fun preservesOrienteeringVisitIdsAndAnyOrderSectionsThroughRoom() {
+        val base = EventProjectFactory.createEmptyProject("race", "Foot-O", "2026-05-31T10:00")
+        val project = base.copy(raceData = base.raceData.copy(race = base.raceData.race.copy(raceType = RaceType.ORIENTEERING)))
+        val xml = """<CourseData iofVersion="3.0"><Event><Name>Foot-O</Name></Event><RaceCourseData>
+            <Course><Name>Blue</Name><CourseControl><Control>80</Control></CourseControl>
+            <CourseControl randomOrder="true"><Control>31</Control></CourseControl>
+            <CourseControl randomOrder="true"><Control>45</Control></CourseControl>
+            <CourseControl><Control>80</Control></CourseControl></Course>
+            <ClassCourseAssignment><ClassName>Blue</ClassName><CourseName>Blue</CourseName></ClassCourseAssignment>
+            </RaceCourseData></CourseData>"""
+        val preview = IofXmlImports.courseData(xml, project.raceData.race).parsedData
+        val imported = EventProjectEditor.importIofCourseData(project, preview).projectFile
+        val room = imported.raceData.toRoomRaceData()
+        val visits = room.categories.single().controlPoints
+        assertEquals(4, visits.map { it.id }.distinct().size)
+        assertEquals(listOf(80, 31, 45, 80), visits.map { it.siCode })
+        val recovered = room.toEventRaceData().categories.single().controlPoints.sortedBy { it.order }
+        assertEquals(listOf(false, true, true, false), recovered.map { it.randomOrder })
+        assertEquals(recovered.first().controlId, recovered.last().controlId)
     }
 
     @Test

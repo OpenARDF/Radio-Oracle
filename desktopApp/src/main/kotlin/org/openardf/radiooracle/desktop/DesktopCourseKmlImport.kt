@@ -240,13 +240,17 @@ object DesktopCourseKmlImporter {
     ): Pair<EventProjectFile, DesktopCourseKmlImportSummary> {
         val storagePassword = projectFile.courseDataPassword(password)
         val sourceSha256 = fileSha256(path)
-        val parsedCourseData = parse(path)
-        val routeCandidateCourseData = if (requireRoutes) {
+        val prescribed = projectFile.raceData.race.raceType == RaceType.ORIENTEERING
+        val parsedCourseData = DesktopCourseFileReader.read(path, prescribed)
+        val routeCandidateCourseData = if (prescribed) parsedCourseData else if (requireRoutes) {
             parsedCourseData.withAnalyzerRouteCandidates(projectFile, path.fileName.toString())
         } else {
             parsedCourseData.withControlImportCourseRoutes()
         }
         val courseData = if (requireRoutes && routeCandidateCourseData.routes.isEmpty()) {
+            if (prescribed) throw DesktopCourseKmlMissingRouteException(
+                "This file contains locations only. Import the controls, then enter their required visit order in the category’s Assigned Controls."
+            )
             routeCandidateCourseData.withSynthesizedAnalyzerRoute()
         } else {
             routeCandidateCourseData
@@ -349,7 +353,8 @@ object DesktopCourseKmlImporter {
         val missingControls = missingCourseControls(
             importedControls = importedControlsForControlMatching,
             eventControls = projectWithMissingCategories.raceData.controls,
-            raceId = projectWithMissingCategories.raceData.race.id
+            raceId = projectWithMissingCategories.raceData.race.id,
+            prescribed = prescribed
         )
         val createdControlNames = if (createMissingControls) {
             missingControls.map { it.displayCourseLabel() }
@@ -370,7 +375,7 @@ object DesktopCourseKmlImporter {
         }
         val preliminaryMatchedControlResult = matchedControls(
             importedControlsForControlMatching,
-            projectWithMissingControls.raceData.controls
+            projectWithMissingControls.raceData.controls, prescribed
         )
         val staleControlsToDelete = if (createMissingControls) {
             DesktopControlImportPruning.unmatchedControlsExceedingRaceLimits(
@@ -388,21 +393,21 @@ object DesktopCourseKmlImporter {
                 clearProtectedCourseData = false
             )
         }
-        val matchedControlResult = matchedControls(importedControlsForControlMatching, projectWithPrunedControls.raceData.controls)
+        val matchedControlResult = matchedControls(importedControlsForControlMatching, projectWithPrunedControls.raceData.controls, prescribed)
         val controlSiConflictCount = matchedControlResult.controls.count { it.hasSiCodeConflict() }
         val hintedProject = if (siImportPolicy == DesktopCourseKmlSiImportPolicy.OverwriteFromImport) {
             applyControlSiHints(projectWithPrunedControls, matchedControlResult.controls)
         } else {
             projectWithPrunedControls
         }
-        val matchedControlsForHintedProject = matchedControls(importedControlsForControlMatching, hintedProject.raceData.controls)
-        val labeledProject = applyControlPublicLabelHints(hintedProject, matchedControlsForHintedProject.controls)
+        val matchedControlsForHintedProject = matchedControls(importedControlsForControlMatching, hintedProject.raceData.controls, prescribed)
+        val labeledProject = if (prescribed) hintedProject else applyControlPublicLabelHints(hintedProject, matchedControlsForHintedProject.controls)
         val controlPublicLabelUpdateCount = labeledProject.raceData.controls.count { updatedControl ->
             val beforeControl = hintedProject.raceData.controls.firstOrNull { it.id == updatedControl.id }
             beforeControl != null &&
                 (beforeControl.publicLabel != updatedControl.publicLabel || beforeControl.notes != updatedControl.notes)
         }
-        val matchedControlsForLabeledProject = matchedControls(importedControlsForControlMatching, labeledProject.raceData.controls)
+        val matchedControlsForLabeledProject = matchedControls(importedControlsForControlMatching, labeledProject.raceData.controls, prescribed)
         val controls = matchedControlsForLabeledProject.controls
         val categories = activeAndInactiveCourseCategories(labeledProject.raceData)
             .sortedWith(EventCategorySort.byDisplayName)
@@ -514,9 +519,23 @@ object DesktopCourseKmlImporter {
                 val raceType = categoryData.category.effectiveRaceType(updatedProject.raceData.race)
                 val routeImportedControls = endpointAwareImportedControls(route.points, importedControlsForControlMatching)
                 val routeMatchedControls = matchedControlsForRoute(raceType, route.points, controls)
-                val orientedRouteGeometry = orientedRoutePoints(route.points, routeImportedControls)
-                val routeGeometry = normalizedRouteGeometry(route.points, routeImportedControls, routeMatchedControls)
-                val routeLineControls = controlsOnRoute(orientedRouteGeometry, routeMatchedControls)
+                val orientedRouteGeometry = if (raceType == RaceType.ORIENTEERING) route.points else orientedRoutePoints(route.points, routeImportedControls)
+                val routeGeometry = if (raceType == RaceType.ORIENTEERING) prescribedRouteWithEndpoints(route.points, routeImportedControls) else
+                    normalizedRouteGeometry(route.points, routeImportedControls, routeMatchedControls)
+                val declaredVisits = if (prescribed) route.prescribedVisits?.let {
+                    ControlPointRules.parseAssignedControlPoints(it, RaceType.ORIENTEERING)
+                } else null
+                val routeLineControls = if (declaredVisits != null) {
+                    // Each declared visit refers to a station, even if the route doubles back along the same geometry.
+                    val byCode = routeMatchedControls.associateBy { it.siCode }
+                    val unknown = declaredVisits.map { it.siCode }.filterNot(byCode::containsKey).distinct()
+                    if (unknown.isNotEmpty()) {
+                        rejectedRoutes += DesktopCourseKmlRejectedRoute(route.name, categoryData.category.name,
+                            "Required stations have no matching locations: ${unknown.joinToString()}.")
+                        return@forEach
+                    }
+                    declaredVisits.map { byCode.getValue(it.siCode) }
+                } else controlsOnRoute(orientedRouteGeometry, routeMatchedControls, raceType)
                 val explicitAssignmentControls = if (raceType == RaceType.CLASSIC || raceType == RaceType.SHORT) {
                     controlsFromExplicitClassicRouteOrder(route.name, controls)
                 } else {
@@ -525,7 +544,8 @@ object DesktopCourseKmlImporter {
                 routeGeometryRejectionReason(
                     route = route,
                     categoryName = categoryData.category.name,
-                    orientedRoute = orientedRouteGeometry,
+                    orientedRoute = routeGeometry.takeIf { prescribed } ?: orientedRouteGeometry,
+                    prescribed = prescribed,
                     routeLineControls = routeLineControls,
                     matchedControls = routeMatchedControls,
                     importedControls = routeImportedControls
@@ -544,7 +564,7 @@ object DesktopCourseKmlImporter {
                 matchedCategoryIds += categoryData.category.id
                 matchedCategoryNames += categoryData.category.name
                 val assignmentControls = routeLineControls.ifEmpty { explicitAssignmentControls.orEmpty() }
-                categoryAssignmentUpdate(
+                if (!prescribed) categoryAssignmentUpdate(
                     projectFile = updatedProject,
                     categoryId = categoryData.category.id,
                     controls = assignmentControls
@@ -648,6 +668,7 @@ object DesktopCourseKmlImporter {
                 val courseObjects = courseObjectsForRoute(
                     route = sampledRoute,
                     controls = controlPoints,
+                    prescribed = prescribed,
                     waypoints = protectedRouteWaypoints,
                     firstLegSpeedFactor = firstLegSpeedFactor,
                     startDescription = importedStart?.description,
@@ -678,6 +699,13 @@ object DesktopCourseKmlImporter {
                     courseObjects = courseObjects
                 )
                 missingElevationPointCount += missingElevationCount(protectedCourseInfo)
+                if (prescribed && routeControls.isNotEmpty()) {
+                    // Plain geometry prescribes fixed visits. Radio-Oracle KML can also carry section boundaries.
+                    updatedProject = EventProjectEditor.replaceImportedCategoryVisits(updatedProject, categoryData.category.id,
+                        routeControls.map { it.controlId }, declaredVisits.orEmpty().mapIndexedNotNull { i, visit -> i.takeIf { visit.randomOrder } }.toSet()) { index ->
+                        categoryData.controlPoints.getOrNull(index)?.id ?: "${categoryData.category.id}-route-visit-$index"
+                    }
+                }
                 updatedProject = updatedProject.withStoredCourseInfo(
                     categoryData.category.id,
                     protectedCourseInfo,
@@ -1242,13 +1270,14 @@ object DesktopCourseKmlImporter {
         sourceName: String
     ): Boolean =
         projectFile.raceData.race.raceType == RaceType.SPRINT ||
-            importFormatText(sourceName, courseData).contains("sprint")
+            (projectFile.raceData.race.raceType != RaceType.ORIENTEERING && importFormatText(sourceName, courseData).contains("sprint"))
 
     private fun importControlLimitRaceType(
         projectFile: EventProjectFile,
         sourceName: String,
         courseData: DesktopCourseKmlData
     ): RaceType {
+        if (projectFile.raceData.race.raceType == RaceType.ORIENTEERING) return RaceType.ORIENTEERING
         val formatText = importFormatText(sourceName, courseData)
         return when {
             formatText.contains("sprint") -> RaceType.SPRINT
@@ -1602,7 +1631,8 @@ object DesktopCourseKmlImporter {
 
     private fun matchedControls(
         importedControls: List<CourseControlPoint>,
-        eventControls: List<EventControl>
+        eventControls: List<EventControl>,
+        prescribed: Boolean = false
     ): CourseMatchedControlResult {
         // Control names from map files are user-authored, so match the visible identifiers users can
         // see in the Race File first. For explicit SI-like clues, also allow a unique SI/type match
@@ -1650,7 +1680,12 @@ object DesktopCourseKmlImporter {
             } else {
                 null
             }
-            val match = exactMatch
+            // In an Orienteering race a name such as "F1" does not imply a radio station number.
+            val match = if (prescribed) {
+                val station = imported.prescribedStationCode()
+                val byStation = station?.let { controlsByIdentity["$it|${ControlPointType.CONTROL.name}"] }
+                (byStation ?: exactMatch)?.takeIf { it.control.type == ControlPointType.CONTROL }
+            } else exactMatch
                 ?: controlsByCompactVisibleToken[imported.name.compactCourseName()]
                 ?: controlsByToken[imported.name.normalizedCourseName()]
                 ?: controlsByCompactToken[imported.name.compactCourseName()]
@@ -1718,9 +1753,10 @@ object DesktopCourseKmlImporter {
     private fun missingCourseControls(
         importedControls: List<CourseControlPoint>,
         eventControls: List<EventControl>,
-        raceId: String
+        raceId: String,
+        prescribed: Boolean
     ): List<EventControl> {
-        val matchedImportedNames = matchedControls(importedControls, eventControls)
+        val matchedImportedNames = matchedControls(importedControls, eventControls, prescribed)
             .controls
             .mapTo(mutableSetOf()) { it.importedName.normalizedCourseName() }
         val existingControlKeys = eventControls
@@ -1729,7 +1765,7 @@ object DesktopCourseKmlImporter {
             .mapTo(mutableSetOf()) { it.label.normalizedCourseName() }
         return importedControls
             .filterNot { it.name.trim().normalizedCourseName() in matchedImportedNames }
-            .mapNotNull { it.toInferredEventControl(raceId) }
+            .mapNotNull { it.toInferredEventControl(raceId, prescribed) }
             .distinctBy { it.siCode to it.type }
             .filter { control ->
                 (control.siCode to control.type) !in existingControlKeys &&
@@ -1737,13 +1773,16 @@ object DesktopCourseKmlImporter {
             }
     }
 
-    private fun CourseControlPoint.toInferredEventControl(raceId: String): EventControl? {
+    private fun CourseControlPoint.prescribedStationCode(): Int? =
+        (siCodeHint ?: name.trim().toIntOrNull())?.takeIf(SportIdentCodes::isSICodeValid)
+
+    private fun CourseControlPoint.toInferredEventControl(raceId: String, prescribed: Boolean): EventControl? {
         if (name.isCourseEndpointName()) {
             return null
         }
-        val type = ControlRoleLabelRules.inferredRole(name) ?: ControlPointType.CONTROL
-        val siCode = inferredControlSiCode(name, type, siCodeHint) ?: return null
-        val label = inferredControlLabel(name, type, siCode)
+        val type = if (prescribed) ControlPointType.CONTROL else ControlRoleLabelRules.inferredRole(name) ?: ControlPointType.CONTROL
+        val siCode = (if (prescribed) prescribedStationCode() else inferredControlSiCode(name, type, siCodeHint)) ?: return null
+        val label = if (prescribed) name.trim() else inferredControlLabel(name, type, siCode)
         return EventControl(
             id = EventControlCatalog.stableId(label, siCode, type),
             raceId = raceId,
@@ -2059,9 +2098,10 @@ object DesktopCourseKmlImporter {
                 val raceType = categoryData.category.effectiveRaceType(eventRace)
                 val routeImportedControls = endpointAwareImportedControls(route.points, importedControls)
                 val routeMatchedControls = matchedControlsForRoute(raceType, route.points, matchedControls)
-                val orientedRouteGeometry = orientedRoutePoints(route.points, routeImportedControls)
-                val routeGeometry = normalizedRouteGeometry(route.points, routeImportedControls, routeMatchedControls)
-                val routeLineControlIds = controlsOnRoute(orientedRouteGeometry, routeMatchedControls).map { it.controlId }
+                val orientedRouteGeometry = if (raceType == RaceType.ORIENTEERING) route.points else orientedRoutePoints(route.points, routeImportedControls)
+                val routeGeometry = if (raceType == RaceType.ORIENTEERING) prescribedRouteWithEndpoints(route.points, routeImportedControls) else
+                    normalizedRouteGeometry(route.points, routeImportedControls, routeMatchedControls)
+                val routeLineControlIds = controlsOnRoute(orientedRouteGeometry, routeMatchedControls, raceType).map { it.controlId }
                 val sameSourceCourseInfo = courseInfoByCategoryId[categoryData.category.id]
                     ?.takeIf { it.sourceSha256 == sourceSha256 }
                     ?: return@forEach
@@ -2090,7 +2130,7 @@ object DesktopCourseKmlImporter {
             // Replace, rather than merge, so an imported route cannot leave stale assigned foxes
             // behind. The review already resolved exact stored controls and sorted them into
             // neutral control order; the shared editor keeps derived category fields consistent.
-            EventProjectEditor.replaceCategoryAssignedControls(
+            EventProjectEditor.replaceImportedCategoryVisits(
                 projectFile = currentProject,
                 categoryId = update.categoryId,
                 controlIds = update.controls.map { it.controlId }
@@ -2146,9 +2186,7 @@ object DesktopCourseKmlImporter {
             .firstOrNull { it.category.id == categoryId }
             ?: return null
         val raceType = categoryData.category.effectiveRaceType(projectFile.raceData.race)
-        // Category assignments are public course requirements, not ideal route advice. Always sort
-        // them by normal fox/beacon/spectator order even when the LineString itself is in ideal
-        // traversal order.
+        // This optional radio assignment is displayed in neutral station order.
         val sortedControls = controls
             .distinctBy { it.controlId }
             .sortedWith(
@@ -2184,6 +2222,19 @@ object DesktopCourseKmlImporter {
                 )
             }
         )
+    }
+
+    /** Some files draw only the control-to-control legs. Connect explicitly named endpoints
+     * without reversing the file's vertices, even when the opposite direction looks shorter. */
+    private fun prescribedRouteWithEndpoints(points: List<CourseGeoPoint>, markers: List<CourseControlPoint>): List<CourseGeoPoint> {
+        if (points.size < 2) return points
+        fun missingEndpoint(candidates: List<CourseControlPoint>, vertex: CourseGeoPoint): CourseGeoPoint? {
+            val positions = candidates.map { it.point }.distinctBy { it.locationKey() }
+            return positions.singleOrNull()?.takeUnless { it.sameRoutePoint(vertex) }
+        }
+        val start = missingEndpoint(markers.filter { it.isCourseStartPoint() }, points.first())
+        val finish = missingEndpoint(markers.filter { it.isCourseFinishPoint() }, points.last())
+        return listOfNotNull(start) + points + listOfNotNull(finish)
     }
 
     private fun orientedRoutePoints(
@@ -2256,6 +2307,7 @@ object DesktopCourseKmlImporter {
         route: CourseRoute,
         categoryName: String,
         orientedRoute: List<CourseGeoPoint>,
+        prescribed: Boolean,
         routeLineControls: List<CourseMatchedControl>,
         matchedControls: List<CourseMatchedControl>,
         importedControls: List<CourseControlPoint>
@@ -2264,8 +2316,9 @@ object DesktopCourseKmlImporter {
             return "LineString has fewer than two points."
         }
         val issues = mutableListOf<String>()
-        val explicitStart = importedControls.firstOrNull { it.isCourseStartPoint() }
-        val explicitFinish = importedControls.firstOrNull { it.isCourseFinishPoint() }
+        // A multi-course file may have a different pair of endpoints for each route.
+        val explicitStart = importedControls.firstOrNull { it.isCourseStartPoint() && (!prescribed || it.point.sameRoutePoint(orientedRoute.first())) }
+        val explicitFinish = importedControls.firstOrNull { it.isCourseFinishPoint() && (!prescribed || it.point.sameRoutePoint(orientedRoute.last())) }
         explicitStart?.let { start ->
             val distance = orientedRoute.first().distanceMetersTo(start.point)
             if (
@@ -2320,8 +2373,22 @@ object DesktopCourseKmlImporter {
 
     private fun controlsOnRoute(
         route: List<CourseGeoPoint>,
-        controls: List<CourseMatchedControl>
+        controls: List<CourseMatchedControl>,
+        raceType: RaceType
     ): List<CourseMatchedControl> {
+        if (raceType == RaceType.ORIENTEERING) {
+            // Walk the source vertices. Consecutive samples at one station are one visit;
+            // returning after another leg is a separate visit to the same control.
+            return buildList {
+                var previous: CourseMatchedControl? = null
+                route.forEach { vertex ->
+                    val nearest = controls.minByOrNull { vertex.distanceMetersTo(it.point) }
+                        ?.takeIf { vertex.distanceMetersTo(it.point) <= ROUTE_ORIENTATION_TOLERANCE_METERS }
+                    if (nearest != null && nearest != previous) add(nearest)
+                    previous = nearest
+                }
+            }
+        }
         val requiredBeacon = controls.firstOrNull { it.type == ControlPointType.BEACON }
         val endpointControls = controls
             .filterNot { it.type == ControlPointType.BEACON }
@@ -2417,7 +2484,8 @@ object DesktopCourseKmlImporter {
         waypoints: List<ProtectedCourseObjectPoint> = emptyList(),
         firstLegSpeedFactor: Double? = null,
         startDescription: String? = null,
-        finishDescription: String? = null
+        finishDescription: String? = null,
+        prescribed: Boolean = false
     ): List<ProtectedCourseObjectPoint> =
         buildList {
             route.firstOrNull()?.let { start ->
@@ -2446,8 +2514,17 @@ object DesktopCourseKmlImporter {
                     description = control.description
                 )
             } + waypoints
+            var nextVisitIndex = 0
             routeObjects
                 .map { courseObject ->
+                    if (prescribed) {
+                        // Map successive visits forward, while independent bends keep their geometry.
+                        val range = if (courseObject.type == ProtectedCourseObjectType.WAYPOINT) route.indices else nextVisitIndex..route.lastIndex
+                        val point = CourseGeoPoint(courseObject.latitude, courseObject.longitude)
+                        val index = range.minByOrNull { route[it].distanceMetersTo(point) } ?: route.lastIndex
+                        if (courseObject.type != ProtectedCourseObjectType.WAYPOINT) nextVisitIndex = (index + 1).coerceAtMost(route.lastIndex)
+                        return@map index.toDouble() to courseObject
+                    }
                     val point = CourseGeoPoint(courseObject.latitude, courseObject.longitude, courseObject.elevationMeters)
                     val distance = if (courseObject.type == ProtectedCourseObjectType.BEACON) {
                         // A Sprint can visit the beacon twice; its terminal occurrence anchors

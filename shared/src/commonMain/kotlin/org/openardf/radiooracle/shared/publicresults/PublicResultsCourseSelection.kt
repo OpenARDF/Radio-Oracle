@@ -2,7 +2,8 @@ package org.openardf.radiooracle.shared.publicresults
 
 import org.openardf.radiooracle.shared.event.*
 
-data class PublicResultsCourse(val categoryId: String, val categoryName: String, val courseInfo: ProtectedCourseInfo)
+data class PublicResultsCourse(val categoryId: String, val categoryName: String, val courseInfo: ProtectedCourseInfo,
+                             val prescribed: PrescribedCourseGeometry? = null)
 
 /** Required course coverage for an intentionally course-inclusive result export. */
 object PublicResultsCourseSelection {
@@ -18,7 +19,8 @@ object PublicResultsCourseSelection {
                 require(resolved.route.size >= 2 || resolved.controlPoints.size >= 2 || resolved.courseObjects.size >= 2) {
                     "Course geometry for $name is incomplete. Repair the course or choose results-only publishing."
                 }
-                PublicResultsCourse(id, name, resolved)
+                val category = (race.categories + race.courseMappings).firstOrNull { it.category.id == id }
+                PublicResultsCourse(id, name, resolved, category?.let { PrescribedCourseGeometry.forCategory(race, it, resolved) })
             }
     }
 }

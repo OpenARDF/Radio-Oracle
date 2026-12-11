@@ -32,6 +32,7 @@ import org.openardf.radiooracle.shared.domain.SIRecordType
 import org.openardf.radiooracle.shared.event.ControlRoleLabelRules
 import org.openardf.radiooracle.shared.event.EventCategoryData
 import org.openardf.radiooracle.shared.event.EventControlCatalog
+import org.openardf.radiooracle.shared.event.EventAliasPunch
 import org.openardf.radiooracle.shared.event.EventRaceData
 
 /** Control definition reduced to the fields needed by the course evaluator. */
@@ -49,8 +50,19 @@ data class EvaluationControlPoint(
      */
     val scored: Boolean = type == ControlPointType.CONTROL,
     /** Public or display label used to distinguish sprint S, B, and fast-loop controls. */
-    val label: String? = null
+    val label: String? = null,
+    val randomOrder: Boolean = false
 )
+
+/** Share the scorer's occurrence matching with readout displays and finish tickets. */
+fun EventRaceData.prescribedVisitNumbers(categoryId: String?, punches: List<EventAliasPunch>): List<Int?> {
+    if (race.raceType != RaceType.ORIENTEERING) return emptyList()
+    val category = categories.firstOrNull { it.category.id == categoryId } ?: return emptyList()
+    return CourseEvaluator.evaluate(race.raceType, punches.map { EvaluationPunch(it.punch.siCode, it.punch.punchType) },
+        evaluationControlPoints(category)).visitNumbers
+}
+
+fun prescribedPunchLabel(visit: Int?, siCode: Int): String = visit?.let { "$it ($siCode)" } ?: siCode.toString()
 
 /** Punch definition reduced to the fields needed by the course evaluator. */
 data class EvaluationPunch(
@@ -60,12 +72,13 @@ data class EvaluationPunch(
 
 /** Builds evaluator inputs from the race-level catalog, the authoritative source for station code and role. */
 fun EventRaceData.evaluationControlPoints(categoryData: EventCategoryData): List<EvaluationControlPoint> =
-    EventControlCatalog.assignedControls(categoryData, controls).map { control ->
+    EventControlCatalog.mapAssignedVisits(categoryData, controls) { visit, control ->
         EvaluationControlPoint(
             siCode = control.siCode,
             type = control.type,
             scored = control.scored,
-            label = control.publicLabel ?: control.label
+            label = control.publicLabel ?: control.label,
+            randomOrder = visit.randomOrder
         )
     }
 
@@ -73,7 +86,9 @@ fun EventRaceData.evaluationControlPoints(categoryData: EventCategoryData): List
 data class CourseEvaluation(
     val points: Int,
     val resultStatus: ResultStatus,
-    val punchStatuses: List<PunchStatus>
+    val punchStatuses: List<PunchStatus>,
+    /** One-based imported visit matched by each punch. Extra punches have no course number. */
+    val visitNumbers: List<Int?> = emptyList()
 )
 
 /** Shared evaluator for ARDF/orienteering course completion rules. */
@@ -174,16 +189,29 @@ object CourseEvaluator {
         controlPoints: List<EvaluationControlPoint>
     ): CourseEvaluation {
         val statuses = MutableList(punches.size) { PunchStatus.UNKNOWN }
-        var controlPointIndex = 0
+        var nextVisit = 0
         var points = 0
-
+        // Count visits, not distinct stations. A punch can satisfy only the current section.
+        val visitNumbers = MutableList<Int?>(punches.size) { null }
+        val remaining = mutableMapOf<Int, ArrayDeque<Int>>()
+        fun queueVisit() {
+            val visit = controlPoints[nextVisit++]
+            remaining.getOrPut(visit.siCode) { ArrayDeque() }.addLast(nextVisit)
+        }
         for ((punchIndex, punch) in punches.withIndex()) {
-            if (controlPointIndex >= controlPoints.size) {
-                break
+            if (remaining.isEmpty()) {
+                if (nextVisit == controlPoints.size) break
+                val first = controlPoints[nextVisit]
+                queueVisit()
+                while (first.randomOrder && controlPoints.getOrNull(nextVisit)?.randomOrder == true) {
+                    queueVisit()
+                }
             }
-
-            if (punch.siCode == controlPoints[controlPointIndex].siCode) {
-                controlPointIndex++
+            val queue = remaining[punch.siCode]
+            val visit = queue?.firstOrNull()
+            if (visit != null && controlPoints[visit - 1].type == ControlPointType.CONTROL && punch.type == SIRecordType.CONTROL) {
+                visitNumbers[punchIndex] = queue.removeFirst()
+                if (queue.isEmpty()) remaining.remove(punch.siCode)
                 points++
                 statuses[punchIndex] = PunchStatus.VALID
             } else {
@@ -194,7 +222,8 @@ object CourseEvaluator {
         return CourseEvaluation(
             points = points,
             resultStatus = if (points == controlPoints.size) ResultStatus.OK else ResultStatus.MISPUNCHED,
-            punchStatuses = statuses
+            punchStatuses = statuses,
+            visitNumbers = visitNumbers
         )
     }
 

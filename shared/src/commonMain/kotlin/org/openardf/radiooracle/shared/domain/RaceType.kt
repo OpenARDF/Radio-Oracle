@@ -32,6 +32,14 @@ enum class RaceType(val value: Int) {
     FOXORING(3),
     ORIENTEERING(4);
 
+    /** Only course import may supply or replace a point-to-point course definition. */
+    val courseEditRestriction: String?
+        get() = if (this == ORIENTEERING) "Orienteering courses are read-only. Import a course file to replace the prescribed visits." else null
+
+    fun requireManualCourseEditing() {
+        courseEditRestriction?.let { throw IllegalArgumentException(it) }
+    }
+
     companion object {
         fun getByValue(value: Int) = entries.firstOrNull { it.value == value } ?: CLASSIC
     }

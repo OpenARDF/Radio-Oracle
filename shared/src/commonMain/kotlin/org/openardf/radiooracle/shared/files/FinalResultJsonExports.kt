@@ -149,7 +149,8 @@ object FinalResultJsonExports {
         }
         return FinalControlPointJson(
             siCode = control.siCode,
-            controlType = control.type
+            controlType = control.type,
+            randomOrder = randomOrder
         )
     }
 
@@ -286,7 +287,8 @@ object FinalResultJsonExports {
     @Serializable
     data class FinalControlPointJson(
         @SerialName("si_code") val siCode: Int,
-        @SerialName("control_type") val controlType: ControlPointType
+        @SerialName("control_type") val controlType: ControlPointType,
+        @SerialName("random_order") val randomOrder: Boolean = false
     )
 
     @Serializable

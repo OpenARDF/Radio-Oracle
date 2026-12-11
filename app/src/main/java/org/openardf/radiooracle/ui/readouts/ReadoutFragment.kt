@@ -40,6 +40,7 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.setFragmentResultListener
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.asFlow
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
@@ -57,10 +58,8 @@ import org.openardf.radiooracle.ui.FabListClearance
 import org.openardf.radiooracle.ui.SelectedRaceViewModel
 import org.openardf.radiooracle.ui.serializableCompat
 import org.openardf.radiooracle.ui.races.RaceEditDialogFragment
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -70,7 +69,6 @@ class ReadoutFragment : Fragment() {
     private val selectedRaceViewModel: SelectedRaceViewModel by activityViewModels()
     private val dataProcessor = DataProcessor.get()
 
-    private var statsJob: Job? = null
     private val promptedNamedReadouts = mutableSetOf<UUID>()
 
     private lateinit var readoutToolbar: Toolbar
@@ -146,9 +144,13 @@ class ReadoutFragment : Fragment() {
         setRecyclerAdapter()
         setBackButton()
 
-        selectedRaceViewModel.getCurrentRace()?.let { race ->
-            statsJob = getStatsJob(race.id)
-            statsJob!!.start()
+        // A tab change can destroy this view while a statistics query is suspended.
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                selectedRaceViewModel.race.asFlow().collectLatest { race ->
+                    if (race != null) refreshStatistics(race.id)
+                }
+            }
         }
     }
 
@@ -231,47 +233,45 @@ class ReadoutFragment : Fragment() {
         }
     }
 
-    private fun getStatsJob(raceId: UUID): Job {
-        return CoroutineScope(Dispatchers.Main).launch {
-            while (true) {
-                val statistics =
-                    selectedRaceViewModel.getStatistics(raceId)
+    private suspend fun refreshStatistics(raceId: UUID) {
+        while (true) {
+            val statistics =
+                selectedRaceViewModel.getStatistics(raceId)
 
-                startedTextView.text = getString(
-                    R.string.statistics_ratio,
-                    statistics.startedCompetitors,
-                    statistics.competitors
-                )
-                startedProgressBar.progress = if (statistics.startedCompetitors != 0) {
-                    ((statistics.startedCompetitors / statistics.competitors.toDouble()) * 100).toInt()
-                } else {
-                    0
-                }
-
-                finishedTextView.text = getString(
-                    R.string.statistics_ratio,
-                    statistics.finishedCompetitors,
-                    statistics.competitors
-                )
-                finishedProgressBar.progress = if (statistics.finishedCompetitors != 0) {
-                    ((statistics.finishedCompetitors / statistics.competitors.toDouble()) * 100).toInt()
-                } else {
-                    0
-                }
-
-                limitTextView.text = getString(
-                    R.string.statistics_ratio,
-                    statistics.inLimitCompetitors,
-                    statistics.startedCompetitors - statistics.finishedCompetitors
-                )
-                limitProgressBar.progress =
-                    if (statistics.startedCompetitors - statistics.finishedCompetitors != 0) {
-                        ((statistics.inLimitCompetitors / (statistics.startedCompetitors - statistics.finishedCompetitors).toDouble()) * 100).toInt()
-                    } else {
-                        100
-                    }
-                delay(3000)
+            startedTextView.text = getString(
+                R.string.statistics_ratio,
+                statistics.startedCompetitors,
+                statistics.competitors
+            )
+            startedProgressBar.progress = if (statistics.startedCompetitors != 0) {
+                ((statistics.startedCompetitors / statistics.competitors.toDouble()) * 100).toInt()
+            } else {
+                0
             }
+
+            finishedTextView.text = getString(
+                R.string.statistics_ratio,
+                statistics.finishedCompetitors,
+                statistics.competitors
+            )
+            finishedProgressBar.progress = if (statistics.finishedCompetitors != 0) {
+                ((statistics.finishedCompetitors / statistics.competitors.toDouble()) * 100).toInt()
+            } else {
+                0
+            }
+
+            limitTextView.text = getString(
+                R.string.statistics_ratio,
+                statistics.inLimitCompetitors,
+                statistics.startedCompetitors - statistics.finishedCompetitors
+            )
+            limitProgressBar.progress =
+                if (statistics.startedCompetitors - statistics.finishedCompetitors != 0) {
+                    ((statistics.inLimitCompetitors / (statistics.startedCompetitors - statistics.finishedCompetitors).toDouble()) * 100).toInt()
+                } else {
+                    100
+                }
+            delay(3000)
         }
     }
 
@@ -362,16 +362,14 @@ class ReadoutFragment : Fragment() {
     }
 
     private fun setBackButton() {
-        requireActivity().onBackPressedDispatcher.addCallback(this) {
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner) {
             val builder = AlertDialog.Builder(context)
             builder.setTitle(getString(R.string.race_end))
             val message = getString(R.string.race_end_confirmation)
             builder.setMessage(message)
 
             builder.setPositiveButton(R.string.general_ok) { dialog, _ ->
-                selectedRaceViewModel.disableResultService()
-                selectedRaceViewModel.removeReaderRace()
-                statsJob?.cancel()
+                selectedRaceViewModel.closeRace()
 
                 findNavController().navigate(ReadoutFragmentDirections.closeRace())
             }

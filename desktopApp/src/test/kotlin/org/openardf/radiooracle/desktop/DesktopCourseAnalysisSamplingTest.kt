@@ -11,6 +11,13 @@ class DesktopCourseAnalysisSamplingTest {
         CourseGeoPoint(35.00051, -77.99961), CourseGeoPoint(35.00077, -77.99974))
     private val elevation: (CourseGeoPoint) -> Double? = { 100.0 + 8.0 * sin((it.latitude - 35.0) * 50000.0) }
 
+    @Test fun aSampledLegEndsAtTheExactStationEvenWhenInterpolationWouldRoundItsLongitude() {
+        val start = CourseGeoPoint(35.0, -0.001)
+        val end = CourseGeoPoint(35.0, 0.000001, 180.18)
+        val samples = DesktopCourseRouteSampler.sampledStraightLegPoints(start, end, { if (it == end) it.elevationMeters else 100.0 })
+        assertEquals(end, samples.last())
+    }
+
     private fun oldSamples() = buildList {
         add(vertices.first().copy(elevationMeters = elevation(vertices.first())))
         vertices.zipWithNext().forEach { (a, b) ->
