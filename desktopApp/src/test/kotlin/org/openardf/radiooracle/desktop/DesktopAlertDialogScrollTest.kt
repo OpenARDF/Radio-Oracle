@@ -17,6 +17,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
+import org.openardf.radiooracle.shared.event.EventCategory
+import org.openardf.radiooracle.shared.event.EventCategoryData
+import org.openardf.radiooracle.shared.event.EventProjectFactory
 
 @RunWith(Parameterized::class)
 class DesktopAlertDialogScrollTest(private val fontScale: Float, private val height: Int) {
@@ -94,6 +97,35 @@ class DesktopAlertDialogScrollTest(private val fontScale: Float, private val hei
         assertEquals("Station 71", value)
         repeat(12) { field.performKeyInput { pressKey(Key.PageUp) } }
         field.assertIsDisplayed()
+    }
+
+    @Test fun liveloxMapFieldsRemainReachableWithManyClasses() {
+        val race = EventProjectFactory.createEmptyProject("race", "Alignment review", "2026-12-11T09:00").raceData
+        // A long class list must not hide the map inputs or displace the save action.
+        val categories = (1..24).map { i ->
+            val category = EventCategory(
+                id = "class-$i", raceId = race.race.id, name = "Class $i", isMan = true, maxAge = null,
+                lengthMeters = 0, climbMeters = 0, order = i, differentProperties = false, raceType = null,
+                raceBand = null, timeLimitSeconds = null, controlPointsString = ""
+            )
+            EventCategoryData(category, emptyList(), emptyList())
+        }
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
+                MaterialTheme {
+                    DesktopLiveloxExportDialog(race.copy(categories = categories), emptyMap(), {}, {}, {},
+                        Modifier.width(480.dp).heightIn(max = height.dp))
+                }
+            }
+        }
+        val save = rule.onNodeWithText("Save reviewed XML…")
+        save.assertIsDisplayed().assertIsNotEnabled()
+        val before = save.fetchSemanticsNode().boundsInRoot
+        val worldFile = rule.onNodeWithText("Choose world file…")
+        worldFile.assertIsNotDisplayed().performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Check map and courses").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+        rule.onNodeWithText("Livelox import").performScrollTo().assertIsDisplayed()
+        assertEquals(before, save.fetchSemanticsNode().boundsInRoot)
     }
 
     companion object {

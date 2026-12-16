@@ -1099,6 +1099,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
         var androidFileReceiveServer by remember { mutableStateOf<DesktopAndroidFileReceiveServer?>(null) }
         var androidFileReceiveDialog by remember { mutableStateOf<DesktopAndroidFileReceiveDialogState?>(null) }
         var androidFileReceiveResultDialog by remember { mutableStateOf<DesktopAndroidFileReceiveResultDialogState?>(null) }
+        var isLiveloxExportDialogVisible by remember { mutableStateOf(false) }
         var isDiagnosticLogsDialogVisible by remember { mutableStateOf(false) }
         var isAboutDialogVisible by remember { mutableStateOf(false) }
         var isUpdateCheckingEnabled by remember {
@@ -6301,6 +6302,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                 DesktopNavAction.SendEventFileToAndroid,
                 DesktopNavAction.ExportCategoriesCsv,
                 DesktopNavAction.ExportIofCourseDataXml,
+                DesktopNavAction.PreviewLiveloxExport,
                 DesktopNavAction.ExportControlsCsv,
                 DesktopNavAction.ExportCourseKmlKmz,
                 DesktopNavAction.ExportCourseGpx,
@@ -6550,6 +6552,10 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                 }
                 DesktopNavAction.ExportCategoriesCsv -> {
                     exportCategoriesCsv()
+                    true
+                }
+                DesktopNavAction.PreviewLiveloxExport -> {
+                    isLiveloxExportDialogVisible = true
                     true
                 }
                 DesktopNavAction.ExportIofCourseDataXml -> {
@@ -6892,6 +6898,16 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                     isNationalStartListDefaultsDialogVisible = false
                     projectStatusText = "National Start List defaults skipped."
                 }
+            )
+        }
+        projectFile?.takeIf { isLiveloxExportDialogVisible }?.let { project ->
+            DesktopLiveloxExportDialog(
+                raceData = project.raceData,
+                unlockedCourseInfo = protectedCourseInfoByCategoryId
+                    .takeIf { isProtectedCourseStateAvailable(project) }.orEmpty(),
+                onFileSaved = { path -> projectStatusText = "Exported ${path.fileName}" },
+                onDismiss = { isLiveloxExportDialogVisible = false },
+                openBrowser = { browseExternalUrl(it).getOrThrow() }
             )
         }
         if (isDiagnosticLogsDialogVisible) {

@@ -1030,6 +1030,7 @@ class DesktopNavigationTest {
                 "Export KML/KMZ...",
                 "Export GPX...",
                 "Export IOF CourseData XML...",
+                "Preview Livelox Export...",
                 "Export Course Overlays..."
             ),
             controlItems.first { it.label == "Export" }.children.map { it.label }
@@ -1075,6 +1076,11 @@ class DesktopNavigationTest {
         assertEquals(
             DesktopNavAction.ExportIofCourseDataXml,
             controlItems.first { it.label == "Export" }.children.first { it.label == "Export IOF CourseData XML..." }.action
+        )
+        // The Livelox action lives beside course export so organizers can find it from Setup → Courses.
+        assertEquals(
+            DesktopNavAction.PreviewLiveloxExport,
+            controlItems.first { it.label == "Export" }.children.first { it.label == "Preview Livelox Export..." }.action
         )
         assertEquals(
             DesktopNavAction.DeleteAllCategoryAssignedControls,
