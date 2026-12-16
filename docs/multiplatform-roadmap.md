@@ -1109,6 +1109,47 @@ mid-term goal on Android and desktop.
   Validate with representative maps and courses, mocked authorization/upload
   failures, and an organizer-approved end-to-end Livelox import before release.
 
+### Race Runner GPS Track Uploads
+
+- Add optional Race Runner upload instructions to individual finish tickets on
+  desktop and Android. Let the organizer enable them per race and set the
+  HTTPS upload address before going offline. Keep existing tickets and exports
+  unchanged when disabled. Competitors need neither a WordPress account nor
+  an email address.
+- Generate one cryptographically random, private upload code per competitor
+  per race, offline. Bind it to the race entry independently of the bib and
+  SPORTident card. Preserve it privately across restarts, ticket reprints and
+  corrected exports. Keep it with the original entry if a readout is reassigned.
+  Use a fresh code for a different race, even for the same competitor.
+- Print a QR link that fills in the code on the Race Runner upload page.
+  Include the short web address, the same code in human-readable groups and a
+  reminder to keep the ticket private. Retain the address and code on text-only
+  printers. Share code generation, link construction and ticket content in
+  Kotlin. Handle secure storage and printer capabilities on each platform.
+- Agree with Race Runner on the code alphabet, length, normalization, hash
+  algorithm and versioned XML namespace. Follow the
+  [standards compatibility policy](standards-compatibility-policy.md).
+  Extend the shared IOF XML 3.0 `ResultList` exporter with a Race Runner
+  element under `PersonResult/Result/Extensions` for each enabled race entry.
+  Include stable race and entry references and the code hash. Preserve the
+  official start and finish times when available. Keep raw codes and personal
+  upload links out of XML, published results, logs and diagnostics.
+- After the organizer imports the results, Race Runner matches scanned and
+  typed codes to the same race entry. Race Runner owns deadlines, single-use
+  validation, revocation, replacements and consent to publish. A scan or
+  failed upload leaves the code usable. A reprint or corrected results import
+  must never reactivate a used, revoked or replaced code. Race Runner handles
+  GPS submissions and processes maps entirely in the organizer's browser.
+  Email attachments with the code as the subject remain a future Race Runner
+  option.
+- Verify both projects against the same fictional code, QR link, hash and
+  result examples. Validate the XML locally against the IOF schema and check
+  readers that ignore the extension. Test two entrants in one race and one
+  entrant in two races. Print offline on desktop and Android Bluetooth ESC/POS
+  printers, scan actual tickets and try manual entry from a text-only ticket.
+  Repeat after restart, reprint, readout reassignment and corrected import.
+  Confirm that each valid code opens only the intended entry.
+
 ### Live Results Providers
 
 - Add non-ROBIS live-result providers after their network/result-service logic is
