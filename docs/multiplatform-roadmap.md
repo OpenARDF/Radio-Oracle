@@ -1063,36 +1063,79 @@ mid-term goal on Android and desktop.
 
 ### Online Registration Through WordPress
 
-- Let organizers select an event on their club's WordPress site, check
-  registration counts, and create or update competitor lists for one race or
-  several races in a Race Series on desktop and Android.
+Let organizers select a club event, check registration counts, and create or
+update competitor lists for one race or several races in a Race Series on
+desktop and Android.
+
+#### WordPress Plugin And Access
+
 - Build a WordPress plugin with a read-only registration API. Support Ecwid
   first through its [Orders API](https://docs.ecwid.com/api-reference/rest-api/orders/search-orders).
-  Keep the Ecwid token on the server, restrict each user to authorized events,
-  and return only the registration fields needed for race management. Use the
-  same interface for future storefronts.
-- Connect over HTTPS using the site URL, username, and a revocable
-  [WordPress application password](https://developer.wordpress.org/advanced-administration/security/application-passwords/).
-  Offer to save credentials in the device's secure storage. Keep them out of
-  Race Files, Race Series archives, logs, and diagnostics.
-- Map event products and options to races and [competitor fields](competitor-csv.md),
-  including names, category or course, SI number, rental status, and contact
-  details. Count entries, individual participants, and competitors per race
-  separately. One order can cover a group, and one person can enter both
-  80m Classic and Sprint. Flag ambiguous entries for review.
+  Keep the Ecwid token on the server. Return only the fields needed for race
+  management and exclude unrelated purchases, vehicle details, and waiver
+  signatures. Use the same registration interface for future storefronts.
+- Support sites where [Wordfence disables WordPress application passwords](https://www.wordfence.com/help/firewall/brute-force/).
+  Let an authorized organizer use the plugin to pair a Radio-Oracle device
+  with a specific event over HTTPS without changing site security settings.
+  Check event permissions on every request. Let organizers set an expiration
+  date or revoke a device's access, and let users disconnect in Radio-Oracle.
+- Save the site URL and offer to keep the device's authorization token in
+  the operating system's secure storage. Keep credentials out of Race Files,
+  Race Series archives, logs, and diagnostics.
+
+#### Registration Mapping And Refresh
+
+- In the plugin, associate each event with its Ecwid product IDs and
+  registration window. Filter by order placement time and inspect each line
+  item. Include all product variations even when their SKUs differ. Continue
+  checking for later corrections and refunds after registration closes.
+- Let organizers map product options and input fields to races and
+  [competitor fields](competitor-csv.md). Support a single course selector
+  or independent race choices, variations in contact field labels, and a
+  single full-name field. Flag ambiguous names and group entries for review.
+  Distinguish SI card rental from receiver rental. Accept missing SI numbers
+  and flag them for check-in.
+- Report orders, registration entries, identifiable participants, and
+  per-race selections separately. Show payment status alongside each entry
+  so the organizer can review pending payments and annual-pass entries.
 - Support manual refresh and optional polling at a configurable interval while
   Radio-Oracle is running. Show the last successful refresh and keep the local
   competitor list usable offline. A failed or incomplete refresh must never
   trigger removals.
 - Reuse the existing import review workflow. Show additions, corrections,
   cancellations, and refunds for review. Require operator approval before
-  changing the competitor list. Track stable registration identifiers
-  separately from Person IDs to prevent duplicates on repeated imports.
+  changing the competitor list. Link each registration to its target races
+  using a stable registration identifier separate from the Person ID.
+  Repeating an import must not duplicate competitors in any race.
   Preserve local entries, race-day corrections, assigned SI cards, drawn
   starts, and results.
-- Share mapping, validation, and reconciliation rules across desktop and
-  Android. Verify them with anonymized Ecwid orders covering multiple entries,
-  multi-race selections, corrections, and repeat imports before field testing.
+- Share race mapping, validation, and reconciliation rules across desktop
+  and Android. Keep storefront-specific field handling in the plugin.
+
+#### Backwoods Orienteering Klub (BOK) Proof Of Concept
+
+The club's Ecwid administration screens provided these counts. Use synthetic
+orders to reproduce them without storing personal data in the repository.
+Count race selections before applying payment or check-in rules.
+
+| Event | Orders | Entries | Expected Radio-O selections |
+| --- | ---: | ---: | --- |
+| Eno River, December 5, 2026 | 7 | 9 | 9 for 2m, including 3 with a receiver rental SKU |
+| Gray Owl, December 12, 2026 | 17 | 18 | 7 entries selected both 80m and Sprint, yielding 7 competitors in each race |
+
+- Exclude the 13 orders from June 2024 that the same Eno River product
+  filter returned. At Gray Owl, flag the three missing SI numbers among the
+  six Radio-O entries that specified their own cards.
+- Test orders with multiple entries and unrelated purchases, repeat imports,
+  pending payments, partial refunds, and incomplete responses. Verify that
+  access ends on expiry or revocation and that a token issued for one event
+  cannot retrieve registrations for another event.
+- Before a live trial, confirm that the club's
+  [Ecwid plan](https://support.ecwid.com/hc/en-us/articles/207100729-Ecwid-plans-and-features)
+  includes REST API access and that a dedicated app can be restricted to
+  [`read_orders`](https://docs.ecwid.com/develop-apps/app-settings).
+  Compare the API's item identifiers, options, variations, and counts with
+  the admin records. These checks remain open.
 
 ### Livelox Event Export And Integration
 
