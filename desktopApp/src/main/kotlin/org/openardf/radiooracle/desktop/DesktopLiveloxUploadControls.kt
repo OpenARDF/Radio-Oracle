@@ -41,6 +41,7 @@ internal fun LiveloxUploadControls(race: EventRace, reviewed: DesktopLiveloxRevi
     var zone by remember(importId) { mutableStateOf(ZoneId.systemDefault().id) }
     var end by remember(importId) { mutableStateOf("") }
     var publication by remember(importId) { mutableStateOf("") }
+    var submittedPublication by remember(importId) { mutableStateOf<String?>(null) }
 
     fun runAction(description: String, action: suspend () -> Unit) {
         failure = null
@@ -107,10 +108,15 @@ internal fun LiveloxUploadControls(race: EventRace, reviewed: DesktopLiveloxRevi
                 onClick = {
                     runAction("Uploading the reviewed files and checking validation…") {
                         val schedule = desktopLiveloxSchedule(race.startDateTimeIso, end, publication, zone)
+                        val requestedPublication = "${publication.trim().replace('T', ' ')} (${schedule.timeZone})"
                         val upload = LiveloxEventUpload(importId, race.name, schedule, reviewed.courses, reviewed.map,
                             reviewed.imageBytes, reviewed.worldFileText)
                         status = null
-                        showStatus(requireNotNull(session).upload(upload))
+                        submittedPublication = null
+                        val uploaded = requireNotNull(session).upload(upload)
+                        // Keep the requested time with this upload, independent of subsequent edits to the form.
+                        submittedPublication = requestedPublication.takeIf { uploaded is LiveloxImportStatus.Pending }
+                        showStatus(uploaded)
                     }
                 }
             ) { Text("Upload reviewed files") }
@@ -124,10 +130,14 @@ internal fun LiveloxUploadControls(race: EventRace, reviewed: DesktopLiveloxRevi
             current.validation.errors.forEach { Text(it, color = MaterialTheme.colors.error) }
             current.validation.warnings.forEach { Text("Livelox warning — $it") }
             if (current.validation.errors.isEmpty()) {
-                Text("Choose to create a new event in Livelox. Review its visibility and publication time before " +
-                    "completing the import, then return here and check import status.")
+                Text("Choose Create new event in Livelox. Before saving, review Publishing time and Searchability.")
+                Text("For a specific publishing time, choose Publish at another time and enter the date and time in Livelox. " +
+                    "Livelox may default to an earlier time.")
+                submittedPublication?.let { Text("Requested publishing time in the event time zone is $it.") }
+                Text("For an unlisted event, clear Show the event in the event list. " +
+                    "After saving, return here and choose Check import status.")
                 Button(enabled = progress == null, onClick = { openLink(current.importUrl) }) {
-                    Text("Complete import in Livelox…")
+                    Text("Review import in Livelox…")
                 }
             }
         }
