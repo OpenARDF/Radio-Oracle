@@ -1061,6 +1061,39 @@ mid-term goal on Android and desktop.
   selected control punches, preserve an auditable before/after trail, and then
   recompute status, score, splits, places, exports, and sent/unsent state.
 
+### Online Registration Through WordPress
+
+- Let organizers select an event on their club's WordPress site, check
+  registration counts, and create or update competitor lists for one race or
+  several races in a Race Series on desktop and Android.
+- Build a WordPress plugin with a read-only registration API. Support Ecwid
+  first through its [Orders API](https://docs.ecwid.com/api-reference/rest-api/orders/search-orders).
+  Keep the Ecwid token on the server, restrict each user to authorized events,
+  and return only the registration fields needed for race management. Use the
+  same interface for future storefronts.
+- Connect over HTTPS using the site URL, username, and a revocable
+  [WordPress application password](https://developer.wordpress.org/advanced-administration/security/application-passwords/).
+  Offer to save credentials in the device's secure storage. Keep them out of
+  Race Files, Race Series archives, logs, and diagnostics.
+- Map event products and options to races and [competitor fields](competitor-csv.md),
+  including names, category or course, SI number, rental status, and contact
+  details. Count entries, individual participants, and competitors per race
+  separately. One order can cover a group, and one person can enter both
+  80m Classic and Sprint. Flag ambiguous entries for review.
+- Support manual refresh and optional polling at a configurable interval while
+  Radio-Oracle is running. Show the last successful refresh and keep the local
+  competitor list usable offline. A failed or incomplete refresh must never
+  trigger removals.
+- Reuse the existing import review workflow. Show additions, corrections,
+  cancellations, and refunds for review. Require operator approval before
+  changing the competitor list. Track stable registration identifiers
+  separately from Person IDs to prevent duplicates on repeated imports.
+  Preserve local entries, race-day corrections, assigned SI cards, drawn
+  starts, and results.
+- Share mapping, validation, and reconciliation rules across desktop and
+  Android. Verify them with anonymized Ecwid orders covering multiple entries,
+  multi-race selections, corrections, and repeat imports before field testing.
+
 ### Livelox Event Export And Integration
 
 - Add an organizer-facing Livelox export workflow so an event prepared in
