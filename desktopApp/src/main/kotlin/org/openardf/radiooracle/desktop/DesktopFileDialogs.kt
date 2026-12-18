@@ -520,6 +520,12 @@ object DesktopFileDialogs {
             DesktopProjectFilePaths.withTxtExtension(it)
         }
 
+    fun chooseLiveloxMapImage(): Path? =
+        chooseLoadEventFile("Choose Livelox base map", FileNameExtensionFilter("Map image (*.png, *.jpg, *.jpeg)", "png", "jpg", "jpeg"))
+
+    fun chooseLiveloxWorldFile(): Path? =
+        chooseLoadEventFile("Choose map world file", FileNameExtensionFilter("World file (*.pgw, *.jgw, *.wld)", "pgw", "jgw", "wld", "pngw", "jpgw", "jpegw"))
+
     fun chooseImportCsv(title: String): Path? =
         chooseFile(title, FileDialog.LOAD, DesktopProjectFilePaths.CSV_EXTENSION)
 

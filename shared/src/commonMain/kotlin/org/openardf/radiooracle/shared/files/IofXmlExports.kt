@@ -33,6 +33,8 @@ import org.openardf.radiooracle.shared.domain.ResultStatus
 import org.openardf.radiooracle.shared.domain.SIRecordType
 import org.openardf.radiooracle.shared.event.EventAssignedControlOrder
 import org.openardf.radiooracle.shared.event.CategoryGender
+import org.openardf.radiooracle.shared.event.CourseControlResolver
+import org.openardf.radiooracle.shared.event.CourseResolutionStatus
 import org.openardf.radiooracle.shared.event.EventCategoryData
 import org.openardf.radiooracle.shared.event.EventCompetitor
 import org.openardf.radiooracle.shared.event.EventCompetitorData
@@ -44,6 +46,7 @@ import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
 import org.openardf.radiooracle.shared.event.PublicResultsPublicationStatus
 import org.openardf.radiooracle.shared.event.ProtectedCourseObjectPoint
 import org.openardf.radiooracle.shared.event.ProtectedCourseObjectType
+import org.openardf.radiooracle.shared.event.ResolvedCourseProjection
 import org.openardf.radiooracle.shared.event.competitionCategories
 import org.openardf.radiooracle.shared.event.effectiveLengthMeters
 import org.openardf.radiooracle.shared.event.resultCategories
@@ -52,6 +55,9 @@ import org.openardf.radiooracle.shared.results.IofResultStatus
 import org.openardf.radiooracle.shared.publicresults.PublicResultsPublicationRules
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+
+/** Controls-only files carry the selected station union. Class and visit rules stay in Radio-Oracle. */
+enum class LiveloxCourseDataFormat { FULL_COURSES, CONTROLS_ONLY }
 
 /** Shared IOF XML 3.0 export builders for desktop and Android flows. */
 object IofXmlExports {
@@ -62,36 +68,100 @@ object IofXmlExports {
         creator: String = "Radio-Oracle Desktop",
         protectedCourseInfoByCategoryId: Map<String, ProtectedCourseInfo>? = null
     ): String {
-        val resolvedInfos = org.openardf.radiooracle.shared.event.ResolvedCourseProjection.courseInfos(
-            raceData, protectedCourseInfoByCategoryId.orEmpty())
-        val raceStart = parseRaceStart(raceData.race.startDateTimeIso)
-        val controlsById = raceData.controls.associateBy { it.id }
-        val categoryCourses = raceData.categories
-            .sortedWith(compareBy({ it.category.order }, { it.category.name }))
-            .map { categoryData ->
-                categoryData.toIofCourse(
-                    raceData = raceData,
-                    controlsById = controlsById,
-                    protectedCourseInfo = resolvedInfos[categoryData.category.id]
-                )
-            }
-        val controlDefinitions = categoryCourses.controlDefinitions(
-            controls = raceData.controls,
-            protectedCourseInfoByCategoryId = resolvedInfos
-        )
-        return buildString {
-            append("""<?xml version="1.0" encoding="UTF-8"?>""")
-            append('\n')
-            append("""<CourseData xmlns="$IOF_NAMESPACE" iofVersion="3.0" creator="${creator.xmlEscaped()}">""")
-            append('\n')
-            appendEvent(raceData, raceStart)
-            append("  <RaceCourseData>\n")
-            controlDefinitions.forEach { control -> appendControlDefinition(control) }
-            categoryCourses.forEach { course -> appendCourse(course) }
-            categoryCourses.forEach { course -> appendClassCourseAssignment(course) }
-            append("  </RaceCourseData>\n")
-            append("</CourseData>\n")
+        val resolvedInfos = ResolvedCourseProjection.courseInfos(raceData, protectedCourseInfoByCategoryId.orEmpty())
+        val courses = raceData.iofCourses(resolvedInfos)
+        return writeCourseData(raceData, creator, courses.controlDefinitions(raceData.controls, resolvedInfos), courses)
+    }
+
+    /**
+     * Prepares one snapshot for both organizer review and XML export. The returned XML contains
+     * readable locations. The caller supplies any unlocked geometry approved for use.
+     */
+    fun previewLiveloxCourseData(
+        raceData: EventRaceData,
+        categoryIds: Set<String>,
+        format: LiveloxCourseDataFormat,
+        unlockedCourseInfoByCategoryId: Map<String, ProtectedCourseInfo> = emptyMap()
+    ): LiveloxCoursePreview {
+        val selected = raceData.categories.filter { it.category.id in categoryIds }
+        require(categoryIds.isNotEmpty() && selected.size == categoryIds.size &&
+            selected.map { it.category.id }.toSet() == categoryIds) {
+            "Select at least one valid, unambiguous class for Livelox."
         }
+        val names = selected.map { it.category.name.trim().lowercase() }
+        require(names.none(String::isBlank) && names.distinct().size == names.size) {
+            "Selected classes must have distinct, non-empty names."
+        }
+        val infos = selected.associate { data -> data.category.id to data.liveloxCourseInfo(unlockedCourseInfoByCategoryId) }
+        val selectedRace = raceData.copy(categories = selected, courseMappings = emptyList())
+        val catalog = raceData.controls.groupBy { it.id }
+        selected.forEach { it.requireLiveloxAssignments(catalog) }
+        val resolved = ResolvedCourseProjection.courseInfos(selectedRace, infos)
+        val courses = selectedRace.iofCourses(resolved)
+        val definitions = courses.liveloxControlDefinitions(raceData.controls.associateBy { it.id }, resolved)
+
+        // Build station definitions from the selected visits before omitting the courses and assignments.
+        val exportedCourses = if (format == LiveloxCourseDataFormat.FULL_COURSES) courses else emptyList()
+        return LiveloxCoursePreview(
+            xml = writeCourseData(raceData, "Radio-Oracle", definitions, exportedCourses),
+            format = format,
+            stations = definitions.map { definition ->
+                val position = requireNotNull(definition.position)
+                LiveloxStation(definition.code, definition.name, position.latitude, position.longitude)
+            },
+            classes = courses.map { course ->
+                LiveloxClass(course.name, course.controls.map { LiveloxVisit(it.code, it.name, it.randomOrder) })
+            }
+        )
+    }
+
+    private fun EventCategoryData.liveloxCourseInfo(unlocked: Map<String, ProtectedCourseInfo>): ProtectedCourseInfo {
+        val secured = !category.encryptedCourseInfo.isNullOrBlank() || !category.encryptedIdealOrder.isNullOrBlank()
+        if (secured) {
+            return requireNotNull(unlocked[category.id]) { "Unlock the course geometry for ${category.name} before exporting." }
+        }
+        return requireNotNull(unlocked[category.id] ?: category.courseInfo) { "${category.name} has no saved course geometry." }
+    }
+
+    private fun EventCategoryData.requireLiveloxAssignments(catalog: Map<String, List<EventControl>>) {
+        val assignedIds = controlPoints.map { it.controlId }.ifEmpty { publicControlIds }
+        require(assignedIds.isNotEmpty()) { "${category.name} has no assigned controls." }
+        require(publicControlIds.isEmpty() || assignedIds.toSet() == publicControlIds.toSet()) {
+            "${category.name} has conflicting lists of assigned controls."
+        }
+        // The legacy IOF writer tolerates missing IDs and SI placeholders. For the selected export
+        // each saved visit must resolve to exactly one physical station before the writer runs.
+        assignedIds.distinct().forEach { id ->
+            val station = requireNotNull(catalog[id]?.singleOrNull()?.takeIf { id.isNotBlank() }) {
+                "${category.name} references a missing or ambiguous control ID."
+            }
+            require(station.siCode > 0) { "Assign a valid SI code to ${station.displayCourseLabel()} before exporting." }
+        }
+    }
+
+    private fun EventRaceData.iofCourses(infos: Map<String, ProtectedCourseInfo>): List<IofCategoryCourse> {
+        val controlsById = controls.associateBy { it.id }
+        return categories.sortedWith(compareBy({ it.category.order }, { it.category.name }))
+            .map { it.toIofCourse(this, controlsById, infos[it.category.id]) }
+    }
+
+    private fun writeCourseData(
+        raceData: EventRaceData,
+        creator: String,
+        controlDefinitions: List<IofControlDefinition>,
+        categoryCourses: List<IofCategoryCourse>
+    ): String = buildString {
+        append("""<?xml version="1.0" encoding="UTF-8"?>""")
+        append('\n')
+        append("""<CourseData xmlns="$IOF_NAMESPACE" iofVersion="3.0" creator="${creator.xmlEscaped()}">""")
+        append('\n')
+        appendEvent(raceData, parseRaceStart(raceData.race.startDateTimeIso))
+        append("  <RaceCourseData>\n")
+        controlDefinitions.forEach { control -> appendControlDefinition(control) }
+        categoryCourses.forEach { course -> appendCourse(course) }
+        categoryCourses.forEach { course -> appendClassCourseAssignment(course) }
+        append("  </RaceCourseData>\n")
+        append("</CourseData>\n")
     }
 
     fun entryList(raceData: EventRaceData, creator: String = "Radio-Oracle Desktop"): String {
@@ -288,6 +358,69 @@ object IofXmlExports {
             climbMeters = protectedCourseInfo?.climbMeters ?: category.climbMeters,
             controls = controls
         )
+    }
+
+    private fun List<IofCategoryCourse>.liveloxControlDefinitions(
+        catalog: Map<String, EventControl>,
+        infos: Map<String, ProtectedCourseInfo>
+    ): List<IofControlDefinition> {
+        val coursesByStation = flatMap { course ->
+            course.controls.map { it.controlId }.distinct().map { it to course.categoryId }
+        }.groupBy({ it.first }, { it.second })
+        val stations = coursesByStation.keys.map(catalog::getValue)
+        val ambiguousCode = stations.groupBy { it.siCode }.entries.firstOrNull { it.value.size > 1 }?.key
+        require(ambiguousCode == null) { "SI $ambiguousCode identifies more than one selected control." }
+        return buildList {
+            add(liveloxEndpoint(infos, ProtectedCourseObjectType.START, "S", "Start"))
+            stations.forEach { station ->
+                val assigningCourses = coursesByStation.getValue(station.id).map(infos::getValue)
+                val location = station.liveloxPosition(assigningCourses)
+                add(IofControlDefinition(station.siCode.toString(), station.displayCourseLabel(), "Control", location))
+            }
+            add(liveloxEndpoint(infos, ProtectedCourseObjectType.FINISH, "F", "Finish"))
+        }
+    }
+
+    private fun EventControl.liveloxPosition(infos: List<ProtectedCourseInfo>): IofGeoPosition {
+        // Check each assigning course so applied geometry in one course cannot hide conflicting legacy geometry in another.
+        val positions = infos.mapNotNull { info ->
+            val resolved = CourseControlResolver.resolve(this, listOf(info))
+            require(resolved.status in setOf(CourseResolutionStatus.MISSING, CourseResolutionStatus.RESOLVED)) {
+                resolved.explanation.orEmpty()
+            }
+            resolved.location?.let { IofGeoPosition.of(it.latitude, it.longitude, it.elevationMeters) }
+        }
+        val catalogPosition = IofGeoPosition.of(latitude, longitude, null)
+        return (positions.ifEmpty { listOfNotNull(catalogPosition) }).singleLiveloxPosition("SI $siCode")
+    }
+
+    private fun List<IofGeoPosition>.singleLiveloxPosition(label: String): IofGeoPosition {
+        require(isNotEmpty()) { "Missing or invalid coordinates for $label." }
+        val heights = mapNotNull { it.elevationMeters }.distinct()
+        require(distinctBy { it.latitude to it.longitude }.size == 1 && heights.size <= 1) {
+            "Selected courses have conflicting locations for $label."
+        }
+        return first().copy(elevationMeters = heights.singleOrNull())
+    }
+
+    private fun liveloxEndpoint(
+        infos: Map<String, ProtectedCourseInfo>,
+        role: ProtectedCourseObjectType,
+        code: String,
+        label: String
+    ): IofControlDefinition {
+        // This export defines one start and one finish. Distinct points need a future multi-start/finish model.
+        val positions = infos.values.flatMap { info ->
+            val endpoints = info.courseObjects.filter { it.type == role }
+            if (endpoints.isEmpty()) {
+                listOf(requireNotNull(if (role == ProtectedCourseObjectType.START) info.startPosition() else info.finishPosition()) {
+                    "Missing or invalid coordinates for $label."
+                })
+            } else {
+                endpoints.map { requireNotNull(it.toPosition()) { "Invalid coordinates for $label." } }
+            }
+        }
+        return IofControlDefinition(code, label, label, positions.singleLiveloxPosition(label))
     }
 
     private fun List<IofCategoryCourse>.controlDefinitions(

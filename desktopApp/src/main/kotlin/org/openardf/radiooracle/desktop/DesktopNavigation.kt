@@ -92,6 +92,7 @@ enum class DesktopNavAction {
     ReceiveFileFromAndroid,
     ExportCategoriesCsv,
     ExportIofCourseDataXml,
+    PreviewLiveloxExport,
     ExportControlsCsv,
     ExportCourseKmlKmz,
     ExportCourseGpx,
@@ -425,6 +426,12 @@ object DesktopNavigation {
                                     "Export IOF CourseData XML...",
                                     workflow,
                                     DesktopNavAction.ExportIofCourseDataXml
+                                ),
+                                action(
+                                    "setup.controls.preview-livelox-export",
+                                    "Preview Livelox Export...",
+                                    workflow,
+                                    DesktopNavAction.PreviewLiveloxExport
                                 ),
                                 action(
                                     "setup.controls.export-course-overlays",
@@ -1399,6 +1406,8 @@ object DesktopNavigation {
             "Use Export GPX to export control and route geometry as standard GPX. A password-locked ZIP is used only when the Race File is encrypted.",
         "setup.controls.import-iof-course-data" to
             "Use Import IOF CourseData XML to import one complete, schema-valid file containing all controls, courses, and category assignments for this race. A corrected re-import replaces the prior IOF course set after review.",
+        "setup.controls.preview-livelox-export" to
+            "Select classes and check their station locations on a georeferenced map before saving Livelox CourseData XML.",
         "setup.controls.export-iof-course-data" to
             "Use Export IOF CourseData XML to write schema-valid IOF CourseData from Radio-Oracle controls, courses, and course assignments.",
         "setup.controls.export-course-overlays" to

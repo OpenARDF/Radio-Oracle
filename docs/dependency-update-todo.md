@@ -93,14 +93,12 @@ Android while giving future desktop work a cleaner shared-code base.
 - Done: updated the exact jDeploy development-tool pin from 6.1.3 to 6.1.7 in
   a separate maintenance change. The local smoke now requests `install
   --native` explicitly to preserve native-app installation after jDeploy 6.1.5
-  changed plain `install` to npm-link mode. The update does not remove
-  jDeploy's deprecated `shelljs` 0.8, `glob` 7, or `inflight` transitives.
-- Keep the bundled launcher on exact `shelljs` 0.8.5 while the current 0.10
-  line resolves through vulnerable `braces` 3.0.3 and no patched `braces`
-  release exists. jDeploy already requires the compatible 0.8 line, and the
-  existing `brace-expansion` override keeps that line's glob dependency
-  patched. Re-evaluate the pin when ShellJS or `braces` publishes a safe
-  replacement; `npm audit` must remain at zero vulnerabilities.
+  changed plain `install` to npm-link mode.
+- The bundled launcher pins `shelljs` 0.10.0. The override for `jdeploy` 6.1.10
+  keeps its CLI on `shelljs` 0.9.2 in a separate dependency tree. Both versions
+  use `fast-glob`. The separate versions keep npm from deduplicating the
+  overridden CLI dependency into the bundled launcher. Recheck the override
+  when updating jDeploy. `npm audit` must remain at zero vulnerabilities.
 - Security exception: update Gradle 9.6.0 to 9.8.1 even though AGP 9.4 documents
   9.6 as its default. Gradle 9.6.0 is affected by
   [GHSA-mvvg-497x-hmj8](https://github.com/gradle/gradle/security/advisories/GHSA-mvvg-497x-hmj8),

@@ -48,8 +48,10 @@ import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
 import org.openardf.radiooracle.shared.event.ProtectedCourseObjectPoint
 import org.openardf.radiooracle.shared.event.ProtectedCourseObjectType
 import org.openardf.radiooracle.shared.event.PublicResultsPublicationStatus
+import org.openardf.radiooracle.shared.event.placementType
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -134,6 +136,149 @@ class IofXmlExportsTest {
         assertTrue(xml.contains("<CourseName>M21</CourseName>"))
         val validation = IofXmlValidator.validate(xml, IofXmlSchemaResource.loadBundledSchema())
         assertTrue(validation.valid, validation.errors.joinToString { it.message })
+    }
+
+    @Test
+    fun liveloxExportsOnlySelectedStationsInBothFormats() {
+        val race = liveloxClassicRace()
+        val selected = setOf("w21")
+        val full = liveloxXml(race, selected)
+        val controlsOnly = liveloxXml(race, selected, LiveloxCourseDataFormat.CONTROLS_ONLY)
+
+        // A Condes 11.0.1 comparison found omitted course stations in the global definitions.
+        // Inspect definitions directly because the IOF importer ignores unused definitions.
+        assertEquals(listOf("S", "32", "136", "F"), definedCodes(full))
+        assertEquals(definedCodes(full), definedCodes(controlsOnly))
+        assertTrue(full.contains("<ClassId>w21</ClassId>"))
+        assertFalse(full.contains("<ClassId>m21</ClassId>"))
+        assertTrue(full.contains("randomOrder=\"true\""))
+        assertFalse(controlsOnly.contains("<Course>"))
+        assertFalse(controlsOnly.contains("<ClassCourseAssignment>"))
+        assertFalse(controlsOnly.contains("randomOrder"))
+        assertFalse(full.contains("Alice"))
+        assertFalse(controlsOnly.contains("Alice"))
+        assertEquals(liveloxXml(race, setOf("m21", "w21")), liveloxXml(race, setOf("w21", "m21")))
+        assertEquals(listOf("S", "31", "32", "136", "F"), definedCodes(liveloxXml(race)))
+    }
+
+    @Test
+    fun liveloxPreviewUsesTheSameSelectedStationsAsItsXml() {
+        val race = liveloxClassicRace()
+        val selected = setOf("w21")
+        val preview = IofXmlExports.previewLiveloxCourseData(race, selected, LiveloxCourseDataFormat.CONTROLS_ONLY)
+
+        // A controls-only review still needs to show the per-class visits that produced the station union.
+        assertEquals(definedCodes(preview.xml), preview.stations.map { it.code })
+        assertEquals("W21", preview.classes.single().name)
+        assertEquals(listOf("32" to true, "136" to false), preview.classes.single().visits.map { it.code to it.anyOrder })
+        assertEquals(liveloxXml(race, selected, LiveloxCourseDataFormat.CONTROLS_ONLY), preview.xml)
+    }
+
+    @Test
+    fun liveloxDirectUploadChecksAlternateOrdersAndClassStationSets() {
+        val race = liveloxClassicRace()
+        val classes = setOf("m21", "w21")
+        val full = IofXmlExports.previewLiveloxCourseData(race, classes, LiveloxCourseDataFormat.FULL_COURSES)
+        val issue = full.directUploadIssues().single()
+        assertTrue(issue.contains("M21"))
+        assertFalse(issue.contains("W21"), "A solitary any-order visit does not provide an alternate order.")
+        assertTrue(full.xml.contains("randomOrder=\"true\""), "Local IOF export preserves the course design.")
+
+        val replay = IofXmlExports.previewLiveloxCourseData(race, classes, LiveloxCourseDataFormat.CONTROLS_ONLY)
+        assertTrue(replay.directUploadIssues().single().contains("different assignments"))
+        val shortReplay = IofXmlExports.previewLiveloxCourseData(race, setOf("w21"), LiveloxCourseDataFormat.CONTROLS_ONLY)
+        assertTrue(shortReplay.directUploadIssues().isEmpty())
+        assertEquals(listOf("S", "32", "136", "F"), shortReplay.stations.map { it.code })
+
+        val original = replay.classes.first()
+        val sharedStations = replay.copy(classes = listOf(
+            original, original.copy(name = "Second class", visits = original.visits.reversed())
+        ))
+        assertTrue(sharedStations.directUploadIssues().isEmpty())
+    }
+
+    @Test
+    fun liveloxKeepsRepeatedOrderedVisitsAndSingleStationDefinition() {
+        val race = liveloxClassicRace()
+        val data = race.categories.first()
+        val visits = listOf(0, 1, 0).mapIndexed { i, index -> data.controlPoints[index].copy(order = i + 1) }
+        val ordered = race.copy(race = race.race.copy(raceType = RaceType.ORIENTEERING),
+            categories = listOf(data.copy(controlPoints = visits)))
+
+        val xml = liveloxXml(ordered)
+
+        assertEquals(listOf("S", "31", "32", "F"), definedCodes(xml))
+        assertEquals(listOf("S", "31", "32", "31", "F"), visitCodes(xml))
+        assertFalse(xml.contains("randomOrder"))
+
+        val full = IofXmlExports.previewLiveloxCourseData(ordered, setOf(data.category.id), LiveloxCourseDataFormat.FULL_COURSES)
+        assertTrue(full.directUploadIssues().single().contains("repeat visits"))
+        val linear = ordered.copy(categories = listOf(data.copy(controlPoints = visits.dropLast(1))))
+        val linearPreview = IofXmlExports.previewLiveloxCourseData(linear, setOf(data.category.id), LiveloxCourseDataFormat.FULL_COURSES)
+        assertTrue(linearPreview.directUploadIssues().isEmpty())
+    }
+
+    @Test
+    fun liveloxKeepsSprintPassageAndBeaconFixedBetweenAnyOrderSections() {
+        val race = sprintRaceDataWithCourseControls()
+        val category = race.categories.single()
+        val fixture = race.copy(categories = listOf(withLiveloxGeometry(category, race.controls)))
+
+        val xml = liveloxXml(fixture)
+
+        assertEquals(listOf("S", "31", "137", "41", "136", "F"), visitCodes(xml))
+        val anyOrderVisits = Regex("""<CourseControl type="Control" randomOrder="true">\s*<Control>([^<]+)</Control>""")
+        assertEquals(listOf("31", "41"), anyOrderVisits.findAll(xml).map { it.groupValues[1] }.toList())
+    }
+
+    @Test
+    fun liveloxRequiresExplicitGeometryForLockedSelectedClass() {
+        val race = liveloxClassicRace()
+        val (long, short) = race.categories
+        val locked = short.copy(category = short.category.copy(encryptedCourseInfo = "protected", courseInfo = null))
+        val fixture = race.copy(categories = listOf(long, locked), courseMappings = listOf(short))
+
+        assertEquals(listOf("S", "31", "32", "136", "F"), definedCodes(liveloxXml(fixture, setOf("m21"))))
+        val error = assertFailsWith<IllegalArgumentException> { liveloxXml(fixture, setOf("w21")) }
+        assertTrue(error.message.orEmpty().contains("Unlock"))
+        val xml = IofXmlExports.previewLiveloxCourseData(
+            fixture, setOf("w21"), LiveloxCourseDataFormat.FULL_COURSES,
+            unlockedCourseInfoByCategoryId = mapOf("w21" to requireNotNull(short.category.courseInfo))
+        ).xml
+        assertEquals(listOf("S", "32", "136", "F"), definedCodes(xml))
+        assertFalse(xml.contains("protected"))
+    }
+
+    @Test
+    fun liveloxRejectsInvalidSelectionsAndAmbiguousStationIds() {
+        val race = liveloxClassicRace()
+        val duplicate = race.copy(controls = race.controls.map { if (it.siCode == 32) it.copy(siCode = 31) else it })
+        assertFailsWith<IllegalArgumentException> { liveloxXml(race, emptySet()) }
+        assertFailsWith<IllegalArgumentException> { liveloxXml(race, setOf("not-a-class")) }
+        assertFailsWith<IllegalArgumentException> { liveloxXml(duplicate) }
+        assertFailsWith<IllegalArgumentException> {
+            liveloxXml(race.copy(controls = race.controls.filterNot { it.siCode == 31 }))
+        }
+    }
+
+    @Test
+    fun liveloxRejectsBadStationPositionsAndDifferentStarts() {
+        val race = liveloxClassicRace()
+        val (long, short) = race.categories
+        fun altered(data: EventCategoryData, transform: (ProtectedCourseObjectPoint) -> ProtectedCourseObjectPoint?) =
+            data.copy(category = data.category.copy(courseInfo = requireNotNull(data.category.courseInfo).let {
+                it.copy(courseObjects = it.courseObjects.mapNotNull(transform))
+            }))
+
+        val missingStation = altered(long) { it.takeUnless { point -> point.id == "station-31" } }
+        assertFailsWith<IllegalArgumentException> { liveloxXml(race.copy(categories = listOf(missingStation, short))) }
+        val misplacedStation = altered(short) { if (it.id == "station-32") it.copy(latitude = 37.5) else it }
+        assertFailsWith<IllegalArgumentException> { liveloxXml(race.copy(categories = listOf(long, misplacedStation))) }
+        val movedStart = altered(short) {
+            if (it.type == ProtectedCourseObjectType.START) it.copy(latitude = 37.5) else it
+        }
+        val error = assertFailsWith<IllegalArgumentException> { liveloxXml(race.copy(categories = listOf(long, movedStart))) }
+        assertTrue(error.message.orEmpty().contains("Start"))
     }
 
     @Test
@@ -467,6 +612,51 @@ class IofXmlExportsTest {
         }
         return raceData.copy(categories = categories)
     }
+
+    private fun liveloxClassicRace(): EventRaceData {
+        val base = raceData(includeSecondCategory = true)
+        val stations = listOf(31, 32, 99, 136).map { code ->
+            val beacon = code == 136
+            eventControl(base.race.id, "station-$code", if (beacon) "Beacon" else "Fox $code",
+                if (beacon) "B" else code.toString(), code,
+                if (beacon) ControlPointType.BEACON else ControlPointType.CONTROL)
+        }
+        val categories = base.categories.map { data ->
+            val assigned = stations.filter { it.siCode == 32 || it.siCode == 136 || (it.siCode == 31 && data.category.id == "m21") }
+            val visits = assigned.mapIndexed { index, station ->
+                EventControlPoint("visit-${station.id}", data.category.id, station.siCode, station.type, index + 1, station.id)
+            }
+            // Keep one unassigned station in the saved geometry to exercise export filtering.
+            withLiveloxGeometry(data.copy(controlPoints = visits), stations)
+        }
+        return base.copy(categories = categories, controls = stations)
+    }
+
+    private fun withLiveloxGeometry(data: EventCategoryData, stations: List<EventControl>): EventCategoryData =
+        data.copy(category = data.category.copy(courseInfo = ProtectedCourseInfo(courseObjects = listOf(
+            protectedObject("start", "Start", ProtectedCourseObjectType.START, 37.1, -122.1, 10.0),
+            protectedObject("finish", "Finish", ProtectedCourseObjectType.FINISH, 37.11, -122.1, 10.0)
+        ) + stations.map { station ->
+            protectedObject(station.id, requireNotNull(station.publicLabel), station.type.placementType(),
+                37.1 + station.siCode / 10_000.0, -122.1, 10.0)
+        })))
+
+    private fun liveloxXml(
+        race: EventRaceData,
+        classes: Set<String> = race.categories.map { it.category.id }.toSet(),
+        format: LiveloxCourseDataFormat = LiveloxCourseDataFormat.FULL_COURSES
+    ): String {
+        val xml = IofXmlExports.previewLiveloxCourseData(race, classes, format).xml
+        val validation = IofXmlValidator.validate(xml, IofXmlSchemaResource.loadBundledSchema())
+        assertTrue(validation.valid, validation.errors.joinToString { it.message })
+        return xml
+    }
+
+    private fun definedCodes(xml: String): List<String> =
+        Regex("""<Id>([^<]+)</Id>""").findAll(xml).map { it.groupValues[1] }.toList()
+
+    private fun visitCodes(xml: String): List<String> =
+        Regex("""<Control>([^<]+)</Control>""").findAll(xml).map { it.groupValues[1] }.toList()
 
     private fun sprintRaceDataWithCourseControls(): EventRaceData {
         val original = raceData()
