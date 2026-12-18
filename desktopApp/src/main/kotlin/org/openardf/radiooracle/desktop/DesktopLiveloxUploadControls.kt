@@ -16,6 +16,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import java.net.URI
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -27,8 +28,21 @@ import org.openardf.radiooracle.shared.files.LiveloxEventImporter
 import org.openardf.radiooracle.shared.files.LiveloxEventUpload
 import org.openardf.radiooracle.shared.files.LiveloxImportStatus
 
+private data class LiveloxSubmission(
+    val review: DesktopLiveloxReview,
+    val importUrl: String,
+    val requestedPublication: String
+)
+
 @Composable
-internal fun LiveloxUploadControls(race: EventRace, reviewed: DesktopLiveloxReview?, openBrowser: (String) -> Unit) {
+internal fun LiveloxUploadControls(
+    race: EventRace,
+    reviewed: DesktopLiveloxReview?,
+    openBrowser: (String) -> Unit,
+    signIn: suspend (URI, (String) -> Unit) -> LiveloxEventImporter = { redirect, browser ->
+        DesktopLiveloxConnection().signIn(redirect, browser)
+    }
+) {
     val importId = remember(race.id) { liveloxImportId(race.id) }
     val redirect = remember { configuredLiveloxRedirect() }
     val scope = rememberCoroutineScope()
@@ -41,7 +55,7 @@ internal fun LiveloxUploadControls(race: EventRace, reviewed: DesktopLiveloxRevi
     var zone by remember(importId) { mutableStateOf(ZoneId.systemDefault().id) }
     var end by remember(importId) { mutableStateOf("") }
     var publication by remember(importId) { mutableStateOf("") }
-    var submittedPublication by remember(importId) { mutableStateOf<String?>(null) }
+    var submission by remember(importId) { mutableStateOf<LiveloxSubmission?>(null) }
 
     fun runAction(description: String, action: suspend () -> Unit) {
         failure = null
@@ -61,6 +75,7 @@ internal fun LiveloxUploadControls(race: EventRace, reviewed: DesktopLiveloxRevi
 
     suspend fun showStatus(newStatus: LiveloxImportStatus) {
         status = newStatus
+        if (newStatus !is LiveloxImportStatus.Pending) submission = null
         if (newStatus is LiveloxImportStatus.Linked) {
             withContext(Dispatchers.IO) { DesktopLiveloxEventLinks.remember(importId, newStatus) }
         }
@@ -69,6 +84,11 @@ internal fun LiveloxUploadControls(race: EventRace, reviewed: DesktopLiveloxRevi
     fun openLink(url: String) = runAction("Opening Livelox…") {
         withContext(Dispatchers.IO) { openBrowser(url) }
     }
+
+    // A status check can return a newer upload for this race. Only offer the link from this approved preview.
+    val pending = status as? LiveloxImportStatus.Pending
+    val currentSubmission = submission?.takeIf { it.review === reviewed && it.importUrl == pending?.importUrl }
+    val readyForBrowser = currentSubmission != null && pending?.validation?.errors?.isEmpty() == true
 
     Divider()
     Text("Livelox import", style = MaterialTheme.typography.subtitle2)
@@ -80,15 +100,14 @@ internal fun LiveloxUploadControls(race: EventRace, reviewed: DesktopLiveloxRevi
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(enabled = idle, onClick = {
                 runAction("Waiting for Livelox authorization in your browser…") {
-                    importer = DesktopLiveloxConnection().signIn(redirect, openBrowser)
+                    importer = signIn(redirect, openBrowser)
+                    submission = null
                 }
             }) { Text(if (session == null) "Sign in to Livelox…" else "Sign in again…") }
             OutlinedButton(enabled = session != null && idle, onClick = {
                 runAction("Checking the import…") { showStatus(requireNotNull(session).check(importId)) }
             }) { Text("Check import status") }
         }
-        val pending = status as? LiveloxImportStatus.Pending
-        val readyForBrowser = pending?.validation?.errors?.isEmpty() == true
         if (reviewed != null && status !is LiveloxImportStatus.Linked && !readyForBrowser) {
             Text("Livelox receives the reviewed map, world file and course XML for GPS replay. " +
                 "Use Radio-Oracle for official standings and splits.")
@@ -112,10 +131,12 @@ internal fun LiveloxUploadControls(race: EventRace, reviewed: DesktopLiveloxRevi
                         val upload = LiveloxEventUpload(importId, race.name, schedule, reviewed.courses, reviewed.map,
                             reviewed.imageBytes, reviewed.worldFileText)
                         status = null
-                        submittedPublication = null
+                        submission = null
                         val uploaded = requireNotNull(session).upload(upload)
-                        // Keep the requested time with this upload, independent of subsequent edits to the form.
-                        submittedPublication = requestedPublication.takeIf { uploaded is LiveloxImportStatus.Pending }
+                        // Record the preview captured at upload time, even if it changed during the request.
+                        if (uploaded is LiveloxImportStatus.Pending) {
+                            submission = LiveloxSubmission(reviewed, uploaded.importUrl, requestedPublication)
+                        }
                         showStatus(uploaded)
                     }
                 }
@@ -127,13 +148,17 @@ internal fun LiveloxUploadControls(race: EventRace, reviewed: DesktopLiveloxRevi
         null -> Unit
         LiveloxImportStatus.Missing -> Text("There is no import for this race in the signed-in Livelox account.")
         is LiveloxImportStatus.Pending -> {
-            current.validation.errors.forEach { Text(it, color = MaterialTheme.colors.error) }
-            current.validation.warnings.forEach { Text("Livelox warning — $it") }
-            if (current.validation.errors.isEmpty()) {
+            if (currentSubmission == null) {
+                Text("Review and upload the current files to continue in Livelox.")
+            } else {
+                current.validation.errors.forEach { Text(it, color = MaterialTheme.colors.error) }
+                current.validation.warnings.forEach { Text("Livelox warning — $it") }
+            }
+            if (readyForBrowser) {
                 Text("Choose Create new event in Livelox. Before saving, review Publishing time and Searchability.")
                 Text("For a specific publishing time, choose Publish at another time and enter the date and time in Livelox. " +
                     "Livelox may default to an earlier time.")
-                submittedPublication?.let { Text("Requested publishing time in the event time zone is $it.") }
+                Text("Requested publishing time in the event time zone is ${currentSubmission.requestedPublication}.")
                 Text("For an unlisted event, clear Show the event in the event list. " +
                     "After saving, return here and choose Check import status.")
                 Button(enabled = progress == null, onClick = { openLink(current.importUrl) }) {

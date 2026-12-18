@@ -39,7 +39,7 @@ plugins {
     alias(libs.plugins.crashlytics) apply false
 }
 
-ext.radioOracleVersion = "1.0.58"
+ext.radioOracleVersion = "1.0.59"
 
 subprojects {
     tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {
