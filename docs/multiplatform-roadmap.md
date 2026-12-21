@@ -1067,13 +1067,48 @@ Let organizers select a club event, check registration counts, and create or
 update competitor lists for one race or several races in a Race Series on
 desktop and Android.
 
+#### Implementation Order
+
+Start with the WordPress registration plugin. Both Radio-Oracle clients
+will use its API for all registration requests. Limit direct Ecwid API work
+to building and verifying the plugin. Skip a standalone Ecwid prototype
+and keep Ecwid credentials off race-day devices.
+
+1. Define a read-only API for event selection, registration counts and
+   entries. Keep the format independent of the storefront so other providers
+   can use the same interface.
+2. Implement the plugin on an isolated WordPress site with Ecwid as the
+   first provider. Call the [Orders API](https://docs.ecwid.com/api-reference/rest-api/orders/search-orders)
+   from the server. Keep Ecwid's WordPress shopping cart plugin optional
+   so a club can use its existing storefront.
+3. Verify the plugin's event permissions, field mapping and counts against
+   synthetic orders in the development store using the BOK cases below.
+4. Connect desktop and Android to the plugin, reuse the import review
+   workflow and test refresh and offline operation before a live club trial.
+
+#### Ecwid Development Store
+
+On December 21, 2026, Ecwid approved OpenARDF's **BOK Test Store** for
+testing only. It is separate from the club's production store.
+
+- The complimentary Business plan runs through **June 20, 2027**. A reminder
+  is set for **May 20, 2027** to request renewal and repeat verification
+  with Ecwid API Support.
+- The **Radio-Oracle** custom app is installed in Ecwid. After reinstalling
+  it with only `read_orders` selected, we verified that Ecwid also grants
+  [`read_store_profile`](https://github.com/Ecwid/ecwid-api-docs/blob/master/includes/_authentication.md#access-scopes)
+  automatically. Neither permission allows writes.
+- The standalone storefront has sample products and manual payment enabled.
+  Use fictitious orders without collecting money or copying customer records.
+  Building the WordPress plugin, retrieving orders through it and testing
+  the full competitor import are still pending.
+
 #### WordPress Plugin And Access
 
-- Build a WordPress plugin with a read-only registration API. Support Ecwid
-  first through its [Orders API](https://docs.ecwid.com/api-reference/rest-api/orders/search-orders).
-  Keep the Ecwid token on the server. Return only the fields needed for race
-  management and exclude unrelated purchases, vehicle details, and waiver
-  signatures. Use the same registration interface for future storefronts.
+- Keep the Ecwid token on the server. The [order permission](https://docs.ecwid.com/develop-apps/app-settings)
+  covers the whole store. Filter by authorized event before returning any
+  counts or entries. Return only the fields needed for race management and
+  exclude unrelated purchases, vehicle details, and waiver signatures.
 - Support sites where [Wordfence disables WordPress application passwords](https://www.wordfence.com/help/firewall/brute-force/).
   Let an authorized organizer use the plugin to pair a Radio-Oracle device
   with a specific event over HTTPS without changing site security settings.
@@ -1130,12 +1165,11 @@ Count race selections before applying payment or check-in rules.
   pending payments, partial refunds, and incomplete responses. Verify that
   access ends on expiry or revocation and that a token issued for one event
   cannot retrieve registrations for another event.
-- Before a live trial, confirm that the club's
-  [Ecwid plan](https://support.ecwid.com/hc/en-us/articles/207100729-Ecwid-plans-and-features)
-  includes REST API access and that a dedicated app can be restricted to
-  [`read_orders`](https://docs.ecwid.com/develop-apps/app-settings).
-  Compare the API's item identifiers, options, variations, and counts with
-  the admin records. These checks remain open.
+- BOK confirmed that it uses the [Business plan](https://support.ecwid.com/hc/en-us/articles/207100729-Ecwid-plans-and-features),
+  which includes REST API access. Before a live trial, obtain club approval
+  and have the store owner configure a separate read-only app. Verify the
+  installed permissions and compare the order item identifiers, options,
+  variations, and counts retrieved through the plugin with BOK's records.
 
 ### Livelox Event Export And Integration
 
