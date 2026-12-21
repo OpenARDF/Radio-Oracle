@@ -8,6 +8,12 @@ Download the latest desktop release:
 
 License: MIT. See [LICENSE](LICENSE).
 
+**Running a race?** Follow [From launch to results](docs/race-day-workflow.md)
+for the recommended setup order, what unlocks each menu, and how to review
+and publish results on desktop and Android. For a step-by-step desktop
+checklist, choose [Practice](docs/race-day-checklists.md#practice) or
+[Championships](docs/race-day-checklists.md#championships).
+
 ## What It Does
 
 Radio-Oracle is intended to help organizers:
@@ -35,7 +41,7 @@ The project currently includes:
 
 - Android race-day workflows for SPORTident readout, results, printing, and live
   results
-- a desktop Race File editor for `.rom.json` race data
+- a desktop Race File editor for `.json` and `.rom.json` race data
 - desktop import/export tools for categories, competitors, starts, readouts,
   results, Android-compatible JSON, IOF XML, ARDF JSON, KML/KMZ controls, and
   course analysis artifacts
