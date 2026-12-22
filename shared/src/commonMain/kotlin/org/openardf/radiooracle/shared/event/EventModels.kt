@@ -262,7 +262,9 @@ data class EventCompetitor(
     val email: String = "",
     val cellPhone: String = "",
     val usaChampEligible: Boolean? = null,
-    val region2ChampEligible: Boolean? = null
+    val region2ChampEligible: Boolean? = null,
+    // Link this race entry without overloading the IOF Person ID or storing access credentials.
+    val registrationLink: RegistrationLink? = null
 ) {
     init {
         require(preferredStartGroup == null || preferredStartGroup in 1..3) {

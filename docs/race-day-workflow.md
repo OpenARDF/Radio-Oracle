@@ -95,6 +95,9 @@ prompted, then verify every race in **Review New Competition**. Choose
 If registrations arrive first, **Race File → Import EventReg Website...** or
 **Import Google Sheet...** can create Race Files. Review the same fields in
 each one. Use **Competitors → Import** to update an existing roster.
+For a club using the registration plugin, follow the
+[WordPress import guide](wordpress-registration.md) to review and approve
+additions to one race or a series.
 
 ### Choose the competition type
 

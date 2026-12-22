@@ -46,6 +46,7 @@ dependencies {
     implementation(project(":shared"))
     implementation(compose.desktop.currentOs)
     implementation(libs.jserialcomm)
+    implementation(libs.java.keyring)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.zip4j)
     implementation(libs.zxing.core)
@@ -844,9 +845,10 @@ tasks.register("desktopSportIdentNativeOwnerRestoreProposal", JavaExec) {
 }
 
 // Opt-in real-terrain acceptance can reproduce older snapshots retaining every venue grid.
+// The opt-in WordPress test receives only a file path, never a credential.
 // Ordinary synthetic unit tests keep Gradle's normal heap limit.
 tasks.withType(Test).configureEach {
-    ["iofRegressionRace", "iofRegressionXml"].each { name ->
+    ["iofRegressionRace", "iofRegressionXml", "wordpressLabToken"].each { name ->
         if (providers.gradleProperty(name).isPresent()) {
             systemProperty "radiooracle.${name}", providers.gradleProperty(name).get()
         }

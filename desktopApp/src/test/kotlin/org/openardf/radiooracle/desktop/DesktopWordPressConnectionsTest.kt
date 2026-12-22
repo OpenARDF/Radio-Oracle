@@ -1,0 +1,74 @@
+// MIT License - Copyright (c) 2026 OpenARDF contributors
+package org.openardf.radiooracle.desktop
+
+import java.util.UUID
+import java.util.prefs.Preferences
+import org.junit.Assert.*
+import org.junit.Test
+
+class DesktopWordPressConnectionsTest {
+    private val url = "https://example.invalid/club"
+    private val token = "c".repeat(64)
+
+    @Test
+    fun bindsTheRememberedTokenToOneAddressAndForgetsIt() {
+        val prefs = Preferences.userRoot().node("test-" + UUID.randomUUID())
+        val secrets = mutableMapOf<String, String>()
+        val vault = object : RosterVault {
+            override fun read(account: String) = secrets.getValue(account)
+            override fun save(account: String, token: String) { secrets[account] = token }
+            override fun delete(account: String) { secrets.remove(account) }
+        }
+        try {
+            val settings = WordPressConnections(prefs, vault)
+            assertEquals(token, settings.resolve(url, token))
+            assertTrue(secrets.isEmpty())
+            assertTrue(prefs.keys().isEmpty())
+            settings.remember(url, token)
+            assertEquals(token, secrets.values.single())
+            assertEquals(listOf(url), prefs.keys().map { prefs.get(it, "") })
+            val reopened = WordPressConnections(prefs, vault)
+            assertEquals(token, reopened.resolve(url, ""))
+            assertThrows(WordPressFailure::class.java) { reopened.resolve("$url/other", "") }
+            reopened.disconnect()
+            assertTrue(secrets.isEmpty())
+            assertEquals("", settings.address)
+        } finally {
+            prefs.removeNode()
+        }
+    }
+
+    // Never prompt for a keyring during a normal build. A disposable item checks the actual
+    // native backend without accessing any configured site or an existing account.
+    @Test
+    fun nativeKeyringRoundTrip() {
+        org.junit.Assume.assumeTrue(System.getenv("RADIO_ORACLE_KEYRING_SMOKE") == "1")
+        val account = "smoke-" + UUID.randomUUID()
+        val value = UUID.randomUUID().toString()
+        SystemRosterVault.save(account, value)
+        try {
+            assertTrue(SystemRosterVault.read(account) == value)
+        } finally {
+            SystemRosterVault.delete(account)
+        }
+        assertThrows(com.github.javakeyring.PasswordAccessException::class.java) { SystemRosterVault.read(account) }
+    }
+
+    @Test
+    fun neverFallsBackToPreferencesWhenKeyringUnavailable() {
+        val prefs = Preferences.userRoot().node("test-" + UUID.randomUUID())
+        val broken = object : RosterVault {
+            override fun read(account: String): String = error(token)
+            override fun save(account: String, token: String) = error(token)
+            override fun delete(account: String) = error(token)
+        }
+        try {
+            val connection = WordPressConnections(prefs, broken)
+            val error = assertThrows(WordPressFailure::class.java) { connection.remember(url, token) }
+            assertFalse(error.toString().contains(token))
+            assertTrue(prefs.keys().isEmpty())
+        } finally {
+            prefs.removeNode()
+        }
+    }
+}

@@ -1093,14 +1093,38 @@ and keep Ecwid credentials off race-day devices.
    reads the [Ecwid Orders API](https://docs.ecwid.com/api-reference/rest-api/orders/search-orders)
    on the server. It provides manual field mapping, a registration preview
    and read-only event access. Ecwid's WordPress shopping cart remains optional.
-2. **0.2.0 mapping.** Build the organizer workflow below and test multiple
-   BOK-style forms on the isolated site. Include foot-only and mixed entries.
-3. **0.3.0 contract review.** Compare equivalent orders across stores and
-   verify a provider-independent API for events, summaries and entries.
-   Cover corrections, refunds, authorization and unknown formats.
-4. **Desktop, then Android.** Reuse the import review workflow and shared
-   validation. Test format warnings, refresh and offline operation before a
-   live club trial. See [Traditional Orienteering Support](#traditional-orienteering-support).
+2. **0.2.0 mapping, merged.** Reusable mappings support foot-only and mixed
+   entries. Separate organizer access protects private check-in information.
+3. **0.3.0 snapshots, merged.** The [v1 contract](https://github.com/OpenARDF/Radio-Oracle-Registration/blob/Development1/docs/api-v1.md)
+   defines event access, counts, complete snapshots, registration IDs,
+   revisions, payment states and independent warnings per selection.
+4. **0.3.1 Gray Owl replay, verified.** Both rental answers can be mapped.
+   The isolated WordPress site reproduced all 18 anonymized participants on
+   17 zero-dollar orders. All entered a foot course and seven also entered
+   both 80m and radio Sprint. The 32 selections include two SI rentals and
+   two receiver rentals across the 18 people. Seven people need SI numbers.
+   One order is pending. No production orders were changed.
+
+#### Radio-Oracle Client Milestones
+
+1. **Desktop import, verified in the Gray Owl lab.** Use the
+   [desktop import guide](wordpress-registration.md) to connect with an
+   event roster token, preview registrations and map selections to existing
+   Race Files. The operator approves each addition. Unsupported selections
+   stay visible. Each imported competitor retains a registration ID within
+   that race. The lab produced seven competitors in each radio race and 18
+   in a prepared foot Race File. All 32 links survived offline reopening.
+   A repeat import proposed no duplicates. Tests cover denied access and
+   incomplete responses. See [Traditional Orienteering Support](#traditional-orienteering-support).
+2. **Reconciliation.** Review corrections, missing entries, replacements,
+   cancellations and refunds before applying changes. Add optional polling
+   after manual refresh reliably preserves race-day edits and results.
+3. **Organizer check-in.** Add the separately authorized private view and
+   controlled offline storage described below.
+4. **Android.** Reuse the shared snapshot, identity, validation and import
+   rules. Verify Race File transfers and device-specific credential storage.
+5. **Club staging trial.** With BOK approval, verify HTTPS, event scope,
+   actual field mappings and count reconciliation on a controlled site.
 
 #### Ecwid Development Store
 
@@ -1118,7 +1142,8 @@ testing only. It is separate from the club's production store.
   Use fictitious orders without collecting money or copying customer records.
   Four zero-dollar orders returned five participants, four radio competitors,
   three selections each for 80m and radio Sprint, and one missing SI number
-  through the local plugin. Full competitor import is still pending.
+  through the local plugin. Keep this small case alongside the mixed
+  orienteering and Gray Owl fixtures for regression testing.
 
 #### WordPress Plugin And Access
 
