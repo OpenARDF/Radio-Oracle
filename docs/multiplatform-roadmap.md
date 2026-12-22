@@ -660,9 +660,24 @@ mid-term goal on Android and desktop.
   setup through save/reopen, real-card readout, corrections, printing, and export.
   Exercise representative club-event data and record field acceptance before
   describing traditional orienteering as supported for race-day use.
-- Treat score-orienteering, relays, forked courses, and mass/chasing starts as
-  separately scoped extensions after the individual ordered-course foundation
-  is stable; do not imply that the initial milestone supports every discipline.
+
+#### Additional Foot Orienteering Formats
+
+- Support individual foot Sprint as an ordered course with its own format
+  identifier. Keep Sprint A and Sprint B distinct when one participant runs
+  both. Never apply radio Sprint loop, band or transmitter rules to foot Sprint.
+- Add Score-O with unordered controls, point values, time limits, configurable
+  overtime penalties and ties. Test two durations in the same event, mass starts,
+  repeat punches and invalid controls. Verify scores through readout, corrections,
+  results, print and export on both platforms.
+- Evaluate Memory-O, team Score-O, relays, forked courses and chasing starts
+  separately. Preserve their registration selections before scoring is available.
+- In desktop and Android registration review, compare each requested format
+  with the target Race File and the client's supported formats. Warn by race,
+  show affected entries and keep unsupported choices pending. Permit supported
+  selections from the same entry to proceed independently. Never substitute a
+  radio race, discard a foot entry or change a Race File to force a match.
+  Retest pending choices after an upgrade without duplicating earlier imports.
 
 ### Shared Race Services
 
@@ -1074,17 +1089,18 @@ will use its API for all registration requests. Limit direct Ecwid API work
 to building and verifying the plugin. Skip a standalone Ecwid prototype
 and keep Ecwid credentials off race-day devices.
 
-1. Define a read-only API for event selection, registration counts and
-   entries. Keep the format independent of the storefront so other providers
-   can use the same interface.
-2. Implement the plugin on an isolated WordPress site with Ecwid as the
-   first provider. Call the [Orders API](https://docs.ecwid.com/api-reference/rest-api/orders/search-orders)
-   from the server. Keep Ecwid's WordPress shopping cart plugin optional
-   so a club can use its existing storefront.
-3. Verify the plugin's event permissions, field mapping and counts against
-   synthetic orders in the development store using the BOK cases below.
-4. Connect desktop and Android to the plugin, reuse the import review
-   workflow and test refresh and offline operation before a live club trial.
+1. **0.1.0 preview, tested locally.** The [WordPress plugin](https://github.com/OpenARDF/Radio-Oracle-Registration)
+   reads the [Ecwid Orders API](https://docs.ecwid.com/api-reference/rest-api/orders/search-orders)
+   on the server. It provides manual field mapping, a registration preview
+   and read-only event access. Ecwid's WordPress shopping cart remains optional.
+2. **0.2.0 mapping.** Build the organizer workflow below and test multiple
+   BOK-style forms on the isolated site. Include foot-only and mixed entries.
+3. **0.3.0 contract review.** Compare equivalent orders across stores and
+   verify a provider-independent API for events, summaries and entries.
+   Cover corrections, refunds, authorization and unknown formats.
+4. **Desktop, then Android.** Reuse the import review workflow and shared
+   validation. Test format warnings, refresh and offline operation before a
+   live club trial. See [Traditional Orienteering Support](#traditional-orienteering-support).
 
 #### Ecwid Development Store
 
@@ -1100,8 +1116,9 @@ testing only. It is separate from the club's production store.
   automatically. Neither permission allows writes.
 - The standalone storefront has sample products and manual payment enabled.
   Use fictitious orders without collecting money or copying customer records.
-  Building the WordPress plugin, retrieving orders through it and testing
-  the full competitor import are still pending.
+  Four zero-dollar orders returned five participants, four radio competitors,
+  three selections each for 80m and radio Sprint, and one missing SI number
+  through the local plugin. Full competitor import is still pending.
 
 #### WordPress Plugin And Access
 
@@ -1124,12 +1141,20 @@ testing only. It is separate from the club's production store.
   registration window. Filter by order placement time and inspect each line
   item. Include all product variations even when their SKUs differ. Continue
   checking for later corrections and refunds after registration closes.
-- Let organizers map product options and input fields to races and
-  [competitor fields](competitor-csv.md). Support a single course selector
-  or independent race choices, variations in contact field labels, and a
-  single full-name field. Flag ambiguous names and group entries for review.
-  Distinguish SI card rental from receiver rental. Accept missing SI numbers
-  and flag them for check-in.
+- Let the store administrator and organizer choose observed product fields
+  and choice values or enter labels before any orders exist. Save reusable
+  mapping templates with event-specific overrides. Exclude orders, identifiers,
+  credentials and personal details from templates. Detect renamed fields and
+  unknown choices. Show a preview and require review before applying changes.
+- Map participant fields to [competitor fields](competitor-csv.md). Support
+  split and full names. Flag ambiguous names, groups, duplicate SI numbers,
+  missing cards and rental conflicts. Keep receiver and SI rentals separate.
+- Distinguish the race instance, format, physical course and competitor category.
+  Several categories can share a course. Translate a store choice into one or
+  more selections without inferring discipline from a label such as Sprint.
+  Keep foot-only competitors in the roster. Count people separately from
+  selections and include format warnings in the preview and API. Let the local
+  operator confirm target races and categories before applying any changes.
 - Report orders, registration entries, identifiable participants, and
   per-race selections separately. Show payment status alongside each entry
   so the organizer can review pending payments and annual-pass entries.
@@ -1148,6 +1173,18 @@ testing only. It is separate from the club's production store.
   and Android. Keep storefront-specific field handling in the plugin.
 
 #### Backwoods Orienteering Klub (BOK) Proof Of Concept
+
+Use public forms as models for synthetic products. Keep the production store
+read-only and leave out waivers, vehicles and companion names.
+
+- [Gray Owl](https://backwoodsok.org/store/Gray-Owl-Radio-O-%26-Expert-Orienteering-December-12-2026-p879927345)
+  uses separate color-course and radio choices. Test foot-only, radio-only
+  and combined entries with distinct SI and receiver rental labels.
+- [Lake Crabtree](https://backwoodsok.org/lake-crabtree-open-sprints-june-7-2026)
+  offered one or both foot Sprints and a separate Memory-O challenge.
+- [Eno River Score-O](https://backwoodsok.org/store/Eno-River-Fews-Ford-Score-O-December-6-2026-p880200829)
+  uses a course selector and offers two-hour and four-hour events. Preserve
+  the duration and flag unsupported scoring without losing the registration.
 
 The club's Ecwid administration screens provided these counts. Use synthetic
 orders to reproduce them without storing personal data in the repository.
