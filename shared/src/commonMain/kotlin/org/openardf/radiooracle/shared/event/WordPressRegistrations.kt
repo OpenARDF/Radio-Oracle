@@ -85,8 +85,10 @@ object WordPressRegistrations {
     }
 
     // The registrations response is authoritative. A second summary request could see newer orders.
-    fun roster(text: String, expectedId: String): RegistrationRoster {
-        val roster = json.decodeFromString<RegistrationRoster>(text)
+    fun roster(text: String, expectedId: String): RegistrationRoster =
+        validate(json.decodeFromString<RegistrationRoster>(text), expectedId)
+
+    fun validate(roster: RegistrationRoster, expectedId: String): RegistrationRoster {
         with(roster) {
             require(version == 1 && event.valid() && event.id == expectedId && complete)
             require(snapshotId.isNotBlank() && retrievedAt.isNotBlank() && count == entries.size)

@@ -9,7 +9,7 @@ import org.openardf.radiooracle.shared.event.RegistrationRoster
 import org.openardf.radiooracle.shared.event.WordPressRegistrations
 
 /** Only these messages may leave the transport. Parse exceptions can contain the whole response. */
-internal class WordPressFailure(message: String) : Exception(message)
+internal class WordPressFailure(message: String, val denied: Boolean = false) : Exception(message)
 
 internal class DesktopWordPressClient(address: String, private val token: String) {
     private val endpoint: String
@@ -68,7 +68,7 @@ internal class DesktopWordPressClient(address: String, private val token: String
             connection.setRequestProperty("Accept", "application/json")
             when (connection.responseCode) {
                 200 -> Unit
-                401, 403 -> throw WordPressFailure("Access denied. Check the event token or issue a new one.")
+                401, 403 -> throw WordPressFailure("Access denied. Check the event token or issue a new one.", denied = true)
                 in 300..399 -> throw WordPressFailure("Use the final site URL. Redirects are disabled.")
                 else -> throw WordPressFailure("Registration service unavailable. Check the site and try again.")
             }

@@ -1,7 +1,7 @@
 # Import competitors from WordPress
 
-Use the desktop app to add approved registrations to an existing Race File or
-Race Series. The [Radio-Oracle Registration plugin](https://github.com/OpenARDF/Radio-Oracle-Registration)
+Use the desktop app to add registrations and review changes in an existing
+Race File or Race Series. The [Radio-Oracle Registration plugin](https://github.com/OpenARDF/Radio-Oracle-Registration)
 handles the store connection and translates the club's field names.
 
 ## Connect
@@ -31,25 +31,71 @@ computers. Neither action deletes competitors already in a Race File.
 - Choose a compatible Race File for each race you want to import. Check the
   format and band. An unsupported selection or a race without a suitable file
   stays visible. Other selections for that participant can still be imported.
-- Check each name, club, SI number, rentals and payment status. Resolve
-  conflicting cards, group quantities and incomplete names before importing.
-  Pending payments and missing SI numbers require your judgment.
-- Confirm the category and gender. An exact category name can suggest an
-  existing category. A physical course such as Blue stays separate. The
-  roster has no gender field. Choose a gender when the category leaves it
-  open. You can leave a category unassigned and finish setup before the draw.
-- Check each addition. Changing its category, gender or destination clears
-  the affected approval. **Cancel** leaves the competitor lists untouched.
-  **Add selected** makes a rollback backup for each affected race. It saves
-  the selected series members together. For a standalone race, save the
-  updated Race File yourself.
+- **Practice** includes new participants automatically in the batch. They
+  need a paid registration, one named participant, a valid available SI
+  number or a rental, a clear category match and no warnings. There is no
+  Add checkbox for these rows. The same rule applies to late registrations.
+- **Championships and all other levels** require you to check each new
+  participant. The level comes from the destination Race File. Changing
+  destinations clears earlier decisions and recalculates the additions.
+- **Review exceptions** such as pending payments, missing SI numbers without
+  rentals, matching names, possible replacements and unclear categories.
+  Resolve conflicting cards, group quantities and incomplete names before
+  importing. Approve corrections to existing competitors separately at every level.
 
-Reopen the import to check for new registrations. A registration ID links
-one person to each race they entered. Repeating the import marks linked
-entries as already imported or changed. Review changes manually. An empty
-or failed retrieval cannot remove a competitor. Saved lists work offline.
-Automatic updates, private organizer details and Android import are planned
-in [later phases](multiplatform-roadmap.md#radio-oracle-client-milestones).
+The roster has no gender field. A named category supplies its configured
+setting. When a Practice registration omits the category and the race has
+just one category set to Open, Radio-Oracle uses it. Open requires no gender
+selection in Practice. The Race File still stores a gender, so the dialog
+shows the category's editable default. A physical course such as Blue stays
+separate. Changing a category or gender clears a manual approval.
+
+**Apply** imports the batch and makes a rollback backup for each affected
+race. **Cancel** leaves the competitor lists untouched. Radio-Oracle saves
+the selected series members together. Save standalone Race Files yourself.
+
+## Refresh and review changes
+
+Reopen **Import Competitors from WordPress...** to fetch a new roster, or
+use **Refresh now** in an open review. A saved registration ID identifies
+the same entrant in each race. Radio-Oracle recognizes previously linked
+Race Files even when a race no longer appears in WordPress. **Show unchanged**
+expands entries that have already been reviewed at their current revision.
+
+If data changes during review, **Review latest** opens the new list and
+clears earlier approvals. Until then, you can read the previous list but
+cannot apply it. A failed or incomplete refresh keeps the last good list
+and blocks changes until a successful refresh. Saved races work offline.
+
+| What you see | What to do |
+| --- | --- |
+| Updated registration | Check the first name, last name, club or unassigned SI details you want to change. Then approve the row. Unchecked fields keep their local values. |
+| Keep race-day edit | The local value differs from the last reviewed source. Use the competitor editor if a correction is still needed. An assigned SI number or a readout also protects the card. |
+| Possible replacement | A line disappeared and another appeared on the same order. Confirm the person before linking the new line. A family order can have several candidates. Add separately only for a distinct entrant. |
+| Cancelled, refunded or other payment issue | Check with the organizer. Marking it reviewed records the revision and keeps the competitor. A refund can concern a different person on the order. |
+| Missing or no longer entered | Verify the registration and race mapping. Even a complete empty response leaves the roster intact. |
+| Older import | Phase 1 links lack field and order comparisons. Verify the data, mark it reviewed and save to establish the reference for future refreshes. Until then, check differences manually. |
+
+**Apply** records the reviewed revision, requested course and rental
+information. Category changes require separate review in the local race.
+Registration review preserves category assignments, gender, start times,
+race numbers, results and punches. Recheck the totals and save standalone
+edits before closing the race.
+
+### Optional polling
+
+**Polling off** is the default. Choose an interval of 1, 5, 15 or 30 minutes
+to keep checking while working in the open race. Close the dialog with
+**Cancel** to discard approvals and leave enabled polling running. The
+status line shows the last successful check and flags changes. Reopen the
+import to review them. A timer never applies changes.
+
+Choose **Polling off** to stop the timer, or **Stop and disconnect session**
+to clear the in-memory roster and token. Changing the open race or closing
+the app also ends the session. Access denial stops polling. To remove a
+remembered token as well, use **Disconnect** on the connection screen.
+Organizer-only information and Android import remain
+[later phases](multiplatform-roadmap.md#radio-oracle-client-milestones).
 
 ## Reproduce the Gray Owl test
 
@@ -58,12 +104,27 @@ anonymized Gray Owl fixture. Save a temporary roster token in a private file
 outside the checkout. Run `just wordpress-lab /path/to/private-token-file`.
 Revoke the grant in WordPress and remove the temporary file afterward.
 
-The test checks two independent reads, creates three practice races, saves
-the additions and reopens them offline. It writes a prepared and an imported
-`.roseries` file under `desktopApp/build/reports/wordpress-lab/`. Use copies
-for evaluation. They contain a placeholder control, an Open category and
-fictional gender assignments. The prepared foot race allows roster testing
-while desktop creation of a new foot race remains unavailable.
+The test verifies two independent reads and uses a third live read to
+refresh a simulated earlier roster. It advances the polling timer in the
+test. No order changes are needed. It writes four `.roseries` files under
+`desktopApp/build/reports/wordpress-lab/`. Use copies for evaluation.
+
+- **Prepared** and **Imported** show the original import and offline reopen.
+  With no individual approvals, Practice includes 4 Classic, 4 Sprint and
+  11 foot entries. The other 13 race entries require review. The same
+  registrations in championship races add zero without approval.
+- **Before refresh** has 31 race entries. Daisy is absent, Birch has an
+  earlier line ID and Fern has an old club, a local surname and SI card 654321.
+- **After refresh** has 32 entries. Practice automatically includes Daisy
+  in foot orienteering when the operator applies the batch.
+  Birch keeps the existing competitor ID and Fern keeps the local surname
+  and card in all three races. A repeat review proposes no changes.
+
+The lab uses a placeholder control, an Open category and fictional gender
+assignments. The prepared foot race allows roster testing while desktop
+creation of a new foot race remains unavailable. Additional in-memory cases
+cover a cancelled order, a partial refund, a missing participant and a
+dropped Sprint selection.
 
 | Gray Owl measurement | Expected |
 | --- | ---: |

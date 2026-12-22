@@ -2,6 +2,7 @@
 package org.openardf.radiooracle.desktop
 
 import java.nio.file.Files
+import kotlinx.coroutines.runBlocking
 import java.nio.file.Path
 import org.junit.Assert.*
 import org.junit.Rule
@@ -9,6 +10,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.openardf.radiooracle.shared.domain.ControlPointType
 import org.openardf.radiooracle.shared.domain.RaceBand
+import org.openardf.radiooracle.shared.domain.RaceLevel
 import org.openardf.radiooracle.shared.domain.RaceType
 import org.openardf.radiooracle.shared.event.*
 
@@ -44,7 +46,7 @@ class DesktopWordPressImportTest {
         return DesktopWordPressImport(targets, manifest)
     }
 
-    // Only these fictional test races use generated gender choices. The UI requires operator input.
+    // Fictional assignments exercise explicit choices as well as overrides for Open categories.
     private fun approve(roster: RegistrationRoster) = roster.summary.races.keys.associateWith { race ->
         val choices = roster.entries.filter { row -> row.selections.any { it.race == race } }
         RaceApproval(race, choices.associate { row ->
@@ -87,6 +89,59 @@ class DesktopWordPressImportTest {
     }
 
     @Test
+    fun refreshFindsPreviouslyMappedRacesEvenWhenTheFeedIsEmptyAndUpdatesOnlyApprovedMembers() {
+        val root = folder.root.toPath()
+        val work = series(root)
+        work.apply(fixture, approve(fixture)) {}
+        val targets = work.targets.map { it.copy(projectFile = DesktopProjectFiles.read(it.path!!)) }
+        val reopened = DesktopWordPressImport(targets, work.manifest)
+        val races = reopened.linkedTargets(fixture.event)
+        assertEquals(setOf("80m", "Sprint"), races.keys)
+        assertTrue(reopened.linkedTargets(fixture.event.copy(id = "another")).isEmpty())
+        val target = races.getValue("Sprint").single()
+        val runner = target.projectFile.raceData.competitorData.single().competitorCategory.competitor
+        val change = fixture.copy(entries = listOf(entry.copy(club = "Changed", revision = "v2")))
+        val edits = mapOf(runner.id to RegistrationEdit(entry.id, "v2", setOf(RegistrationField.CLUB)))
+        val decision = mapOf("Sprint" to RaceApproval("Sprint", emptyMap(), edits))
+        val backups = mutableListOf<String>()
+        reopened.apply(change, decision) { backups += it.targetId }
+        assertEquals(listOf("Sprint"), backups)
+        assertEquals(targets.first().projectFile, DesktopProjectFiles.read(targets.first().path!!))
+        val updated = DesktopProjectFiles.read(target.path!!)
+        assertEquals("Changed", updated.raceData.competitorData.single().competitorCategory.competitor.club)
+        assertTrue(reopened.review(change, "Sprint", target.copy(projectFile = updated)).changes.isEmpty())
+        assertThrows(IllegalArgumentException::class.java) { reopened.apply(change, decision) {} }
+    }
+
+    @Test
+    fun standaloneRejectsAnIncompleteRosterAndExternalEditsBeforeBackup() {
+        val target = series(folder.root.toPath()).targets.first()
+        val work = DesktopWordPressImport(listOf(target), null)
+        val selected = approve(fixture).filterKeys { it == target.targetId }
+        var backups = 0
+        assertThrows(IllegalArgumentException::class.java) {
+            work.apply(fixture.copy(complete = false), selected) { backups++ }
+        }
+        DesktopProjectFiles.write(target.path!!, EventProjectEditor.renameRace(target.projectFile, "External edit"))
+        assertThrows(IllegalArgumentException::class.java) { work.apply(fixture, selected) { backups++ } }
+        assertEquals(0, backups)
+    }
+
+    @Test
+    fun standaloneRechecksDiskWithoutRejectingUnsavedLocalWork() {
+        val original = series(folder.root.toPath()).targets.first()
+        val target = original.copy(projectFile = EventProjectEditor.renameRace(original.projectFile, "Local edit"))
+        val work = DesktopWordPressImport(listOf(target), null)
+        DesktopProjectFiles.write(target.path!!, EventProjectEditor.renameRace(original.projectFile, "External edit"))
+        assertThrows(IllegalArgumentException::class.java) {
+            work.apply(fixture, approve(fixture).filterKeys { it == target.targetId }) {}
+        }
+        val current = DesktopWordPressImport(listOf(target), null)
+        val updated = current.apply(fixture, approve(fixture).filterKeys { it == target.targetId }) {}.getValue(target)
+        assertEquals("Local edit", updated.raceData.race.name)
+    }
+
+    @Test
     fun staleMemberCancelsTheWholeBatch() {
         val work = series(folder.root.toPath())
         val (first, second) = work.targets
@@ -122,6 +177,7 @@ class DesktopWordPressImportTest {
         val work = series(root)
         val repeat = client.load()
         assertEquals(roster, repeat.copy(retrievedAt = roster.retrievedAt))
+        checkPracticeAndChampionshipImports(work, roster)
         val result = work.apply(roster, approve(roster)) {}
         assertEquals(3, result.size)
         // Reopen without making further network calls. Check each association against the
@@ -147,11 +203,13 @@ class DesktopWordPressImportTest {
             assertFalse(encoded.contains(token) || encoded.contains("example.invalid") || encoded.contains("Test Wagon"))
             assertTrue(reopened.review(repeat, target.targetId, target).rows.all { it.hold == "Already imported" })
         }
-        // Leave two local evaluation files only for this explicitly selected fictional fixture.
+        checkGrayOwlExceptions(roster, offline.single { it.targetId == "Sprint" })
+        val refresh = grayOwlRefresh(root.resolve("refresh"), roster, client)
+        // Leave local evaluation files only for this explicitly selected fictional fixture.
         val reports = Files.createDirectories(Path.of("build/reports/wordpress-lab"))
         val output = Files.createTempDirectory(reports, "gray-owl-")
         val manifest = DesktopEventSeriesFiles.read(requireNotNull(work.manifest)).copy(name = "Gray Owl registration lab")
-        for ((label, targets) in listOf("Prepared" to work.targets, "Imported" to offline)) {
+        for ((label, targets) in listOf("Prepared" to work.targets, "Imported" to offline) + refresh) {
             val archive = EventSeriesArchive(manifest, targets.associate { it.targetId to it.projectFile })
             val path = output.resolve("Gray Owl - $label.roseries")
             Files.write(path, EventSeriesArchiveZipCodec.encode(archive))
@@ -160,6 +218,141 @@ class DesktopWordPressImportTest {
                 assertEquals(target.projectFile.raceData.competitorData, restored.member(target.targetId).raceData.competitorData)
             }
         }
+    }
+
+    // Use the same real registrations for both levels, without approving any individual row.
+    private fun checkPracticeAndChampionshipImports(work: DesktopWordPressImport, roster: RegistrationRoster) {
+        val expected = mapOf("80m" to 4, "Sprint" to 4, "Orienteering" to 11)
+        for (target in work.targets) {
+            val file = target.projectFile
+            val race = target.targetId
+            var id = 0
+            val practice = work.review(roster, race, target).apply(emptyMap()) { "automatic-" + ++id }
+            val people = practice.raceData.competitorData.map { it.competitorCategory.competitor }
+            assertEquals(expected.getValue(race), people.size)
+            assertTrue(people.all { it.categoryId == "open" && (it.siRent || it.siNumber != null) })
+            val formal = file.copy(raceData = file.raceData.copy(race = file.raceData.race.copy(raceLevel = RaceLevel.NATIONAL)))
+            val championship = work.review(roster, race, target.copy(projectFile = formal))
+            assertEquals(formal, championship.apply(emptyMap()) { error("No approvals") })
+        }
+    }
+
+    // Simulate an earlier roster locally. The incoming correction, new order and replacement
+    // come from an actual read-only poll of the unchanged Gray Owl development store.
+    private fun grayOwlRefresh(
+        root: Path,
+        roster: RegistrationRoster,
+        client: DesktopWordPressClient
+    ): List<Pair<String, List<DesktopSpreadsheetCompetitorImportTarget>>> {
+        val late = roster.entries.single { it.first == "Daisy" }
+        val prior = roster.entries.filterNot { it.id == late.id }.map {
+            when (it.first) {
+                "Birch" -> it.copy(id = "previous-line", revision = "earlier")
+                "Fern" -> it.copy(club = "Old club", revision = "earlier")
+                else -> it
+            }
+        }
+        val earlier = roster.copy(snapshotId = "simulation", count = prior.size, entries = prior,
+            payments = prior.distinctBy { it.order }.groupingBy { it.payment }.eachCount(),
+            summary = roster.summary.copy(orders = 16, participants = 17, entries = 17, foot = 17,
+                races = roster.summary.races + ("Orienteering" to 17)))
+        val files = series(root)
+        files.apply(earlier, approve(earlier)) {}
+        val before = files.targets.map { target ->
+            val path = requireNotNull(target.path)
+            val file = DesktopProjectFiles.read(path)
+            val id = file.raceData.competitorData.single { it.competitorCategory.competitor.firstName == "Fern" }
+                .competitorCategory.competitor.id
+            val local = EventProjectEditor.updateCompetitorNumbers(file, id, "", "654321")
+            DesktopProjectFiles.write(path, EventProjectEditor.renameCompetitor(local, id, "Fern", "Local"))
+            target.copy(projectFile = DesktopProjectFiles.read(path))
+        }
+        val work = DesktopWordPressImport(before, files.manifest)
+        val monitor = DesktopWordPressMonitor()
+        monitor.connect(earlier) { client.load() }
+        monitor.minutes = 1
+        runBlocking {
+            var ticks = 0
+            monitor.poll {
+                check(++ticks <= 2)
+                if (ticks == 2) monitor.minutes = 0
+            }
+        }
+        assertEquals(roster.snapshotId, monitor.pending?.snapshotId)
+        assertSame(earlier, monitor.current)
+        monitor.openLatest()
+        val live = requireNotNull(monitor.current)
+        assertTrue(monitor.canApply(live))
+        val approvals = before.associate { target ->
+            val race = target.targetId
+            val review = work.review(live, race, target)
+            val edits = review.changes.associate { change ->
+                val person = change.competitor
+                val incoming = requireNotNull(change.entry)
+                val fields = when (change.kind) {
+                    RegistrationChangeKind.REPLACEMENT -> {
+                        assertEquals("Birch", person.firstName)
+                        assertEquals("Birch", incoming.first)
+                        emptySet()
+                    }
+                    RegistrationChangeKind.CORRECTION -> {
+                        assertEquals("Fern", person.firstName)
+                        setOf(RegistrationField.CLUB)
+                    }
+                    else -> error("Unexpected change kind")
+                }
+                person.id to RegistrationEdit(incoming.id, incoming.revision, fields)
+            }
+            assertEquals(if (race == "Orienteering") 2 else 1, edits.size)
+            // Daisy must be included by Practice policy without an individual approval.
+            race to RaceApproval(race, emptyMap(), edits)
+        }
+        val backups = mutableListOf<String>()
+        work.apply(live, approvals) { backups += it.targetId }
+        assertEquals(3, backups.distinct().size)
+        monitor.stop()
+        val after = before.map { it.copy(projectFile = DesktopProjectFiles.read(requireNotNull(it.path))) }
+        for (target in after) {
+            val review = work.review(live, target.targetId, target)
+            assertTrue(review.changes.isEmpty())
+            assertTrue(review.rows.all { it.hold == "Already imported" })
+            val people = target.projectFile.raceData.competitorData.map { it.competitorCategory.competitor }
+            assertEquals(live.summary.races.getValue(target.targetId), people.size)
+            val edited = people.single { it.firstName == "Fern" }
+            assertEquals("Local", edited.lastName)
+            assertEquals(654321, edited.siNumber)
+            assertEquals(live.entries.single { it.first == "Fern" }.club, edited.club)
+        }
+        return listOf("Before refresh" to before, "After refresh" to after)
+    }
+
+    // Exercise difficult payment and withdrawal cases without changing Ecwid orders.
+    private fun checkGrayOwlExceptions(roster: RegistrationRoster, target: DesktopSpreadsheetCompetitorImportTarget) {
+        val variations = roster.entries.filterNot { it.first == "Pine" }.map { row ->
+            when (row.first) {
+                "Grove" -> row.copy(revision = "cancel", payment = "cancelled")
+                "Hazel" -> row.copy(revision = "refund", payment = "partially_refunded")
+                "Oak" -> row.copy(revision = "withdrawal", selections = row.selections.filterNot { it.race == "Sprint" })
+                else -> row
+            }
+        }
+        val plan = RegistrationReview(roster.event, variations, "Sprint", target.projectFile)
+        assertEquals(setOf(RegistrationChangeKind.CANCELLED, RegistrationChangeKind.REFUND,
+            RegistrationChangeKind.MISSING, RegistrationChangeKind.LEFT_RACE), plan.changes.map { it.kind }.toSet())
+        assertEquals(target.projectFile, plan.apply(emptyMap()) { error("No approvals") })
+    }
+
+    @Test
+    fun mappingAPracticeRaceIncludesCleanRowsWithoutIndividualApproval() {
+        val target = series(folder.root.toPath()).targets.first().copy(path = null)
+        val work = DesktopWordPressImport(listOf(target), null)
+        val mapped = mapOf("80m" to RaceApproval(target.targetId, emptyMap()))
+        val changed = work.apply(fixture, mapped) {}.getValue(target)
+        assertEquals("line", changed.raceData.competitorData.single().competitorCategory.competitor.registrationLink?.registrationId)
+        val formal = target.projectFile.raceData.let { data ->
+            target.copy(projectFile = target.projectFile.copy(raceData = data.copy(race = data.race.copy(raceLevel = RaceLevel.NATIONAL))))
+        }
+        assertThrows(IllegalArgumentException::class.java) { DesktopWordPressImport(listOf(formal), null).apply(fixture, mapped) {} }
     }
 
     @Test
