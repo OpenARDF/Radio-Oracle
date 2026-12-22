@@ -1124,8 +1124,8 @@ testing only. It is separate from the club's production store.
 
 - Keep the Ecwid token on the server. The [order permission](https://docs.ecwid.com/develop-apps/app-settings)
   covers the whole store. Filter by authorized event before returning any
-  counts or entries. Return only the fields needed for race management and
-  exclude unrelated purchases, vehicle details, and waiver signatures.
+  counts or entries. Exclude unrelated purchases and waiver signatures.
+  Keep event logistics behind separate, explicit organizer authorization.
 - Support sites where [Wordfence disables WordPress application passwords](https://www.wordfence.com/help/firewall/brute-force/).
   Let an authorized organizer use the plugin to pair a Radio-Oracle device
   with a specific event over HTTPS without changing site security settings.
@@ -1134,6 +1134,22 @@ testing only. It is separate from the club's production store.
 - Save the site URL and offer to keep the device's authorization token in
   the operating system's secure storage. Keep credentials out of Race Files,
   Race Series archives, logs, and diagnostics.
+
+#### Organizer Information
+
+- Let the webmaster map optional participant email, phone, vehicle plate,
+  make, model, extra maps and comments in the plugin. Preserve free text
+  as entered and distinguish a missing map count from zero. Keep these
+  fields in a separate event-scoped response keyed by registration ID.
+  Existing device tokens must not acquire organizer access on upgrade.
+- On desktop and Android, offer authorized organizers a searchable check-in
+  view with contact and vehicle details, map counts and notes. Group shared
+  order details carefully so one purchase does not multiply extra maps.
+  Verify corrections and offline availability with a controlled local cache.
+- Keep logistics independent of race eligibility, scoring and results.
+  Exclude them from routine rosters, public results, printouts, exports,
+  transferable race archives, diagnostics and logs. Plan event-end cleanup,
+  explicit purge and access revocation. Test denial on ordinary race devices.
 
 #### Registration Mapping And Refresh
 
