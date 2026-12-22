@@ -10,6 +10,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.openardf.radiooracle.shared.domain.ControlPointType
 import org.openardf.radiooracle.shared.domain.RaceBand
+import org.openardf.radiooracle.shared.domain.RaceLevel
 import org.openardf.radiooracle.shared.domain.RaceType
 import org.openardf.radiooracle.shared.event.*
 
@@ -45,7 +46,7 @@ class DesktopWordPressImportTest {
         return DesktopWordPressImport(targets, manifest)
     }
 
-    // Only these fictional test races use generated gender choices. The UI requires operator input.
+    // Fictional assignments exercise explicit choices as well as overrides for Open categories.
     private fun approve(roster: RegistrationRoster) = roster.summary.races.keys.associateWith { race ->
         val choices = roster.entries.filter { row -> row.selections.any { it.race == race } }
         RaceApproval(race, choices.associate { row ->
@@ -176,6 +177,7 @@ class DesktopWordPressImportTest {
         val work = series(root)
         val repeat = client.load()
         assertEquals(roster, repeat.copy(retrievedAt = roster.retrievedAt))
+        checkPracticeAndChampionshipImports(work, roster)
         val result = work.apply(roster, approve(roster)) {}
         assertEquals(3, result.size)
         // Reopen without making further network calls. Check each association against the
@@ -215,6 +217,23 @@ class DesktopWordPressImportTest {
             for (target in targets) {
                 assertEquals(target.projectFile.raceData.competitorData, restored.member(target.targetId).raceData.competitorData)
             }
+        }
+    }
+
+    // Use the same real registrations for both levels, without approving any individual row.
+    private fun checkPracticeAndChampionshipImports(work: DesktopWordPressImport, roster: RegistrationRoster) {
+        val expected = mapOf("80m" to 4, "Sprint" to 4, "Orienteering" to 11)
+        for (target in work.targets) {
+            val file = target.projectFile
+            val race = target.targetId
+            var id = 0
+            val practice = work.review(roster, race, target).apply(emptyMap()) { "automatic-" + ++id }
+            val people = practice.raceData.competitorData.map { it.competitorCategory.competitor }
+            assertEquals(expected.getValue(race), people.size)
+            assertTrue(people.all { it.categoryId == "open" && (it.siRent || it.siNumber != null) })
+            val formal = file.copy(raceData = file.raceData.copy(race = file.raceData.race.copy(raceLevel = RaceLevel.NATIONAL)))
+            val championship = work.review(roster, race, target.copy(projectFile = formal))
+            assertEquals(formal, championship.apply(emptyMap()) { error("No approvals") })
         }
     }
 
@@ -285,8 +304,8 @@ class DesktopWordPressImportTest {
                 person.id to RegistrationEdit(incoming.id, incoming.revision, fields)
             }
             assertEquals(if (race == "Orienteering") 2 else 1, edits.size)
-            val additions = approve(live).getValue(race).rows.filterKeys { it == late.id }
-            race to RaceApproval(race, additions, edits)
+            // Daisy must be included by Practice policy without an individual approval.
+            race to RaceApproval(race, emptyMap(), edits)
         }
         val backups = mutableListOf<String>()
         work.apply(live, approvals) { backups += it.targetId }
@@ -321,6 +340,19 @@ class DesktopWordPressImportTest {
         assertEquals(setOf(RegistrationChangeKind.CANCELLED, RegistrationChangeKind.REFUND,
             RegistrationChangeKind.MISSING, RegistrationChangeKind.LEFT_RACE), plan.changes.map { it.kind }.toSet())
         assertEquals(target.projectFile, plan.apply(emptyMap()) { error("No approvals") })
+    }
+
+    @Test
+    fun mappingAPracticeRaceIncludesCleanRowsWithoutIndividualApproval() {
+        val target = series(folder.root.toPath()).targets.first().copy(path = null)
+        val work = DesktopWordPressImport(listOf(target), null)
+        val mapped = mapOf("80m" to RaceApproval(target.targetId, emptyMap()))
+        val changed = work.apply(fixture, mapped) {}.getValue(target)
+        assertEquals("line", changed.raceData.competitorData.single().competitorCategory.competitor.registrationLink?.registrationId)
+        val formal = target.projectFile.raceData.let { data ->
+            target.copy(projectFile = target.projectFile.copy(raceData = data.copy(race = data.race.copy(raceLevel = RaceLevel.NATIONAL))))
+        }
+        assertThrows(IllegalArgumentException::class.java) { DesktopWordPressImport(listOf(formal), null).apply(fixture, mapped) {} }
     }
 
     @Test

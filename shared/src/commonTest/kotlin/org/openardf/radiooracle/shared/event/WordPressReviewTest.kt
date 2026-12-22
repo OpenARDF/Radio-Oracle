@@ -1,6 +1,7 @@
 // MIT License - Copyright (c) 2026 OpenARDF contributors
 package org.openardf.radiooracle.shared.event
 
+import org.openardf.radiooracle.shared.domain.RaceLevel
 import org.openardf.radiooracle.shared.domain.RaceType
 import kotlin.test.*
 
@@ -15,6 +16,61 @@ class WordPressReviewTest {
     private val selected = mapOf("a" to RegistrationAssignment(null, true), "b" to RegistrationAssignment(null, false))
     private fun review(file: EventProjectFile, vararg rows: RegistrationEntry) =
         RegistrationReview(event, rows.toList(), "80m", file)
+
+    // The destination's level controls inclusion, even if the WordPress event is identical.
+    @Test
+    fun practiceIncludesCleanNewEntriesAndEveryOtherLevelRequiresApproval() {
+        val setup = EventProjectEditor.addCategory(classic, "women", "W21")
+        val paid = entry.copy(selections = listOf(choice.copy(category = "W21")))
+        val rental = paid.copy(id = "r", order = "rental", si = "", siRent = true, name = "Other Runner", first = "Other")
+        for (level in RaceLevel.entries) {
+            val file = setup.copy(raceData = setup.raceData.copy(race = setup.raceData.race.copy(raceLevel = level)))
+            val plan = review(file, paid, rental)
+            var next = 0
+            val added = plan.apply(emptyMap()) { "person-" + ++next }
+            if (level != RaceLevel.PRACTICE) {
+                assertEquals(file, added)
+                assertEquals(1, plan.apply(mapOf("a" to RegistrationAssignment("women", false))) { "a" }.raceData.competitorData.size)
+                continue
+            }
+            val people = added.raceData.competitorData.map { it.competitorCategory.competitor }
+            assertEquals(listOf("a", "r"), people.map { it.registrationLink?.registrationId })
+            assertTrue(people.all { it.categoryId == "women" && !it.isMan })
+            assertEquals(added, review(added, rental, paid).apply(emptyMap()) { error("Repeat") })
+        }
+    }
+
+    @Test
+    fun practiceUsesTheOnlyOpenCategoryButNeverGuessesBetweenCourses() {
+        val file = EventProjectEditor.addCategory(classic, "open", "Open")
+        val added = review(file, entry).apply(emptyMap()) { "runner" }
+        val runner = added.raceData.competitorData.single().competitorCategory.competitor
+        assertEquals("open", runner.categoryId)
+        assertTrue(runner.isMan)
+        val alternate = EventProjectEditor.addCategory(file, "other", "Other")
+        assertEquals(alternate, review(alternate, entry).apply(emptyMap()) { error("Ambiguous category") })
+        assertEquals(file, review(file, entry.copy(selections = listOf(choice.copy(category = "Other"))))
+            .apply(emptyMap()) { error("Unknown category") })
+        val override = review(file, entry).apply(mapOf("a" to RegistrationAssignment("open", false))) { "runner" }
+        assertFalse(override.raceData.competitorData.single().competitorCategory.competitor.isMan)
+    }
+
+    @Test
+    fun practiceLeavesQuestionableEntriesAndReplacementsForReview() {
+        val file = EventProjectEditor.addCategory(classic, "women", "W21")
+        val paid = entry.copy(selections = listOf(choice.copy(category = "W21")))
+        listOf(paid.copy(payment = "pending"), paid.copy(issues = listOf("Check name")), paid.copy(si = ""),
+            paid.copy(si = "0"), paid.copy(quantity = 2), paid.copy(payment = "cancelled"),
+            paid.copy(selections = listOf(choice.copy(category = "Unknown"))),
+            paid.copy(selections = listOf(choice.copy(category = "W21", warning = "Unsupported")))
+        ).forEach { assertEquals(file, review(file, it).apply(emptyMap()) { error("Unexpected inclusion") }) }
+        val duplicate = paid.copy(id = "b", si = "98765", first = "TEST")
+        assertEquals(file, review(file, paid, duplicate).apply(emptyMap()) { error("Same names") })
+        val linked = review(file, paid).apply(mapOf("a" to RegistrationAssignment("women", false))) { "a" }
+        val changed = duplicate.copy(first = "Another", name = "Another Runner")
+        assertEquals(linked, review(linked, changed).apply(emptyMap()) { error("Possible replacement") })
+        assertEquals(linked, review(linked, paid, duplicate.copy(order = "new")).apply(emptyMap()) { error("Local match") })
+    }
 
     @Test
     fun savedComparisonUsesAnOrderKeyAndNeverCopiesTheStoreOrderNumber() {

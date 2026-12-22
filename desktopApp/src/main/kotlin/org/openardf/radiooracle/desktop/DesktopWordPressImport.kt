@@ -45,10 +45,12 @@ internal class DesktopWordPressImport(
         backup: (DesktopSpreadsheetCompetitorImportTarget) -> Unit
     ): Map<DesktopSpreadsheetCompetitorImportTarget, EventProjectFile> {
         WordPressRegistrations.validate(roster, roster.event.id)
-        require(approvals.isNotEmpty() && approvals.values.all { it.rows.isNotEmpty() || it.edits.isNotEmpty() })
+        require(approvals.isNotEmpty())
         val updates = approvals.map { (race, approval) ->
             val target = targets.single { it.targetId == approval.targetId }
             val plan = review(roster, race, target)
+            // Mapping a Practice destination is sufficient only when there are clean additions.
+            require(approval.rows.isNotEmpty() || approval.edits.isNotEmpty() || plan.automatic.isNotEmpty())
             target to plan.apply(approval.rows, approval.edits) { UUID.randomUUID().toString() }
         }.toMap()
         require(updates.size == approvals.size) { "Choose a separate Race File for each race." }

@@ -31,18 +31,28 @@ computers. Neither action deletes competitors already in a Race File.
 - Choose a compatible Race File for each race you want to import. Check the
   format and band. An unsupported selection or a race without a suitable file
   stays visible. Other selections for that participant can still be imported.
-- Check each name, club, SI number, rentals and payment status. Resolve
-  conflicting cards, group quantities and incomplete names before importing.
-  Pending payments and missing SI numbers require your judgment.
-- Confirm the category and gender. An exact category name can suggest an
-  existing category. A physical course such as Blue stays separate. The
-  roster has no gender field. Choose a gender when the category leaves it
-  open. You can leave a category unassigned and finish setup before the draw.
-- Check each addition. Changing its category, gender or destination clears
-  the affected approval. **Cancel** leaves the competitor lists untouched.
-  **Apply** makes a rollback backup for each affected race. It saves
-  the selected series members together. For a standalone race, save the
-  updated Race File yourself.
+- **Practice** includes new participants automatically in the batch. They
+  need a paid registration, one named participant, a valid available SI
+  number or a rental, a clear category match and no warnings. There is no
+  Add checkbox for these rows. The same rule applies to late registrations.
+- **Championships and all other levels** require you to check each new
+  participant. The level comes from the destination Race File. Changing
+  destinations clears earlier decisions and recalculates the additions.
+- **Review exceptions** such as pending payments, missing SI numbers without
+  rentals, matching names, possible replacements and unclear categories.
+  Resolve conflicting cards, group quantities and incomplete names before
+  importing. Approve corrections to existing competitors separately at every level.
+
+The roster has no gender field. A named category supplies its configured
+setting. When a Practice registration omits the category and the race has
+just one category set to Open, Radio-Oracle uses it. Open requires no gender
+selection in Practice. The Race File still stores a gender, so the dialog
+shows the category's editable default. A physical course such as Blue stays
+separate. Changing a category or gender clears a manual approval.
+
+**Apply** imports the batch and makes a rollback backup for each affected
+race. **Cancel** leaves the competitor lists untouched. Radio-Oracle saves
+the selected series members together. Save standalone Race Files yourself.
 
 ## Refresh and review changes
 
@@ -100,9 +110,13 @@ test. No order changes are needed. It writes four `.roseries` files under
 `desktopApp/build/reports/wordpress-lab/`. Use copies for evaluation.
 
 - **Prepared** and **Imported** show the original import and offline reopen.
+  With no individual approvals, Practice includes 4 Classic, 4 Sprint and
+  11 foot entries. The other 13 race entries require review. The same
+  registrations in championship races add zero without approval.
 - **Before refresh** has 31 race entries. Daisy is absent, Birch has an
   earlier line ID and Fern has an old club, a local surname and SI card 654321.
-- **After refresh** has 32 entries. Daisy is added to foot orienteering,
+- **After refresh** has 32 entries. Practice automatically includes Daisy
+  in foot orienteering when the operator applies the batch.
   Birch keeps the existing competitor ID and Fern keeps the local surname
   and card in all three races. A repeat review proposes no changes.
 

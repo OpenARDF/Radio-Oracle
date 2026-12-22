@@ -140,7 +140,16 @@ internal fun WordPressReviewPanel(
             linked.forEach { (race, files) -> files.singleOrNull()?.let { put(race, it.targetId) } }
         }
     }
-    val approvals = remember(roster) { mutableStateMapOf<String, RaceApproval>() }
+    val decisions = remember(roster) { mutableStateMapOf<String, RaceApproval>() }
+    // Derive defaults from the mapped Race File. Switching to a championship must
+    // immediately remove all automatic Practice additions, including from the count.
+    val plans = remember(work, roster, mapped.toMap()) {
+        mapped.mapValues { (race, id) -> work.review(roster, race, work.targets.single { it.targetId == id }) }
+    }
+    val approvals = plans.mapValues { (race, review) ->
+        val manual = decisions[race] ?: RaceApproval(mapped.getValue(race), emptyMap())
+        manual.copy(rows = review.automatic + manual.rows)
+    }.filterValues { it.rows.isNotEmpty() || it.edits.isNotEmpty() }
     var problem by remember { mutableStateOf("") }
     val additions = approvals.values.sumOf { it.rows.size }
     val updates = approvals.values.sumOf { it.edits.size }
@@ -165,8 +174,9 @@ internal fun WordPressReviewPanel(
         text = {
             if (monitor != null) WordPressRefreshControls(monitor)
             Text("Reviewing ${roster.retrievedAt} · " + roster.payments.entries.joinToString(" · ") { "${it.value} ${it.key}" })
-            Text("Confirm the Race File, category and gender for each addition. For corrections, check the fields to " +
-                "change and approve each review. Missing entries, cancellations and refunds never remove competitors.")
+            Text("Choose a Race File. Practice includes new entries automatically when no issues are found. " +
+                "Other races require approval for each addition. Approve corrections separately. " +
+                "Missing entries, cancellations and refunds never remove competitors.")
             if (roster.unobserved.isNotEmpty()) Text("Check missing WordPress fields · " + roster.unobserved.joinToString())
             for (race in summary.races.keys + linked.keys) key(race) {
                 val count = summary.races[race] ?: 0
@@ -191,7 +201,7 @@ internal fun WordPressReviewPanel(
                         } ?: "Choose Race File" },
                         { selected ->
                             // A previous approval is valid only for the Race File shown at the time.
-                            approvals.remove(race)
+                            decisions.remove(race)
                             if (selected == null) mapped.remove(race) else mapped[race] = selected.targetId
                         }, Modifier.fillMaxWidth()
                     )
@@ -199,10 +209,10 @@ internal fun WordPressReviewPanel(
                 if (target == null) {
                     choices.forEach { (row, selection) -> RegistrationDetails(row, selection, row.issues) }
                 } else key(target.targetId) {
-                    val review = remember(roster, race, target) { work.review(roster, race, target) }
+                    val review = plans.getValue(race)
                     val checked = approvals[race] ?: RaceApproval(target.targetId, emptyMap())
                     WordPressRaceDecisions(race, target, review, checked) { next ->
-                        if (next.rows.isEmpty() && next.edits.isEmpty()) approvals.remove(race) else approvals[race] = next
+                        if (next.rows.isEmpty() && next.edits.isEmpty()) decisions.remove(race) else decisions[race] = next
                     }
                 }
             }
@@ -249,12 +259,16 @@ private fun WordPressRaceDecisions(
     // Keep all warnings and review decisions visible ahead of unchanged registrations.
     val candidates = review.rows.filter { it.entry.id !in revised || it.entry.id in possibleReplacements }
     val (unchanged, fresh) = candidates.partition { it.unchanged }
-    for (row in fresh) key(row.entry.id) {
+    val (included, pending) = fresh.partition { it.entry.id in review.automatic }
+    for (row in pending + included) key(row.entry.id) {
         val id = row.entry.id
+        if (row === included.firstOrNull()) {
+            Text("Practice · ${included.size} included automatically", style = MaterialTheme.typography.subtitle2)
+        }
         if (id in possibleReplacements) {
             Text("Only add separately if this is a different person from the possible replacement above.")
         }
-        RegistrationChoiceRow(row, target, id in checked.rows) { assignment ->
+        RegistrationChoiceRow(row, target, id in checked.rows, id in review.automatic) { assignment ->
             choose(checked.copy(rows = if (assignment == null) checked.rows - id else checked.rows + (id to assignment)))
         }
     }
@@ -285,24 +299,30 @@ private fun RegistrationChoiceRow(
     row: RegistrationCandidate,
     target: DesktopSpreadsheetCompetitorImportTarget,
     checked: Boolean,
+    automatic: Boolean,
     choose: (RegistrationAssignment?) -> Unit
 ) {
-    val categories = target.projectFile.raceData.categories.map { it.category }
-    var category by remember(row.entry.id) { mutableStateOf(categories.singleOrNull { it.name == row.selection.category }) }
+    val data = target.projectFile.raceData
+    val categories = data.categories.map { it.category }
+    var category by remember(row.entry.id) { mutableStateOf(row.suggestedCategory) }
     var gender by remember(row.entry.id) { mutableStateOf<Boolean?>(null) }
     val fixed = category?.gender?.isMan
-    val selectedGender = fixed ?: gender
+    val openDefault = RegistrationAssignment.resolve(data.race.raceLevel, category)?.isMan.takeIf { fixed == null }
+    fun assignment() = RegistrationAssignment.resolve(data.race.raceLevel, category, gender)
     RegistrationDetails(row.entry, row.selection, row.notes)
     if (row.hold != null) {
         Text(requireNotNull(row.hold), style = MaterialTheme.typography.caption)
         return
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Checkbox(checked, { add -> choose(if (add) RegistrationAssignment(category?.id, requireNotNull(selectedGender)) else null) },
-            modifier = Modifier.testTag("wordpress-add-${row.selection.race}-${row.entry.id}"), enabled = selectedGender != null)
-        EnumPicker(category, listOf(null) + categories, { it?.name ?: "No category" },
-            { category = it; choose(null) }, Modifier.weight(1f))
-        EnumPicker(selectedGender, listOf(null, true, false), { when (it) { true -> "Men"; false -> "Women"; null -> "Gender" } },
-            { gender = it; choose(null) }, Modifier.weight(1f), enabled = fixed == null)
+        if (!automatic) {
+            Checkbox(checked, { add -> choose(if (add) assignment() else null) },
+                modifier = Modifier.testTag("wordpress-add-${row.selection.race}-${row.entry.id}"), enabled = assignment() != null)
+        }
+        EnumPicker(category, if (automatic) categories else listOf(null) + categories, { it?.name ?: "No category" },
+            { category = it; choose(if (automatic) assignment() else null) }, Modifier.weight(1f))
+        val prompt = when (openDefault) { true -> "Default (Men)"; false -> "Default (Women)"; null -> "Gender" }
+        EnumPicker(fixed ?: gender, listOf(null, true, false), { when (it) { true -> "Men"; false -> "Women"; null -> prompt } },
+            { gender = it; choose(if (automatic) assignment() else null) }, Modifier.weight(1f), enabled = fixed == null)
     }
 }

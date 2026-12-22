@@ -1110,7 +1110,7 @@ and keep Ecwid credentials off race-day devices.
 1. **Desktop import, verified in the Gray Owl lab.** Use the
    [desktop import guide](wordpress-registration.md) to connect with an
    event roster token, preview registrations and map selections to existing
-   Race Files. The operator approves each addition. Unsupported selections
+   Race Files. Phase 1 required approval for each addition. Unsupported selections
    stay visible. Each imported competitor retains a registration ID within
    that race. The lab produced seven competitors in each radio race and 18
    in a prepared foot Race File. All 32 links survived offline reopening.
@@ -1119,13 +1119,18 @@ and keep Ecwid credentials off race-day devices.
 2. **Desktop reconciliation and polling, verified in the Gray Owl lab.**
    [Review changes](wordpress-registration.md#refresh-and-review-changes)
    on demand or check every 1, 5, 15 or 30 minutes while the race stays
-   open. Refresh never edits competitors. Approve individual corrections
+   open. Refresh never edits competitors. Apply the batch to add clean
+   Practice registrations without individual approval. Open Practice
+   categories need no gender selection. All other race levels require
+   approval for each new competitor. Approve individual corrections
    and confirm possible replacement lines on the same order. Retain
    competitors on missing entries, dropped selections, cancellations and
    refunds. Protect local edits, assigned cards, categories, starts and results.
    The lab compared a simulated earlier list with a live read through the
-   plugin. One late entrant, one replacement and a club correction in three
-   races produced 32 entries and no further changes on repeat review.
+   plugin. Practice included 19 of 32 race entries without individual
+   approval. Championships included zero. One late entrant, one replacement
+   and a club correction in three races produced 32 entries and no
+   further changes on repeat review.
    Separate local simulations covered cancellations, partial refunds and
    missing entries without changing the store.
 3. **Organizer check-in.** Add the separately authorized private view and
@@ -1212,9 +1217,10 @@ testing only. It is separate from the club's production store.
   Radio-Oracle is running. Show the last successful refresh and keep the local
   competitor list usable offline. A failed or incomplete refresh must never
   trigger removals.
-- Reuse the existing import review workflow. Show additions, corrections,
-  cancellations, and refunds for review. Require operator approval before
-  changing the competitor list. Link each registration to its target races
+- Reuse the existing import review workflow. Include clean Practice additions
+  automatically when the operator applies the batch. Require individual
+  approval for other additions and all corrections. Show cancellations
+  and refunds for review. Link each registration to its target races
   using a stable registration identifier separate from the Person ID.
   Repeating an import must not duplicate competitors in any race.
   Preserve local entries, race-day corrections, assigned SI cards, drawn

@@ -7,11 +7,65 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
+import org.openardf.radiooracle.shared.domain.RaceLevel
 import org.openardf.radiooracle.shared.event.*
 
 /** Use fictional inputs only and keep all test requests on the loopback interface. */
 class DesktopWordPressReviewUiTest {
     @get:Rule val rule = createComposeRule()
+
+    // Switching targets must discard the Practice inclusion before a championship import.
+    @Test
+    fun practiceNeedsNoAddClickButChangingToAChampionshipRequiresOne() {
+        val base = EventProjectFactory.createEmptyProject("practice", "Radio", "2026-12-12T10:00:00")
+        val practice = EventProjectEditor.addCategory(base, "women", "W21")
+        val formal = practice.copy(raceData = practice.raceData.copy(race = practice.raceData.race.copy(raceLevel = RaceLevel.NATIONAL)))
+        val work = DesktopWordPressImport(listOf(
+            DesktopSpreadsheetCompetitorImportTarget("p", "Practice", null, practice),
+            DesktopSpreadsheetCompetitorImportTarget("c", "Championship", null, formal)), null)
+        val entry = RegistrationEntry("a", "v", "order", 1, "paid", "Test Runner", "Test", "Runner",
+            "", "12345", false, false, listOf(RegistrationSelection("80m", "radio_classic", "", "W21", "")), emptyList())
+        val roster = RegistrationRoster(1, RegistrationEvent("test", "Test event"), true, "id", "now", 1,
+            mapOf("paid" to 1), emptyList(), RegistrationSummary(1, 1, 1, mapOf("80m" to 1), 1, 0, 0, 0), listOf(entry))
+        var applied: Map<String, RaceApproval>? = null
+        rule.setContent { MaterialTheme { WordPressReviewPanel(work, roster, { applied = it }, {}) } }
+        val apply = rule.onNodeWithTag("wordpress-apply")
+        val add = rule.onNodeWithTag("wordpress-add-80m-a")
+        rule.onNodeWithText("Choose Race File").performScrollTo().performClick()
+        rule.onNodeWithText("Practice · Classic 80m").performClick()
+        apply.assertIsEnabled().performClick()
+        add.assertDoesNotExist()
+        assertEquals(RaceApproval("p", mapOf("a" to RegistrationAssignment("women", false))), applied?.get("80m"))
+        rule.onNodeWithText("Practice · Classic 80m").performScrollTo().performClick()
+        rule.onNodeWithText("Championship · Classic 80m").performClick()
+        apply.assertIsNotEnabled()
+        add.assertIsOff().performScrollTo().performClick()
+        apply.assertIsEnabled().performClick()
+        assertEquals("c", applied?.get("80m")?.targetId)
+    }
+
+    @Test
+    fun openPracticeNeedsNoGenderChoiceEvenWhenPaymentRequiresReview() {
+        val file = EventProjectEditor.addCategory(
+            EventProjectFactory.createEmptyProject("practice", "Radio", "2026-12-12T10:00:00"), "open", "Open")
+        val work = DesktopWordPressImport(listOf(DesktopSpreadsheetCompetitorImportTarget("p", "Radio", null, file)), null)
+        val paid = RegistrationEntry("a", "v", "order", 1, "paid", "Test Runner", "Test", "Runner",
+            "", "12345", false, false, listOf(RegistrationSelection("80m", "radio_classic", "", "", "")), emptyList())
+        val pending = paid.copy(id = "b", order = "other", payment = "pending", si = "98765", name = "New Runner", first = "New")
+        val roster = RegistrationRoster(1, RegistrationEvent("test", "Test event"), true, "id", "now", 2,
+            mapOf("paid" to 1, "pending" to 1), emptyList(),
+            RegistrationSummary(2, 2, 2, mapOf("80m" to 2), 2, 0, 0, 0), listOf(paid, pending))
+        var applied: Map<String, RaceApproval>? = null
+        rule.setContent { MaterialTheme { WordPressReviewPanel(work, roster, { applied = it }, {}) } }
+        rule.onNodeWithText("Choose Race File").performScrollTo().performClick()
+        rule.onNodeWithText("Radio · Classic 80m").performClick()
+        rule.onNodeWithTag("wordpress-add-80m-b").assertIsEnabled().assertIsOff()
+        rule.onNodeWithTag("wordpress-apply").performClick()
+        assertEquals(mapOf("a" to RegistrationAssignment("open", true)), applied?.get("80m")?.rows)
+        rule.onNodeWithTag("wordpress-add-80m-b").performScrollTo().performClick()
+        rule.onNodeWithTag("wordpress-apply").performClick()
+        assertEquals(setOf("a", "b"), applied?.get("80m")?.rows?.keys)
+    }
 
     @Test
     fun editingTheDestinationClearsAnyPastedSecretAndSaveChoice() {
