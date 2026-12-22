@@ -1107,14 +1107,15 @@ and keep Ecwid credentials off race-day devices.
 
 #### Radio-Oracle Client Milestones
 
-1. **Desktop import.** Connect with an event roster token, preview all
-   selections and map them to the open Race File or races in its series.
-   Require explicit approval for additions. Keep a persistent link between
-   each registration and its local competitor in each race. Test Gray Owl
-   with seven competitors in each radio race and 18 in a prepared foot
-   Race File. Repeat the import after reopening and expect no duplicates.
-   Verify offline use, denied access and incomplete responses. Keep
-   unsupported selections visible. See [Traditional Orienteering Support](#traditional-orienteering-support).
+1. **Desktop import, verified in the Gray Owl lab.** Use the
+   [desktop import guide](wordpress-registration.md) to connect with an
+   event roster token, preview registrations and map selections to existing
+   Race Files. The operator approves each addition. Unsupported selections
+   stay visible. Each imported competitor retains a registration ID within
+   that race. The lab produced seven competitors in each radio race and 18
+   in a prepared foot Race File. All 32 links survived offline reopening.
+   A repeat import proposed no duplicates. Tests cover denied access and
+   incomplete responses. See [Traditional Orienteering Support](#traditional-orienteering-support).
 2. **Reconciliation.** Review corrections, missing entries, replacements,
    cancellations and refunds before applying changes. Add optional polling
    after manual refresh reliably preserves race-day edits and results.

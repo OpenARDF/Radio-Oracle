@@ -334,6 +334,10 @@ course-workflow-check:
 event-category-remove event category flags="":
     JAVA_HOME="{{java_home}}" ./scripts/gradle-sequential.sh :desktopApp:desktopAutomation --args='remove-category "{{event}}" "{{category}}" {{flags}}'
 
+# Use a private token file outside the checkout. Only its path reaches Gradle.
+wordpress-lab token_file:
+    just gradle :desktopApp:test --rerun --tests '*DesktopWordPressImportTest.grayOwlThroughWordPress' -PwordpressLabToken={{quote(token_file)}}
+
 desktop-check: compile test
 
 desktop-package:

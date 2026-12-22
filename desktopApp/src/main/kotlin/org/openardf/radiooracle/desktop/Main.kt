@@ -1183,6 +1183,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
         var isImportingCompetitorSpreadsheet by remember { mutableStateOf(false) }
         var isImportingEventRegCompetitors by remember { mutableStateOf(false) }
         var isImportingCourseKmlKmz by remember { mutableStateOf(false) }
+        var wordPressImport by remember { mutableStateOf<DesktopWordPressImport?>(null) }
         var pendingSpreadsheetCompetitorImportReview by remember {
             mutableStateOf<PendingSpreadsheetCompetitorImportReview?>(null)
         }
@@ -6228,6 +6229,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                 DesktopNavAction.ImportGoogleSheet,
                 DesktopNavAction.ImportDemFile -> true
                 DesktopNavAction.ImportEventRegCompetitors,
+                DesktopNavAction.ImportWordPressCompetitors,
                 DesktopNavAction.ImportCompetitorsSpreadsheet -> projectFile != null
                 DesktopNavAction.ShowDebugLogHelp,
                 DesktopNavAction.ShowAbout -> true
@@ -6279,6 +6281,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                 DesktopNavAction.CloseEventFile,
                 DesktopNavAction.RecalculateResults,
                 DesktopNavAction.ImportEventRegCompetitors,
+                DesktopNavAction.ImportWordPressCompetitors,
                 DesktopNavAction.ImportCompetitorsSpreadsheet,
                 DesktopNavAction.ImportIofEntryListXml,
                 DesktopNavAction.ExportIofEntryListXml,
@@ -6446,6 +6449,16 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                 }
                 DesktopNavAction.ImportGoogleSheet -> {
                     showGoogleSheetImportDialog()
+                    true
+                }
+                DesktopNavAction.ImportWordPressCompetitors -> {
+                    runCatching {
+                        val manifest = currentSeriesManifestPath()
+                        require(manifest == null || !projectSession.hasUnsavedChanges)
+                        wordPressImport = DesktopWordPressImport(spreadsheetCompetitorImportTargets(), manifest)
+                    }.onFailure {
+                        projectStatusText = "Save or reload the Race File and check the series before importing from WordPress."
+                    }
                     true
                 }
                 DesktopNavAction.ImportEventRegCompetitors -> {
@@ -7045,6 +7058,35 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                     }
                 }
             )
+        }
+        wordPressImport?.let { work ->
+            DesktopWordPressDialog(work, onApply = { roster, approvals ->
+                // A card readout can change the open project while the operator is reviewing rows.
+                val path = projectSession.currentPath?.toAbsolutePath()?.normalize()
+                val active = work.targets.single { it.path?.toAbsolutePath()?.normalize() == path }
+                require(active.projectFile == projectSession.currentProject && work.manifest == currentSeriesManifestPath())
+                val title = "WordPress competitors"
+                val backups = mutableListOf<String>()
+                val changed = work.apply(roster, approvals) { target ->
+                    val backup = if (target == active) {
+                        checkpointBeforeImport(title)
+                        requireNotNull(recentImportCheckpoint).backupPath
+                    } else {
+                        DesktopImportBackups.writeBackup(target.projectFile, target.path, title)
+                    }
+                    backups += "Rollback backup file: $backup"
+                }
+                changed[active]?.let { updated ->
+                    if (work.manifest == null) projectSession.updateCurrentProject { updated }
+                    else projectSession.open(requireNotNull(active.path))
+                }
+                wordPressImport = null
+                syncProjectState()
+                val count = approvals.values.sumOf { it.rows.size }
+                projectStatusText = "Added $count competitors from WordPress. " +
+                    if (work.manifest == null) "Save the Race File to retain the import." else "Saved ${changed.size} Race Files."
+                recentImportReport = DesktopImportReport(title = title, lines = listOf(projectStatusText) + backups)
+            }, onCancel = { wordPressImport = null })
         }
         competitorSpreadsheetImportDraft?.let { draft ->
             DesktopCompetitorSpreadsheetImportDialog(
@@ -25000,9 +25042,9 @@ private fun RaceLevelPicker(
     )
 }
 
-/** Generic dropdown for small enum-backed desktop selectors. */
+/** Shared dropdown for small lists of explicit choices, including a nullable unassigned value. */
 @Composable
-private fun <T> EnumPicker(
+internal fun <T> EnumPicker(
     selectedValue: T,
     values: List<T>,
     label: (T) -> String,

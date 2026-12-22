@@ -1052,6 +1052,7 @@ class DesktopNavigationTest {
                 "Import Competitors From Race File...",
                 "Import Spreadsheet...",
                 "Import EventReg Website...",
+                "Import Competitors from WordPress...",
                 "Import IOF EntryList XML..."
             ),
             competitorItems.first { it.label == "Import" }.children.map { it.label }
@@ -1103,6 +1104,9 @@ class DesktopNavigationTest {
         )
         assertEquals(DesktopNavAction.ImportEventRegCompetitors, competitorImportItems.first { it.label == "Import EventReg Website..." }.action)
         assertTrue(competitorImportItems.first { it.label == "Import EventReg Website..." }.requiresEventFile)
+        val wordpress = competitorImportItems.first { it.label == "Import Competitors from WordPress..." }
+        assertEquals(DesktopNavAction.ImportWordPressCompetitors, wordpress.action)
+        assertTrue(wordpress.requiresEventFile)
         assertEquals(DesktopNavAction.ImportIofEntryListXml, competitorImportItems.first { it.label == "Import IOF EntryList XML..." }.action)
         assertEquals(DesktopNavAction.ExportCompetitorsCsv, competitorExportItems.first { it.label == "Export Competitors CSV..." }.action)
         assertEquals(DesktopNavAction.ExportIofEntryListXml, competitorExportItems.first { it.label == "Export IOF EntryList XML..." }.action)

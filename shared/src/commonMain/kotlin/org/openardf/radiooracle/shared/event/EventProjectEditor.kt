@@ -2176,7 +2176,9 @@ object EventProjectEditor {
                 email = row.email,
                 cellPhone = row.cellPhone,
                 usaChampEligible = row.usaChampEligible,
-                region2ChampEligible = row.region2ChampEligible
+                region2ChampEligible = row.region2ChampEligible,
+                // Attach only on creation. Local edits and other importers retain any existing link.
+                registrationLink = row.registrationLink
             )
             competitors += EventCompetitorData(
                 competitorCategory = EventCompetitorCategory(

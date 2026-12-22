@@ -67,6 +67,7 @@ enum class DesktopNavAction {
     ImportIofEntryListXml,
     ExportIofEntryListXml,
     ImportEventRegCompetitors,
+    ImportWordPressCompetitors,
     ImportCompetitorsSpreadsheet,
     SaveEventFile,
     CloseEventFile,
@@ -541,6 +542,12 @@ object DesktopNavigation {
                                     "Import EventReg Website...",
                                     workflow,
                                     DesktopNavAction.ImportEventRegCompetitors
+                                ),
+                                action(
+                                    "setup.competitors.import-wordpress",
+                                    "Import Competitors from WordPress...",
+                                    workflow,
+                                    DesktopNavAction.ImportWordPressCompetitors
                                 ),
                                 action(
                                     "setup.competitors.import-iof-entry-list",
@@ -1440,6 +1447,8 @@ object DesktopNavigation {
             "Use Import Spreadsheet to review spreadsheet race mappings and synchronize competitor lists and categories into the current race or Race Series.",
         "setup.competitors.import-eventreg" to
             "Use Import EventReg Website to bring competitor data from EventReg exports into the current Race File.",
+        "setup.competitors.import-wordpress" to
+            "Review registrations from WordPress and add approved competitors to a Race File or Race Series.",
         "setup.competitors.import-iof-entry-list" to
             "Use Import IOF EntryList XML to import schema-valid IOF EntryList registrations as competitors.",
         "setup.competitors.export" to
