@@ -6,18 +6,17 @@ import java.net.InetSocketAddress
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Exercise the actual HTTP headers and paths with a disposable loopback server. */
-class DesktopWordPressClientTest {
-    private val token = "9".repeat(64)
+/** The dialog and transport tests exercise exactly the same local v1 endpoints. */
+internal object WordPressTestSite {
+    val token = "9".repeat(64)
     private val listing = """{"api_version":1,"events":[{"id":"lab","name":"Test event"}]}"""
     private val roster = """{"api_version":1,"event":{"id":"lab","name":"Test event"},"complete":true,
         "snapshot_id":"s","retrieved_at":"2026-12-12T10:15:00Z","record_count":0,"payment_counts":{},
         "unobserved_fields":[],"summary":{"orders":0,"entries":0,"participants":0,"races":{"80m":0},
         "radio_competitors":0,"foot_competitors":0,"missing_si":0,"review":0},"entries":[]}"""
 
-    @Test
-    fun usesOnlyTheEventRosterAndSupportsBothPermalinkStyles() {
-        val paths = mutableListOf<String>()
+    fun serve(test: (String, List<String>) -> Unit) {
+        val paths = java.util.concurrent.CopyOnWriteArrayList<String>()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/") { exchange ->
             val path = exchange.requestURI.toString()
@@ -30,6 +29,20 @@ class DesktopWordPressClientTest {
         server.start()
         try {
             val site = "http://127.0.0.1:" + server.address.port + "/club"
+            test(site, paths)
+        } finally {
+            server.stop(0)
+        }
+    }
+}
+
+/** Exercise the actual HTTP headers and paths with a disposable loopback server. */
+class DesktopWordPressClientTest {
+    private val token = WordPressTestSite.token
+
+    @Test
+    fun usesOnlyTheEventRosterAndSupportsBothPermalinkStyles() {
+        WordPressTestSite.serve { site, paths ->
             val expected = mutableListOf<String>()
             for (url in listOf("$site/", "$site/wp-json/radio-oracle/v1/events",
                 "$site/index.php?rest_route=/radio-oracle/v1/events/lab/registrations")) {
@@ -40,8 +53,6 @@ class DesktopWordPressClientTest {
                 expected.add("$prefix/radio-oracle/v1/events/lab/registrations")
             }
             assertEquals(expected, paths)
-        } finally {
-            server.stop(0)
         }
     }
 
@@ -76,6 +87,7 @@ class DesktopWordPressClientTest {
                 assertFalse(failure.toString().contains(token))
                 assertFalse(failure.toString().contains("private"))
                 assertNull(failure.cause)
+                assertEquals(code == 401 || code == 403, failure.denied)
             }
             assertFalse(leaked)
         } finally {

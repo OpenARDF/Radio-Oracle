@@ -1183,7 +1183,17 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
         var isImportingCompetitorSpreadsheet by remember { mutableStateOf(false) }
         var isImportingEventRegCompetitors by remember { mutableStateOf(false) }
         var isImportingCourseKmlKmz by remember { mutableStateOf(false) }
-        var wordPressImport by remember { mutableStateOf<DesktopWordPressImport?>(null) }
+        // Scope the grant and background reader to the open race, outside the review dialog.
+        val wordPressMonitor = remember(projectSession.currentPath, projectFile?.raceData?.race?.id) {
+            DesktopWordPressMonitor()
+        }
+        DisposableEffect(wordPressMonitor) { onDispose { wordPressMonitor.stop() } }
+        LaunchedEffect(wordPressMonitor, wordPressMonitor.minutes) { wordPressMonitor.poll() }
+        var wordPressImport by remember(wordPressMonitor) { mutableStateOf<DesktopWordPressImport?>(null) }
+        fun closeWordPressImport() {
+            wordPressImport = null
+            if (wordPressMonitor.minutes == 0) wordPressMonitor.stop()
+        }
         var pendingSpreadsheetCompetitorImportReview by remember {
             mutableStateOf<PendingSpreadsheetCompetitorImportReview?>(null)
         }
@@ -7080,13 +7090,14 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                     if (work.manifest == null) projectSession.updateCurrentProject { updated }
                     else projectSession.open(requireNotNull(active.path))
                 }
-                wordPressImport = null
+                closeWordPressImport()
                 syncProjectState()
                 val count = approvals.values.sumOf { it.rows.size }
-                projectStatusText = "Added $count competitors from WordPress. " +
+                val reviewed = approvals.values.sumOf { it.edits.size }
+                projectStatusText = "WordPress · $count added · $reviewed reviewed. " +
                     if (work.manifest == null) "Save the Race File to retain the import." else "Saved ${changed.size} Race Files."
                 recentImportReport = DesktopImportReport(title = title, lines = listOf(projectStatusText) + backups)
-            }, onCancel = { wordPressImport = null })
+            }, onCancel = { closeWordPressImport() }, monitor = wordPressMonitor)
         }
         competitorSpreadsheetImportDraft?.let { draft ->
             DesktopCompetitorSpreadsheetImportDialog(
@@ -7683,7 +7694,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
             seriesCompetitorMatchSummaries = seriesCompetitorMatchSummaries,
             seriesCompetitorIdentityCoverageSummaries = seriesCompetitorIdentityCoverageSummaries,
             eventSeriesValidationState = eventSeriesValidationState,
-            projectStatusText = projectStatusText,
+            projectStatusText = wordPressMonitor.statusPrefix + projectStatusText,
             hasUnsavedChanges = hasUnsavedChanges,
             siReaderState = siReaderState,
             siPortMutex = siPortMutex,

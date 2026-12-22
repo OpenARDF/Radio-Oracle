@@ -1116,9 +1116,18 @@ and keep Ecwid credentials off race-day devices.
    in a prepared foot Race File. All 32 links survived offline reopening.
    A repeat import proposed no duplicates. Tests cover denied access and
    incomplete responses. See [Traditional Orienteering Support](#traditional-orienteering-support).
-2. **Reconciliation.** Review corrections, missing entries, replacements,
-   cancellations and refunds before applying changes. Add optional polling
-   after manual refresh reliably preserves race-day edits and results.
+2. **Desktop reconciliation and polling, verified in the Gray Owl lab.**
+   [Review changes](wordpress-registration.md#refresh-and-review-changes)
+   on demand or check every 1, 5, 15 or 30 minutes while the race stays
+   open. Refresh never edits competitors. Approve individual corrections
+   and confirm possible replacement lines on the same order. Retain
+   competitors on missing entries, dropped selections, cancellations and
+   refunds. Protect local edits, assigned cards, categories, starts and results.
+   The lab compared a simulated earlier list with a live read through the
+   plugin. One late entrant, one replacement and a club correction in three
+   races produced 32 entries and no further changes on repeat review.
+   Separate local simulations covered cancellations, partial refunds and
+   missing entries without changing the store.
 3. **Organizer check-in.** Add the separately authorized private view and
    controlled offline storage described below.
 4. **Android.** Reuse the shared snapshot, identity, validation and import

@@ -9,7 +9,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.openardf.radiooracle.shared.event.*
 
-/** Use fictional inputs only. The connection dialog must discard them without sending a request. */
+/** Use fictional inputs only and keep all test requests on the loopback interface. */
 class DesktopWordPressReviewUiTest {
     @get:Rule val rule = createComposeRule()
 
@@ -28,6 +28,85 @@ class DesktopWordPressReviewUiTest {
         url.performTextReplacement("https://other.invalid")
         retain.assertIsOff()
         token.assertTextContains("")
+    }
+
+    @Test
+    fun connectingRefreshingAndStoppingDoesNotLeaveAFalseConnectionMessage() {
+        WordPressTestSite.serve { site, paths ->
+            val project = EventProjectFactory.createEmptyProject("target", "Radio", "2026-12-12T10:00:00")
+            val work = DesktopWordPressImport(listOf(DesktopSpreadsheetCompetitorImportTarget("target", "Radio", null, project)), null)
+            val monitor = DesktopWordPressMonitor()
+            rule.setContent { MaterialTheme { DesktopWordPressDialog(work, { _, _ -> error("No changes") }, {}, monitor) } }
+            val fields = rule.onAllNodes(hasSetTextAction())
+            fields[0].performTextReplacement(site)
+            fields[1].performTextInput(WordPressTestSite.token)
+            rule.onNodeWithText("Retrieve registrations").performClick()
+            rule.waitUntil(10_000) { monitor.current != null }
+            rule.onNodeWithText("Refresh now").performScrollTo().performClick()
+            rule.waitUntil(10_000) { !monitor.busy && paths.size == 4 }
+            rule.onNodeWithText("Stop and disconnect session").performScrollTo().performClick()
+            rule.onNodeWithText("Retrieve registrations").assertIsDisplayed()
+            rule.onNodeWithText("Connected to Test event").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun existingRaceIsRecognizedAndOnlyCheckedCorrectionsAreApplied() {
+        val event = RegistrationEvent("lab", "Test event")
+        val selection = RegistrationSelection("80m", "radio_classic", "Green", "", "")
+        val line = RegistrationEntry("a", "v1", "family", 1, "paid", "Test Runner", "Test", "Runner",
+            "Local", "12345", false, false, listOf(selection), emptyList())
+        val original = EventProjectFactory.createEmptyProject("target", "Radio", "2026-12-12T10:00:00")
+        val project = RegistrationReview(event, listOf(line), "80m", original)
+            .apply(mapOf("a" to RegistrationAssignment(null, true))) { "runner" }
+        val work = DesktopWordPressImport(listOf(DesktopSpreadsheetCompetitorImportTarget("target", "Radio", null, project)), null)
+        val roster = RegistrationRoster(1, event, true, "id", "10:00", 1, mapOf("paid" to 1), emptyList(),
+            RegistrationSummary(1, 1, 1, mapOf("80m" to 1), 1, 0, 0, 0),
+            listOf(line.copy(club = "New", revision = "v2", si = "98765")))
+        val monitor = DesktopWordPressMonitor()
+        val empty = roster.copy(snapshotId = "empty", retrievedAt = "10:03", count = 0, payments = emptyMap(),
+            summary = RegistrationSummary(0, 0, 0, emptyMap(), 0, 0, 0, 0), entries = emptyList())
+        monitor.connect(roster) { empty }
+        var applied: Map<String, RaceApproval>? = null
+        rule.setContent { MaterialTheme { DesktopWordPressDialog(work, { _, rows -> applied = rows }, {}, monitor) } }
+        val apply = rule.onNodeWithTag("wordpress-apply")
+        apply.assertIsNotEnabled()
+        rule.onNodeWithText("Keep assigned SI card", substring = true).assertExists()
+        rule.onNodeWithTag("wordpress-field-80m-runner-a-CLUB").performScrollTo().performClick()
+        apply.assertIsNotEnabled()
+        rule.onNodeWithTag("wordpress-review-80m-runner-a").performScrollTo().performClick()
+        apply.assertIsEnabled().performClick()
+        assertEquals(mapOf("runner" to RegistrationEdit("a", "v2", setOf(RegistrationField.CLUB))),
+            applied?.get("80m")?.edits)
+        rule.onNodeWithText("Polling off").performScrollTo().performClick()
+        rule.onNodeWithText("Every 5 minutes").performClick()
+        rule.runOnIdle { assertEquals(5, monitor.minutes) }
+        rule.onNodeWithText("Refresh now").performScrollTo().performClick()
+        rule.waitForIdle()
+        apply.assertIsNotEnabled()
+        rule.onNodeWithText("Review latest").assertIsDisplayed().performClick()
+        rule.onNodeWithText("Missing from WordPress", substring = true).assertExists()
+        apply.assertIsNotEnabled()
+        rule.onNodeWithText("Stop and disconnect session").performScrollTo().performClick()
+        rule.runOnIdle { assertNull(monitor.current); assertEquals(0, monitor.minutes) }
+    }
+
+    @Test
+    fun repeatReviewCanFocusOnChangesAndStillShowEveryParticipant() {
+        val project = EventProjectFactory.createEmptyProject("target", "Radio", "2026-12-12T10:00:00")
+        val entry = RegistrationEntry("a", "v", "order", 1, "paid", "Unchanged Runner", "Unchanged", "Runner",
+            "", "", false, false, listOf(RegistrationSelection("80m", "radio_classic", "", "", "")), emptyList())
+        val roster = RegistrationRoster(1, RegistrationEvent("test", "Test event"), true, "id", "now", 1,
+            mapOf("paid" to 1), emptyList(), RegistrationSummary(1, 1, 1, mapOf("80m" to 1), 1, 0, 1, 0), listOf(entry))
+        val linked = RegistrationReview(roster.event, roster.entries, "80m", project)
+            .apply(mapOf("a" to RegistrationAssignment(null, true))) { "runner" }
+        val work = DesktopWordPressImport(listOf(DesktopSpreadsheetCompetitorImportTarget("target", "Radio", null, linked)), null)
+        rule.setContent { MaterialTheme { WordPressReviewPanel(work, roster, {}, {}) } }
+        val unchanged = rule.onNodeWithText("Unchanged Runner", substring = true)
+        unchanged.assertDoesNotExist()
+        rule.onNodeWithText("Show unchanged (1)").performScrollTo().performClick()
+        unchanged.assertExists()
+        rule.onNodeWithTag("wordpress-apply").assertIsNotEnabled()
     }
 
     @Test

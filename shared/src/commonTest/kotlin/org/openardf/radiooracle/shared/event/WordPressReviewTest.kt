@@ -17,6 +17,17 @@ class WordPressReviewTest {
         RegistrationReview(event, rows.toList(), "80m", file)
 
     @Test
+    fun savedComparisonUsesAnOrderKeyAndNeverCopiesTheStoreOrderNumber() {
+        val source = entry.copy(order = "private-order-890")
+        val saved = review(classic, source).apply(selected.filterKeys { it == "a" }) { "runner" }
+        val json = EventProjectFileJson.encode(saved)
+        assertFalse(json.contains(source.order))
+        assertTrue(json.contains("\"orderKey\""))
+        assertTrue(json.contains("\"payment\": \"paid\""))
+        assertEquals(saved.raceData.competitorData, EventProjectFileJson.decode(json).raceData.competitorData)
+    }
+
+    @Test
     fun sameNameAndOrderStaySeparateAndRepeatIsANoOpAfterReopen() {
         val plan = review(classic, entry, other)
         assertEquals(classic, plan.apply(emptyMap()) { error("No approval") })
