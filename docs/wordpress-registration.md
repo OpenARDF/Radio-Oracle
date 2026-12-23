@@ -94,8 +94,62 @@ Choose **Polling off** to stop the timer, or **Stop and disconnect session**
 to clear the in-memory roster and token. Changing the open race or closing
 the app also ends the session. Access denial stops polling. To remove a
 remembered token as well, use **Disconnect** on the connection screen.
-Organizer-only information and Android import remain
-[later phases](multiplatform-roadmap.md#radio-oracle-client-milestones).
+The private check-in view uses its own connection. Android import remains
+[a later phase](multiplatform-roadmap.md#radio-oracle-client-milestones).
+
+## Organizer check-in
+
+Use a trusted desktop with the appropriate Race File open. This read-only
+view helps the check-in team look up participants. It does not record
+attendance, decide eligibility or edit competitors.
+
+1. In WordPress, open **Radio-Oracle → Device access** for the event.
+   Under **Organizer device**, copy the organizer URL and obtain an
+   organizer token. Issuing a new token replaces that event's previous
+   organizer token. It leaves roster access alone.
+2. In Radio-Oracle, choose **Setup → Competitors → Organizer Check-in...**.
+   Enter the URL first, then the token. Choose **Load check-in**. The
+   ordinary roster token cannot authorize this view. Radio-Oracle keeps
+   the organizer token in memory only.
+3. Verify the event name and last refresh. Search by name, SI number,
+   email, phone, vehicle, plate or notes. Select a name to reveal the
+   details. Select it again to collapse them. **Lock** clears the private
+   view and token. Close the dialog before handing off the computer.
+
+The list covers the whole event. **Not linked here** means the open race
+has no unique match by event and registration ID. A participant may be
+entered in a different race. The local competitor name and SI assignment
+appear only for an unambiguous match. When the Race File already has
+WordPress links, an unrelated event cannot be opened.
+
+Extra maps are counted by order. A repeated answer on a shared order
+counts once. Confirm positive shared quantities at check-in. Missing or
+conflicting answers need review and do not contribute to the total.
+An explicit zero remains visible. A caption such as `0~ The map with my
+entry is enough` is preserved. Searching does not change the event totals.
+
+Choose **Refresh** after a correction in the store. The summary shows new,
+updated and missing registrations since the last read. A failed or partial
+read keeps the previous view. Roster polling never downloads these private
+details. They stay out of Race Files, series archives, scores, results,
+printouts, exports and diagnostics.
+
+### Offline access and cleanup
+
+- Before leaving network coverage, choose **Save offline for 24 hours**.
+  Radio-Oracle keeps a single encrypted copy for the current computer user.
+  Replacing it requires confirmation. Online refreshes for the same token
+  update the copy without extending its deadline.
+- To test it, choose **Lock**, enter the organizer token again and choose
+  **Open offline**. No URL or internet connection is needed. Verify a known
+  entry. Keep the token separate from the computer.
+- At event end choose **Purge offline copy → Confirm purge** on each
+  computer. Lock or close the view. Revoke organizer access separately
+  under **Device access** in WordPress. Locking alone retains the saved copy.
+- A denial from WordPress clears the view and removes the matching local
+  copy. An offline computer cannot detect revocation until someone tries
+  that token online. The copy stops opening at its deadline. Radio-Oracle
+  removes expired copies while running or at the next startup.
 
 ## Reproduce the Gray Owl test
 
@@ -103,6 +157,15 @@ Use only the isolated WordPress lab at `http://127.0.0.1:8787` with the
 anonymized Gray Owl fixture. Save a temporary roster token in a private file
 outside the checkout. Run `just wordpress-lab /path/to/private-token-file`.
 Revoke the grant in WordPress and remove the temporary file afterward.
+
+For the private check as well, issue a separate organizer grant and run
+`just wordpress-organizer-lab /path/to/roster-file /path/to/organizer-file`.
+Keep both files outside the checkout. Revoke both grants and remove the
+files when done. The two tests verify all 18 fictional contacts and vehicles,
+17 orders, 32 local race links, separate permissions and offline reopening.
+They simulate a previous phone number locally and refresh from the test
+store. The temporary encrypted copy is purged. For a manual check, search
+for `LAB301` and verify Aster Owl. Birch Owl shares that order.
 
 The test verifies two independent reads and uses a third live read to
 refresh a simulated earlier roster. It advances the polling timer in the

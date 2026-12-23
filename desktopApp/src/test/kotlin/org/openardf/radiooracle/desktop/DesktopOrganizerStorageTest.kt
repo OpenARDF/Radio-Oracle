@@ -1,0 +1,93 @@
+// MIT License - Copyright (c) 2026 OpenARDF contributors
+package org.openardf.radiooracle.desktop
+
+import java.nio.file.Files
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.openardf.radiooracle.shared.event.*
+
+class DesktopOrganizerStorageTest {
+    @get:Rule val folder = TemporaryFolder()
+    private var now = 1_800_000_000_000L
+    private val path get() = folder.root.toPath().resolve("private/check-in.enc")
+    private fun cache() = DesktopOrganizerCache(path) { now }
+    private val token = WordPressTestSite.organizerToken
+    private val view = OrganizerSnapshot(1, RegistrationEvent("lab", "Fictional lab"), true, "one", "2026-12-12T10:00:00Z", 1,
+        listOf(OrganizerEntry("person", "a", "order", "Private Name",
+            OrganizerDetails(plate = "LAB-555", comments = "Quiet note", email = "secret@example.invalid"))))
+
+    @Test
+    fun optInReopensOnlyWithTheOrganizerTokenForTheSameEventAndPurges() {
+        val local = cache()
+        assertFalse(Files.exists(path))
+        val until = local.save(view, token)
+        assertEquals(now + 86_400_000L, until)
+        val bytes = Files.readString(path)
+        for (secret in listOf(token, "Fictional lab", "Quiet note", "secret@example.invalid", "LAB-555", "Private Name")) {
+            assertFalse(bytes.contains(secret))
+        }
+        assertEquals(view, cache().open(token, setOf("lab")))
+        val error = assertThrows(WordPressFailure::class.java) { cache().open(WordPressTestSite.token, setOf("lab")) }
+        assertNull(error.cause)
+        assertThrows(WordPressFailure::class.java) { cache().open(token, setOf("other")) }
+        cache().purge()
+        assertFalse(Files.exists(path))
+        assertThrows(WordPressFailure::class.java) { cache().open(token, emptySet()) }
+    }
+
+    @Test
+    fun corruptedOrExpiredCopyCannotBeReopenedOrResurrected() {
+        val until = cache().save(view, token)
+        val contents = Files.readString(path)
+        Files.writeString(path, contents.replace(until.toString(), (until + 1000L).toString()))
+        assertThrows(WordPressFailure::class.java) { cache().open(token, emptySet()) }
+        Files.writeString(path, contents.dropLast(8))
+        assertThrows(WordPressFailure::class.java) { cache().open(token, emptySet()) }
+        Files.writeString(path, contents)
+        now = until
+        assertThrows(WordPressFailure::class.java) { cache().open(token, emptySet()) }
+        assertFalse(Files.exists(path))
+        now -= 1000
+        cache().save(view, token)
+        now += 86_400_001
+        assertNull(cache().expires())
+        assertFalse(Files.exists(path))
+    }
+
+    @Test
+    fun anotherEventCannotReplaceTheOfflineCopyOnRefresh() {
+        var next = view
+        val desk = DesktopOrganizerAccess(token, cache()) { next }
+        desk.save(desk.read())
+        next = view.copy(event = RegistrationEvent("another", "Different race"))
+        assertThrows(WordPressFailure::class.java) { desk.read() }
+        assertEquals(view, cache().open(token, setOf("lab")))
+    }
+
+    @Test
+    fun refreshPreservesTheDeadlineAndTransientFailureButDenialErasesTheMatchingCopy() {
+        var answer: () -> OrganizerSnapshot = { view }
+        val desk = DesktopOrganizerAccess(token, cache()) { answer() }
+        assertEquals(view, desk.read())
+        assertFalse(Files.exists(path))
+        val expiry = desk.save(view)
+        now += 5000
+        val corrected = view.copy(snapshotId = "two", entries = listOf(view.entries.single().copy(
+            revision = "b", organizer = OrganizerDetails(plate = "LAB-777"))))
+        answer = { corrected }
+        assertEquals(corrected, desk.read())
+        assertEquals(expiry, cache().expires())
+        assertEquals(corrected, cache().open(token, setOf("lab")))
+        answer = { throw WordPressFailure("Offline") }
+        assertThrows(WordPressFailure::class.java) { desk.read() }
+        assertEquals(corrected, cache().open(token, emptySet()))
+        answer = { throw WordPressFailure("Denied", denied = true) }
+        val wrong = DesktopOrganizerAccess(WordPressTestSite.token, cache()) { answer() }
+        assertThrows(WordPressFailure::class.java) { wrong.read() }
+        assertEquals(expiry, cache().expires())
+        assertThrows(WordPressFailure::class.java) { desk.read() }
+        assertFalse(Files.exists(path))
+    }
+}

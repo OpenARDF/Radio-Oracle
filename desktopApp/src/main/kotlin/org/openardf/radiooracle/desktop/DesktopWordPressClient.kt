@@ -6,6 +6,7 @@ import java.net.HttpURLConnection
 import java.net.URI
 import org.openardf.radiooracle.shared.event.RegistrationEvent
 import org.openardf.radiooracle.shared.event.RegistrationRoster
+import org.openardf.radiooracle.shared.event.OrganizerSnapshot
 import org.openardf.radiooracle.shared.event.WordPressRegistrations
 
 /** Only these messages may leave the transport. Parse exceptions can contain the whole response. */
@@ -26,10 +27,10 @@ internal class DesktopWordPressClient(address: String, private val token: String
         }
         // Accept the Device access links for both permalink styles. A site URL uses WordPress's
         // query route, which also works when rewrite rules are disabled or WordPress is in a subfolder.
-        val route = Regex("""^(.+?(?:/wp-json|\?rest_route=)/radio-oracle/v1/events)(?:/([a-z0-9-]+)/(?:summary|registrations))?$""")
+        val route = Regex("""^(.+?(?:/wp-json|\?rest_route=)/radio-oracle/v1/events)(?:/([a-z0-9-]+)/(?:summary|registrations|organizer))?$""")
             .matchEntire(url)
         require(uri.query == null || route != null && uri.rawQuery.matches(
-            Regex("""rest_route=/radio-oracle/v1/events(?:/[a-z0-9-]+/(?:summary|registrations))?""")
+            Regex("""rest_route=/radio-oracle/v1/events(?:/[a-z0-9-]+/(?:summary|registrations|organizer))?""")
         )) { "Use the site URL or the events URL from Device access." }
         endpoint = route?.groupValues?.get(1) ?: "$url/index.php?rest_route=/radio-oracle/v1/events"
         pinnedEvent = route?.groups?.get(2)?.value
@@ -46,6 +47,16 @@ internal class DesktopWordPressClient(address: String, private val token: String
         WordPressRegistrations.roster(get("$endpoint/${event.id}/registrations"), event.id)
     }
 
+    // A working roster connection does not authorize this second endpoint. Check a
+    // linked race's event before retrieving any private fields.
+    fun organizer(allowedEvents: Set<String> = emptySet()): OrganizerSnapshot = guarded {
+        val event = test()
+        if (allowedEvents.isNotEmpty() && event.id !in allowedEvents) {
+            throw WordPressFailure("This token belongs to a different event from the open race.")
+        }
+        WordPressRegistrations.organizer(get("$endpoint/${event.id}/organizer"), event.id)
+    }
+
     private fun <T> guarded(action: () -> T): T = try {
         action()
     } catch (error: WordPressFailure) {
@@ -53,7 +64,7 @@ internal class DesktopWordPressClient(address: String, private val token: String
     } catch (_: IOException) {
         throw WordPressFailure("Could not reach WordPress. Check the site address and connection.")
     } catch (_: Exception) {
-        throw WordPressFailure("Check the event, plugin version and response. A complete v1 roster is required.")
+        throw WordPressFailure("Check the event, plugin version and response. A complete v1 response is required.")
     }
 
     private fun get(url: String): String {
