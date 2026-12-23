@@ -1040,6 +1040,7 @@ class DesktopNavigationTest {
             listOf(
                 "Import",
                 "Export",
+                "Organizer Check-in...",
                 "Delete All Competitors..."
             ),
             competitorItems.map { it.label }
@@ -1105,6 +1106,8 @@ class DesktopNavigationTest {
         assertEquals(DesktopNavAction.ImportEventRegCompetitors, competitorImportItems.first { it.label == "Import EventReg Website..." }.action)
         assertTrue(competitorImportItems.first { it.label == "Import EventReg Website..." }.requiresEventFile)
         val wordpress = competitorImportItems.first { it.label == "Import Competitors from WordPress..." }
+        // Private access has its own action, outside the import and export groups.
+        assertEquals("OrganizerCheckIn", competitorItems.first { it.label == "Organizer Check-in..." }.action?.name)
         assertEquals(DesktopNavAction.ImportWordPressCompetitors, wordpress.action)
         assertTrue(wordpress.requiresEventFile)
         assertEquals(DesktopNavAction.ImportIofEntryListXml, competitorImportItems.first { it.label == "Import IOF EntryList XML..." }.action)

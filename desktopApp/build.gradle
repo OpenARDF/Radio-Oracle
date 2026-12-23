@@ -848,7 +848,7 @@ tasks.register("desktopSportIdentNativeOwnerRestoreProposal", JavaExec) {
 // The opt-in WordPress test receives only a file path, never a credential.
 // Ordinary synthetic unit tests keep Gradle's normal heap limit.
 tasks.withType(Test).configureEach {
-    ["iofRegressionRace", "iofRegressionXml", "wordpressLabToken"].each { name ->
+    ["iofRegressionRace", "iofRegressionXml", "wordpressLabToken", "wordpressOrganizerToken"].each { name ->
         if (providers.gradleProperty(name).isPresent()) {
             systemProperty "radiooracle.${name}", providers.gradleProperty(name).get()
         }

@@ -1044,6 +1044,9 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
             desktopStartupPlan(args.firstOrNull()?.let(Path::of))
         }
         val projectSession = remember { DesktopProjectSession(DesktopProjectFiles) }
+        // Housekeeping must also run after restarting with no Race File open.
+        val organizerCache = remember { DesktopOrganizerCache() }
+        LaunchedEffect(organizerCache) { organizerCache.cleanExpiredCopies() }
         val publicResultSitePublisher = remember { DesktopCloudflarePagesPublisher() }
         val ticketPrinter = remember { DesktopTicketPrinter() }
         val appCoroutineScope = rememberCoroutineScope()
@@ -1190,6 +1193,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
         DisposableEffect(wordPressMonitor) { onDispose { wordPressMonitor.stop() } }
         LaunchedEffect(wordPressMonitor, wordPressMonitor.minutes) { wordPressMonitor.poll() }
         var wordPressImport by remember(wordPressMonitor) { mutableStateOf<DesktopWordPressImport?>(null) }
+        var organizerOpen by remember(wordPressMonitor) { mutableStateOf(false) }
         fun closeWordPressImport() {
             wordPressImport = null
             if (wordPressMonitor.minutes == 0) wordPressMonitor.stop()
@@ -6239,6 +6243,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                 DesktopNavAction.ImportGoogleSheet,
                 DesktopNavAction.ImportDemFile -> true
                 DesktopNavAction.ImportEventRegCompetitors,
+                DesktopNavAction.OrganizerCheckIn,
                 DesktopNavAction.ImportWordPressCompetitors,
                 DesktopNavAction.ImportCompetitorsSpreadsheet -> projectFile != null
                 DesktopNavAction.ShowDebugLogHelp,
@@ -6291,6 +6296,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                 DesktopNavAction.CloseEventFile,
                 DesktopNavAction.RecalculateResults,
                 DesktopNavAction.ImportEventRegCompetitors,
+                DesktopNavAction.OrganizerCheckIn,
                 DesktopNavAction.ImportWordPressCompetitors,
                 DesktopNavAction.ImportCompetitorsSpreadsheet,
                 DesktopNavAction.ImportIofEntryListXml,
@@ -6715,6 +6721,10 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
 
         fun handleRaceOpsNavAction(action: DesktopNavAction): Boolean =
             when (action) {
+                DesktopNavAction.OrganizerCheckIn -> {
+                    organizerOpen = true
+                    true
+                }
                 DesktopNavAction.DownloadSiCard -> {
                     downloadSportIdentReadout()
                     true
@@ -7068,6 +7078,9 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                     }
                 }
             )
+        }
+        if (organizerOpen) projectFile?.raceData?.let { race ->
+            DesktopOrganizerDialog(race, organizerCache) { organizerOpen = false }
         }
         wordPressImport?.let { work ->
             DesktopWordPressDialog(work, onApply = { roster, approvals ->

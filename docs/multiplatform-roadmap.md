@@ -1133,10 +1133,16 @@ and keep Ecwid credentials off race-day devices.
    further changes on repeat review.
    Separate local simulations covered cancellations, partial refunds and
    missing entries without changing the store.
-3. **Organizer check-in.** Add the separately authorized private view and
-   controlled offline storage described below.
-4. **Android.** Reuse the shared snapshot, identity, validation and import
-   rules. Verify Race File transfers and device-specific credential storage.
+3. **Desktop organizer check-in, verified in the Gray Owl lab.**
+   [Organizer Check-in](wordpress-registration.md#organizer-check-in)
+   uses separate event access for searchable contact, vehicle, extra map
+   and note fields. The live replay matched all 18 registrations on 17
+   orders to 32 race entries. A roster token was denied. A simulated phone
+   correction refreshed from WordPress and survived encrypted offline
+   reopening. The temporary copy and grants were removed.
+4. **Android.** Reuse the shared snapshot, identity, validation, import,
+   private search and shared-order map rules. Verify Race File transfers,
+   device-specific credential storage and organizer cache cleanup.
 5. **Club staging trial.** With BOK approval, verify HTTPS, event scope,
    actual field mappings and count reconciliation on a controlled site.
 
@@ -1181,14 +1187,16 @@ testing only. It is separate from the club's production store.
   as entered and distinguish a missing map count from zero. Keep these
   fields in a separate event-scoped response keyed by registration ID.
   Existing device tokens must not acquire organizer access on upgrade.
-- On desktop and Android, offer authorized organizers a searchable check-in
-  view with contact and vehicle details, map counts and notes. Group shared
-  order details carefully so one purchase does not multiply extra maps.
-  Verify corrections and offline availability with a controlled local cache.
+- Desktop shows private details one person at a time. Group by order before
+  totaling extra maps. Confirm shared quantities and conflicting answers.
+  Keep private access independent from roster polling. The optional local
+  copy requires the organizer token, expires in 24 hours and supports
+  immediate purge. WordPress denial clears the matching copy. Offline
+  revocation takes effect on the next online check or local expiration.
 - Keep logistics independent of race eligibility, scoring and results.
   Exclude them from routine rosters, public results, printouts, exports,
-  transferable race archives, diagnostics and logs. Plan event-end cleanup,
-  explicit purge and access revocation. Test denial on ordinary race devices.
+  transferable race archives, diagnostics and logs. At event end, purge
+  each device and revoke the organizer token in WordPress.
 
 #### Registration Mapping And Refresh
 

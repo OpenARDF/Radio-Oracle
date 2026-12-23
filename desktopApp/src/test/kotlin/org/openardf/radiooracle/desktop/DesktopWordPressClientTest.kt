@@ -9,20 +9,29 @@ import org.junit.Test
 /** The dialog and transport tests exercise exactly the same local v1 endpoints. */
 internal object WordPressTestSite {
     val token = "9".repeat(64)
+    val organizerToken = "8".repeat(64)
+    private val privateView = """{"api_version":1,"event":{"id":"lab","name":"Test event"},"complete":true,
+        "snapshot_id":"p","retrieved_at":"2026-12-12T10:15:00Z","record_count":1,
+        "entries":[{"registration_id":"a","order_ref":"family","revision":"r1","name":"Test Runner",
+        "organizer":{"plate":"LAB-301","email":"check@example.invalid","extra_maps":"0","comments":"Lunch"}}]}"""
     private val listing = """{"api_version":1,"events":[{"id":"lab","name":"Test event"}]}"""
     private val roster = """{"api_version":1,"event":{"id":"lab","name":"Test event"},"complete":true,
         "snapshot_id":"s","retrieved_at":"2026-12-12T10:15:00Z","record_count":0,"payment_counts":{},
         "unobserved_fields":[],"summary":{"orders":0,"entries":0,"participants":0,"races":{"80m":0},
         "radio_competitors":0,"foot_competitors":0,"missing_si":0,"review":0},"entries":[]}"""
 
-    fun serve(test: (String, List<String>) -> Unit) {
+    fun serve(organizerAllowed: () -> Boolean = { true }, test: (String, List<String>) -> Unit) {
         val paths = java.util.concurrent.CopyOnWriteArrayList<String>()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/") { exchange ->
             val path = exchange.requestURI.toString()
             paths.add(path)
-            val bytes = (if (path.endsWith("/events")) listing else roster).toByteArray()
-            val valid = exchange.requestMethod == "GET" && exchange.requestHeaders.getFirst("Authorization") == "Bearer $token"
+            val private = path.endsWith("/organizer")
+            val bytes = (when { path.endsWith("/events") -> listing; private -> privateView; else -> roster }).toByteArray()
+            val bearer = exchange.requestHeaders.getFirst("Authorization")
+            val valid = exchange.requestMethod == "GET" &&
+                ((bearer == "Bearer $organizerToken" && (!private || organizerAllowed())) ||
+                    (!private && bearer == "Bearer $token"))
             exchange.sendResponseHeaders(if (valid) 200 else 403, bytes.size.toLong())
             exchange.responseBody.use { it.write(bytes) }
         }
@@ -53,6 +62,16 @@ class DesktopWordPressClientTest {
                 expected.add("$prefix/radio-oracle/v1/events/lab/registrations")
             }
             assertEquals(expected, paths)
+        }
+    }
+
+    @Test
+    fun acceptsTheOrganizersPinnedEventUrlWithoutRedirectingRosterReads() {
+        WordPressTestSite.serve { site, paths ->
+            val route = "/club/index.php?rest_route=/radio-oracle/v1/events"
+            val client = DesktopWordPressClient("$site/index.php?rest_route=/radio-oracle/v1/events/lab/organizer", token)
+            assertEquals("lab", client.test().id)
+            assertEquals(listOf(route), paths)
         }
     }
 

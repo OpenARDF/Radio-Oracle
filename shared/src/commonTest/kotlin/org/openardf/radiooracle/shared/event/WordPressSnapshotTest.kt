@@ -18,6 +18,13 @@ class WordPressSnapshotTest {
         "radio_competitors":1,"races":{"Sprint":1,"Short":1},"missing_si":1,"review":1},"entries":[$line]}"""
 
     @Test
+    fun refusesOrganizerDataInAnOtherwiseValidRoster() {
+        // Reject a mixed response even if the server also returned every expected public field.
+        val mixed = data.replace("\"club\"", "\"organizer\":{\"plate\":\"PRIVATE\"},\"club\"")
+        assertFails { WordPressRegistrations.roster(mixed, "lab") }
+    }
+
+    @Test
     fun eventScopedCompleteSnapshotsOnly() {
         assertEquals("lab", WordPressRegistrations.event(listing).id)
         assertFails { WordPressRegistrations.event(listing.replace("version\":1","version\":2")) }

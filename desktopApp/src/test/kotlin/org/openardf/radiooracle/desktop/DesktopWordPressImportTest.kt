@@ -184,9 +184,20 @@ class DesktopWordPressImportTest {
         // selected race, including both people who share one order and both rental answers.
         val offline = work.targets.map { it.copy(projectFile = DesktopProjectFiles.read(it.path!!)) }
         val reopened = DesktopWordPressImport(offline, work.manifest)
+        val privatePath = System.getProperty("radiooracle.wordpressOrganizerToken")
+        val privateToken = privatePath?.let { Files.readString(Path.of(it)).trim() }
+        val privateView = privateToken?.let {
+            DesktopWordPressClient("http://127.0.0.1:8787", it).organizer(setOf(roster.event.id))
+        }
         for (target in offline) {
             val expected = roster.entries.filter { row -> row.selections.any { it.race == target.targetId } }
             val people = target.projectFile.raceData.competitorData.map { it.competitorCategory.competitor }
+            // Look up all 32 local race associations without copying private fields into the series.
+            if (privateView != null) {
+                val links = OrganizerRaceLinks(target.projectFile.raceData)
+                val linked = privateView.entries.mapNotNull { links.find(privateView.event.id, it.id) }
+                assertEquals(people.map { it.id }.toSet(), linked.map { it.id }.toSet())
+            }
             assertEquals(expected.size, people.size)
             assertEquals(expected.map { it.id }.toSet(), people.map { it.registrationLink?.registrationId }.toSet())
             for (row in expected) {
@@ -216,6 +227,9 @@ class DesktopWordPressImportTest {
             val restored = EventSeriesArchiveZipCodec.decode(Files.readAllBytes(path))
             for (target in targets) {
                 assertEquals(target.projectFile.raceData.competitorData, restored.member(target.targetId).raceData.competitorData)
+                val encoded = EventProjectFileJson.encode(restored.member(target.targetId))
+                assertFalse(encoded.contains("example.invalid") || encoded.contains("Test Wagon") || encoded.contains("202-555-"))
+                assertFalse(encoded.contains(token) || (privateToken != null && encoded.contains(privateToken)))
             }
         }
     }

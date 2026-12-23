@@ -4,6 +4,10 @@ package org.openardf.radiooracle.shared.event
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import java.time.Instant
 import org.openardf.radiooracle.shared.domain.RaceType
 
 @Serializable
@@ -84,9 +88,29 @@ object WordPressRegistrations {
         return listing.events.single()
     }
 
+    // Even an empty roster is not an organizer response. Keep parser errors containing
+    // fragments of the private body out of exception reports and diagnostics.
+    fun organizer(text: String, expectedId: String): OrganizerSnapshot = try {
+        val body = json.parseToJsonElement(text).jsonObject
+        require(body.keys.none { it in setOf("summary", "payment_counts", "unobserved_fields") })
+        val snapshot = json.decodeFromJsonElement<OrganizerSnapshot>(body)
+        with(snapshot) {
+            require(version == 1 && complete && event.valid() && event.id == expectedId)
+            require(snapshotId.isNotBlank() && count == entries.size && entries.distinctBy { it.id }.size == count)
+            require(entries.all { it.id.isNotBlank() && it.revision.isNotBlank() && it.order.isNotBlank() })
+            Instant.parse(retrievedAt)
+        }
+        snapshot
+    } catch (_: Exception) {
+        throw IllegalArgumentException("A complete private check-in response for this event is required.")
+    }
+
     // The registrations response is authoritative. A second summary request could see newer orders.
-    fun roster(text: String, expectedId: String): RegistrationRoster =
-        validate(json.decodeFromString<RegistrationRoster>(text), expectedId)
+    fun roster(text: String, expectedId: String): RegistrationRoster {
+        val body = json.parseToJsonElement(text).jsonObject
+        require(body["entries"]?.jsonArray?.none { "organizer" in it.jsonObject } == true)
+        return validate(json.decodeFromJsonElement<RegistrationRoster>(body), expectedId)
+    }
 
     fun validate(roster: RegistrationRoster, expectedId: String): RegistrationRoster {
         with(roster) {

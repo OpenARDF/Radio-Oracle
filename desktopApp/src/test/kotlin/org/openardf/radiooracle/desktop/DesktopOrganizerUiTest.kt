@@ -1,0 +1,89 @@
+// MIT License - Copyright (c) 2026 OpenARDF contributors
+package org.openardf.radiooracle.desktop
+
+import androidx.compose.material.MaterialTheme
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import java.nio.file.Files
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.openardf.radiooracle.shared.event.EventProjectFactory
+
+class DesktopOrganizerUiTest {
+    @get:Rule val rule = createComposeRule()
+    @get:Rule val folder = TemporaryFolder()
+    private val file get() = folder.root.toPath().resolve("check-in.enc")
+    private val race = EventProjectFactory.createEmptyProject("race", "Test", "2026-12-12T10:00:00").raceData
+
+    private fun awaitText(value: String) {
+        rule.waitUntil(10_000) { rule.onAllNodesWithText(value, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun denialOnRefreshHidesTheOpenRecordAndRemovesTheOfflineCopy() {
+        val allowed = java.util.concurrent.atomic.AtomicBoolean(true)
+        WordPressTestSite.serve(allowed::get) { site, _ ->
+            rule.setContent { MaterialTheme { DesktopOrganizerDialog(race, DesktopOrganizerCache(file)) {} } }
+            rule.onNodeWithTag("organizer-address").performTextInput(site)
+            rule.onNodeWithTag("organizer-token").performTextInput(WordPressTestSite.organizerToken)
+            rule.onNodeWithText("Load check-in").performClick()
+            awaitText("Test Runner")
+            rule.onNodeWithText("Test Runner").performScrollTo().performClick()
+            rule.onNodeWithText("LAB-301", substring = true).assertExists()
+            rule.onNodeWithText("Save offline for 24 hours").performClick()
+            awaitText("Offline copy expires")
+            allowed.set(false)
+            rule.onNodeWithText("Refresh").performClick()
+            awaitText("Access denied")
+            rule.onNodeWithText("LAB-301", substring = true).assertDoesNotExist()
+            rule.onNodeWithText("Test Runner").assertDoesNotExist()
+            rule.onNodeWithTag("organizer-token").assertTextContains("")
+            assertFalse(Files.exists(file))
+        }
+    }
+
+    @Test
+    fun organizerCanSearchInspectLockAndReopenOfflineWithoutAnotherNetworkRead() {
+        WordPressTestSite.serve { site, paths ->
+            rule.setContent { MaterialTheme { DesktopOrganizerDialog(race, DesktopOrganizerCache(file)) {} } }
+            rule.onNodeWithTag("organizer-address").performTextInput(site)
+            rule.onNodeWithTag("organizer-token").performTextInput(WordPressTestSite.token)
+            rule.onNodeWithText("Load check-in").performClick()
+            awaitText("Access denied")
+            rule.onNodeWithText("Test Runner").assertDoesNotExist()
+            assertFalse(Files.exists(file))
+            rule.onNodeWithTag("organizer-token").performTextReplacement(WordPressTestSite.organizerToken)
+            rule.onNodeWithText("Load check-in").performClick()
+            awaitText("Test Runner")
+            rule.onNodeWithText("LAB-301", substring = true).assertDoesNotExist()
+            assertFalse(Files.exists(file))
+            val search = rule.onNodeWithTag("organizer-search")
+            search.performTextReplacement("other")
+            rule.onNodeWithText("Test Runner").assertDoesNotExist()
+            search.performTextReplacement("lab301")
+            rule.onNodeWithText("Test Runner").performScrollTo().performClick()
+            rule.onNodeWithText("check@example.invalid", substring = true).assertExists()
+            rule.onNodeWithText("LAB-301", substring = true).assertExists()
+            rule.onNodeWithText("Refresh").performClick()
+            awaitText("No changes")
+            rule.onNodeWithText("Save offline for 24 hours").performClick()
+            awaitText("Offline copy expires")
+            assertTrue(Files.exists(file))
+            rule.onNodeWithText("Lock").performClick()
+            rule.onNodeWithTag("organizer-token").assertTextContains("")
+            rule.onNodeWithText("Test Runner").assertDoesNotExist()
+            val requests = paths.size
+            rule.onNodeWithTag("organizer-token").performTextInput(WordPressTestSite.organizerToken)
+            rule.onNodeWithText("Open offline").performClick()
+            awaitText("Test Runner")
+            assertEquals(requests, paths.size)
+            rule.onNodeWithText("Purge offline copy").performClick()
+            rule.onNodeWithText("Confirm purge").performClick()
+            awaitText("Offline copy removed")
+            assertFalse(Files.exists(file))
+            rule.onNodeWithText("Test Runner").assertDoesNotExist()
+        }
+    }
+}
