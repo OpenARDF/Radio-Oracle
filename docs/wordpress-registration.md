@@ -6,7 +6,7 @@ handles the store connection and translates the club's field names.
 
 ## Authorize a director
 
-In the WordPress registration plugin (evaluation build 0.3.1a), open
+In the WordPress registration plugin (evaluation build 0.3.1b), open
 **Radio-Oracle → Authorized Users** as the site administrator. Select an
 existing member and choose **Review access**. New members start with no
 access. Their regular WordPress roles stay unchanged.
@@ -31,7 +31,8 @@ access. Their regular WordPress roles stay unchanged.
    categories first so the Competitors menu is enabled. Save any series edits.
 2. Sign in to WordPress with your own account. Open **Connect Radio-Oracle**,
    name the computer, choose **Roster** if prompted and select **Pair device**.
-   Copy the events URL and the token shown once. Keep the token private.
+   Copy the events URL. Expand **Show token to copy** and copy the token
+   before leaving the page. Keep it private and close the disclosure.
    For a temporary volunteer, the administrator can still issue a 30-day
    single-event roster token under **Radio-Oracle → Device access**.
 3. In Radio-Oracle, choose **Setup → Competitors → Import → Import Competitors

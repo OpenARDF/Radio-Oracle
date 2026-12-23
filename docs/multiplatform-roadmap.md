@@ -1104,7 +1104,7 @@ and keep Ecwid credentials off race-day devices.
    both 80m and radio Sprint. The 32 selections include two SI rentals and
    two receiver rentals across the 18 people. Seven people need SI numbers.
    One order is pending. No production orders were changed.
-5. **[0.3.1a individual access](https://github.com/OpenARDF/Radio-Oracle-Registration/pull/5), evaluation build.** The webmaster assigns
+5. **[Individual access](https://github.com/OpenARDF/Radio-Oracle-Registration/pull/5), evaluated in 0.3.1b.** The webmaster assigns
    access to existing WordPress users under **Authorized Users**. Members
    can pair and revoke their own devices in **Connect Radio-Oracle**.
    The original 30-day single-event tokens remain available for volunteers.
