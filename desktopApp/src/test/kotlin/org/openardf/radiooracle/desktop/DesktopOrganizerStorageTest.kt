@@ -14,9 +14,42 @@ class DesktopOrganizerStorageTest {
     private val path get() = folder.root.toPath().resolve("private/check-in.enc")
     private fun cache() = DesktopOrganizerCache(path) { now }
     private val token = WordPressTestSite.organizerToken
+
+    @Test
+    fun selectingADifferentEventWithTheSameCredentialNeedsExplicitOfflineReplacement() {
+        // A multi-event device can move between races while offline consent belongs to one.
+        val local = cache()
+        local.save(view, token)
+        val next = view.copy(event = RegistrationEvent("new", "Second race"))
+        val second = DesktopOrganizerAccess(token, local) { next }
+        assertEquals(next, second.read())
+        assertEquals(view, local.open(token, emptySet()))
+        second.save(next)
+        assertEquals(next, local.open(token, emptySet()))
+    }
     private val view = OrganizerSnapshot(1, RegistrationEvent("lab", "Fictional lab"), true, "one", "2026-12-12T10:00:00Z", 1,
         listOf(OrganizerEntry("person", "a", "order", "Private Name",
             OrganizerDetails(plate = "LAB-555", comments = "Quiet note", email = "secret@example.invalid"))))
+
+    @Test
+    fun shorterWordPressGrantBoundsACopyEvenAfterRefreshing() {
+        // The wire uses epoch seconds. The local clock and cache use milliseconds.
+        fun limited(seconds: Long): OrganizerSnapshot {
+            val body = kotlinx.serialization.json.Json.encodeToString(OrganizerSnapshot.serializer(), view)
+            return WordPressRegistrations.organizer(body.dropLast(1) + ""","access_expires_at":$seconds}""", "lab")
+        }
+        val local = cache()
+        val deadline = now + 60_000
+        val first = local.save(limited(deadline / 1000), token)
+        assertEquals(deadline, first)
+        val earlier = limited(deadline / 1000 - 10)
+        DesktopOrganizerAccess(token, local) { earlier }.read()
+        assertEquals(deadline - 10_000, local.expires())
+        now = deadline - 10_000
+        assertThrows(WordPressFailure::class.java) { local.open(token, emptySet()) }
+        assertFalse(Files.exists(path))
+        assertThrows(IllegalArgumentException::class.java) { local.save(earlier, token) }
+    }
 
     @Test
     fun optInReopensOnlyWithTheOrganizerTokenForTheSameEventAndPurges() {

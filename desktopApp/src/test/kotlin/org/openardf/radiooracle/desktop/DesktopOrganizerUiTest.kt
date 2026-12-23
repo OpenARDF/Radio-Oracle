@@ -22,6 +22,24 @@ class DesktopOrganizerUiTest {
     }
 
     @Test
+    fun organizerChoosesAnEventBeforeRetrievingPrivateDetails() {
+        // Until the operator chooses, only the catalog may leave the server.
+        WordPressTestSite.serve(events = { WordPressTestSite.multiple }) { site, paths ->
+            rule.setContent { MaterialTheme { DesktopOrganizerDialog(race, DesktopOrganizerCache(file)) {} } }
+            rule.onNodeWithTag("organizer-address").performTextInput(site)
+            rule.onNodeWithTag("organizer-token").performTextInput(WordPressTestSite.organizerToken)
+            rule.onNodeWithText("Load check-in").performClick()
+            awaitText("Choose WordPress event")
+            assertEquals(1, paths.size)
+            rule.onNodeWithText("Choose WordPress event").performScrollTo().performClick()
+            rule.onNodeWithText("Test event", substring = true).performClick()
+            rule.onNodeWithText("Load check-in").performClick()
+            awaitText("Test Runner")
+            assertTrue(paths.last().endsWith("/lab/organizer"))
+        }
+    }
+
+    @Test
     fun denialOnRefreshHidesTheOpenRecordAndRemovesTheOfflineCopy() {
         val allowed = java.util.concurrent.atomic.AtomicBoolean(true)
         WordPressTestSite.serve(allowed::get) { site, _ ->
@@ -32,7 +50,7 @@ class DesktopOrganizerUiTest {
             awaitText("Test Runner")
             rule.onNodeWithText("Test Runner").performScrollTo().performClick()
             rule.onNodeWithText("LAB-301", substring = true).assertExists()
-            rule.onNodeWithText("Save offline for 24 hours").performClick()
+            rule.onNodeWithText("Save offline up to 24 hours").performClick()
             awaitText("Offline copy expires")
             allowed.set(false)
             rule.onNodeWithText("Refresh").performClick()
@@ -68,7 +86,7 @@ class DesktopOrganizerUiTest {
             rule.onNodeWithText("LAB-301", substring = true).assertExists()
             rule.onNodeWithText("Refresh").performClick()
             awaitText("No changes")
-            rule.onNodeWithText("Save offline for 24 hours").performClick()
+            rule.onNodeWithText("Save offline up to 24 hours").performClick()
             awaitText("Offline copy expires")
             assertTrue(Files.exists(file))
             rule.onNodeWithText("Lock").performClick()

@@ -12,6 +12,15 @@ class WordPressOrganizerTest {
     private fun read(value: String = response) = WordPressRegistrations.organizer(value, "lab")
 
     @Test
+    fun optionalAccessDeadlineCannotOverflowTheDeviceClock() {
+        // A pre-3.1 response has only the device's own lifetime limit.
+        assertEquals(Long.MAX_VALUE, read().accessDeadlineMillis)
+        fun limited(seconds: Long) = read(response.dropLast(1) + ""","access_expires_at":$seconds}""")
+        assertEquals(1_800_000_000_000L, limited(1_800_000_000).accessDeadlineMillis)
+        for (seconds in listOf(0L, -1L, Long.MAX_VALUE)) assertFails { limited(seconds) }
+    }
+
+    @Test
     fun acceptsOnlyACompletePrivateSnapshotAndKeepsTextOutOfDiagnostics() {
         val snapshot = read()
         val person = snapshot.entries.single()

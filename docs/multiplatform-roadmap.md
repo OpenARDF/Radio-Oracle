@@ -1104,6 +1104,10 @@ and keep Ecwid credentials off race-day devices.
    both 80m and radio Sprint. The 32 selections include two SI rentals and
    two receiver rentals across the 18 people. Seven people need SI numbers.
    One order is pending. No production orders were changed.
+5. **[0.3.1a individual access](https://github.com/OpenARDF/Radio-Oracle-Registration/pull/5), evaluation build.** The webmaster assigns
+   access to existing WordPress users under **Authorized Users**. Members
+   can pair and revoke their own devices in **Connect Radio-Oracle**.
+   The original 30-day single-event tokens remain available for volunteers.
 
 #### Radio-Oracle Client Milestones
 
@@ -1140,6 +1144,14 @@ and keep Ecwid credentials off race-day devices.
    orders to 32 race entries. A roster token was denied. A simulated phone
    correction refreshed from WordPress and survived encrypted offline
    reopening. The temporary copy and grants were removed.
+   - **Phase 3.1 · Individual WordPress access, verified in the lab.** A
+     subscriber kept the same site role and paired separate roster and
+     organizer credentials. [Choosing Gray Owl](wordpress-registration.md#connect)
+     from three authorized events reproduced 18 participants and 32 race
+     links. The lab verified narrower series access, denial, suspension,
+     individual revocation and account removal. Refreshes remain pinned to
+     the chosen event. The next field check is a club administrator and
+     director trying the pairing steps together on a staging site.
 4. **Android.** Reuse the shared snapshot, identity, validation, import,
    private search and shared-order map rules. Verify Race File transfers,
    device-specific credential storage and organizer cache cleanup.
@@ -1167,15 +1179,26 @@ testing only. It is separate from the club's production store.
 
 #### WordPress Plugin And Access
 
+- Grant no registration access by default. Use existing WordPress identities
+  and plugin capabilities without changing a member's site role. Keep store
+  configuration, access administration and participant access separate.
+  Offer a one-year default with an explicit end date or no expiration.
+- Let each member pair and revoke personal devices. Recheck site membership,
+  permissions, event scope, suspension and expiration on every read. A roster
+  credential must never acquire private access implicitly. A series groups
+  WordPress events and each event can include several races.
+- Retain the selected event by ID for imports and polling. Never fall back to
+  another event when access changes. Limit offline organizer copies to the
+  earlier of 24 hours and the known access deadline. Disconnected devices
+  cannot discover early revocation until the next online check.
 - Keep the Ecwid token on the server. The [order permission](https://docs.ecwid.com/develop-apps/app-settings)
   covers the whole store. Filter by authorized event before returning any
   counts or entries. Exclude unrelated purchases and waiver signatures.
   Keep event logistics behind separate, explicit organizer authorization.
 - Support sites where [Wordfence disables WordPress application passwords](https://www.wordfence.com/help/firewall/brute-force/).
-  Let an authorized organizer use the plugin to pair a Radio-Oracle device
-  with a specific event over HTTPS without changing site security settings.
-  Check event permissions on every request. Let organizers set an expiration
-  date or revoke a device's access, and let users disconnect in Radio-Oracle.
+  Pair devices over HTTPS without changing site security settings. The
+  administrator sets the date range. Directors can revoke their devices in
+  WordPress and disconnect the saved roster credential in Radio-Oracle.
 - Save the site URL and offer to keep the device's authorization token in
   the operating system's secure storage. Keep credentials out of Race Files,
   Race Series archives, logs, and diagnostics.
@@ -1190,7 +1213,7 @@ testing only. It is separate from the club's production store.
 - Desktop shows private details one person at a time. Group by order before
   totaling extra maps. Confirm shared quantities and conflicting answers.
   Keep private access independent from roster polling. The optional local
-  copy requires the organizer token, expires in 24 hours and supports
+  copy requires the organizer token, expires within 24 hours and supports
   immediate purge. WordPress denial clears the matching copy. Offline
   revocation takes effect on the next online check or local expiration.
 - Keep logistics independent of race eligibility, scoring and results.

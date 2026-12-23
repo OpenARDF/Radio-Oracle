@@ -10,11 +10,13 @@ import org.openardf.radiooracle.shared.event.OrganizerSnapshot
 import org.openardf.radiooracle.shared.event.WordPressRegistrations
 
 /** Only these messages may leave the transport. Parse exceptions can contain the whole response. */
-internal class WordPressFailure(message: String, val denied: Boolean = false) : Exception(message)
+internal class WordPressFailure(
+    message: String, val denied: Boolean = false, val choices: List<RegistrationEvent> = emptyList()
+) : Exception(message)
 
-internal class DesktopWordPressClient(address: String, private val token: String) {
+internal class DesktopWordPressClient(address: String, private val token: String, selection: String? = null) {
     private val endpoint: String
-    private val pinnedEvent: String?
+    private var pinnedEvent: String?
 
     init {
         require(token.matches(Regex("[a-fA-F0-9]{64}"))) { "Enter the 64-character roster token from Device access." }
@@ -34,11 +36,28 @@ internal class DesktopWordPressClient(address: String, private val token: String
         )) { "Use the site URL or the events URL from Device access." }
         endpoint = route?.groupValues?.get(1) ?: "$url/index.php?rest_route=/radio-oracle/v1/events"
         pinnedEvent = route?.groups?.get(2)?.value
+        require(pinnedEvent == null || selection == null || selection == pinnedEvent)
+        if (selection != null) pinnedEvent = selection
     }
 
-    fun test(): RegistrationEvent = guarded {
-        val event = WordPressRegistrations.event(get(endpoint))
-        require(pinnedEvent == null || pinnedEvent == event.id)
+    fun test(): RegistrationEvent = select(null)
+
+    private fun select(allowedEvents: Set<String>?): RegistrationEvent = guarded {
+        val catalog = WordPressRegistrations.catalog(get(endpoint))
+        // Only the check-in flow may accept a known organizer secret. Early v1
+        // servers omitted the level, so the private route still enforces permission.
+        if (allowedEvents == null && catalog.accessLevel == "organizer") {
+            throw WordPressFailure("Use a roster token here. Open Organizer Check-in for this token.")
+        }
+        val id = pinnedEvent
+        if (id != null && catalog.events.none { it.id == id }) {
+            throw WordPressFailure("Access denied for the selected event. Reconnect to choose another.", denied = true)
+        }
+        val choices = catalog.choices(id, allowedEvents.orEmpty())
+        if (choices.isEmpty()) throw WordPressFailure("This token belongs to a different event from the open race.")
+        val event = choices.singleOrNull() ?: throw WordPressFailure("Select an event and try again.", choices = choices)
+        // Pin even an initially single event. A later grant edit must never redirect polling.
+        pinnedEvent = event.id
         event
     }
 
@@ -50,11 +69,12 @@ internal class DesktopWordPressClient(address: String, private val token: String
     // A working roster connection does not authorize this second endpoint. Check a
     // linked race's event before retrieving any private fields.
     fun organizer(allowedEvents: Set<String> = emptySet()): OrganizerSnapshot = guarded {
-        val event = test()
-        if (allowedEvents.isNotEmpty() && event.id !in allowedEvents) {
-            throw WordPressFailure("This token belongs to a different event from the open race.")
+        val event = select(allowedEvents)
+        val snapshot = WordPressRegistrations.organizer(get("$endpoint/${event.id}/organizer"), event.id)
+        if (snapshot.accessDeadlineMillis <= System.currentTimeMillis()) {
+            throw WordPressFailure("Access denied. Organizer access expired.", denied = true)
         }
-        WordPressRegistrations.organizer(get("$endpoint/${event.id}/organizer"), event.id)
+        snapshot
     }
 
     private fun <T> guarded(action: () -> T): T = try {
