@@ -4,19 +4,51 @@ Use the desktop app to add registrations and review changes in an existing
 Race File or Race Series. The [Radio-Oracle Registration plugin](https://github.com/OpenARDF/Radio-Oracle-Registration)
 handles the store connection and translates the club's field names.
 
+## Authorize a director
+
+In the WordPress registration plugin (evaluation build 0.3.1b), open
+**Radio-Oracle → Authorized Users** as the site administrator. Select an
+existing member and choose **Review access**. New members start with no
+access. Their regular WordPress roles stay unchanged.
+
+1. Choose **Roster** for registration counts and competitor imports.
+   Choose **Organizer** for someone who also needs private check-in details.
+2. Select **All current and future events** for a club director, **Selected
+   events** for specific assignments, or **Named series**. To create a
+   series first, open **New series**, name it, check its events and save.
+   Editing that group changes access for everyone assigned to it. Each
+   WordPress event may contain several races.
+3. Review **From** and **Through** in the site time zone. The default covers
+   one year beginning today. The last day is included. Choose **No expiration**
+   only for continuing assignments. Select **Save access**.
+4. Review the member again to suspend or resume access, revoke a lost
+   device, or revoke all access. After full revocation, restoring permission
+   requires pairing again. Existing roster tokens always remain roster-only.
+
 ## Connect
 
 1. Open the Race File or a member of the series. Prepare controls and
    categories first so the Competitors menu is enabled. Save any series edits.
-2. In WordPress, open **Radio-Oracle → Device access**. Select the event and
-   issue a roster token. Copy the events URL. Keep the token private.
+2. Sign in to WordPress with your own account. Open **Connect Radio-Oracle**,
+   name the computer, choose **Roster** if prompted and select **Pair device**.
+   Copy the events URL. Expand **Show token to copy** and copy the token
+   before leaving the page. Keep it private and close the disclosure.
+   For a temporary volunteer, the administrator can still issue a 30-day
+   single-event roster token under **Radio-Oracle → Device access**.
 3. In Radio-Oracle, choose **Setup → Competitors → Import → Import Competitors
    from WordPress...**. Paste the events URL and token into their separate
    fields. Use HTTPS. The isolated lab also accepts HTTP on the loopback address.
-4. Select **Test connection** and check the event name. **Retrieve registrations**
+4. Select **Test connection**. If **Choose WordPress event** appears, pick
+   the right event and repeat the test. Check the name. **Retrieve registrations**
    reads the complete roster, including the totals for that same snapshot.
    Either action can save the connection if you check **Remember this
-   connection in the OS keyring** first.
+   connection in the OS keyring** first. Radio-Oracle never needs your
+   WordPress password. Use an individual roster token for each computer.
+
+The connection can be reused across events. The active session keeps
+refreshing only the event selected for that session. To switch, choose
+**Stop and disconnect session** and reconnect. If access is withdrawn,
+polling stops and the existing Race File stays intact.
 
 A saved token belongs to one exact address. Leave the token field blank
 to use it again. If the operating system's keyring is unavailable, enter
@@ -103,12 +135,13 @@ Use a trusted desktop with the appropriate Race File open. This read-only
 view helps the check-in team look up participants. It does not record
 attendance, decide eligibility or edit competitors.
 
-1. In WordPress, open **Radio-Oracle → Device access** for the event.
-   Under **Organizer device**, copy the organizer URL and obtain an
-   organizer token. Issuing a new token replaces that event's previous
-   organizer token. It leaves roster access alone.
+1. In WordPress, open **Connect Radio-Oracle** and pair a separate
+   **Organizer** token. Use the same events URL. A temporary organizer
+   token from **Radio-Oracle → Device access** also works. Replacing
+   that temporary token affects only the previous temporary organizer.
 2. In Radio-Oracle, choose **Setup → Competitors → Organizer Check-in...**.
-   Enter the URL first, then the token. Choose **Load check-in**. The
+   Enter the URL first, then the token. Choose **Load check-in**. If
+   prompted, choose an event and select **Load check-in** again. The
    ordinary roster token cannot authorize this view. Radio-Oracle keeps
    the organizer token in memory only.
 3. Verify the event name and last refresh. Search by name, SI number,
@@ -136,16 +169,19 @@ printouts, exports and diagnostics.
 
 ### Offline access and cleanup
 
-- Before leaving network coverage, choose **Save offline for 24 hours**.
+- Before leaving network coverage, choose **Save offline up to 24 hours**.
   Radio-Oracle keeps a single encrypted copy for the current computer user.
-  Replacing it requires confirmation. Online refreshes for the same token
-  update the copy without extending its deadline.
+  The earlier of the 24-hour limit and the access deadline reported by
+  WordPress determines expiration. Replacing it requires confirmation.
+  Online refreshes for the same token and event update the copy without
+  extending its deadline.
 - To test it, choose **Lock**, enter the organizer token again and choose
   **Open offline**. No URL or internet connection is needed. Verify a known
   entry. Keep the token separate from the computer.
 - At event end choose **Purge offline copy → Confirm purge** on each
   computer. Lock or close the view. Revoke organizer access separately
-  under **Device access** in WordPress. Locking alone retains the saved copy.
+  in **Connect Radio-Oracle** or have the administrator revoke the temporary
+  token in **Device access**. Locking alone retains the saved copy.
 - A denial from WordPress clears the view and removes the matching local
   copy. An offline computer cannot detect revocation until someone tries
   that token online. The copy stops opening at its deadline. Radio-Oracle
@@ -154,9 +190,12 @@ printouts, exports and diagnostics.
 ## Reproduce the Gray Owl test
 
 Use only the isolated WordPress lab at `http://127.0.0.1:8787` with the
-anonymized Gray Owl fixture. Save a temporary roster token in a private file
+anonymized Gray Owl fixture. Use either a temporary grant or a lab member
+authorized for all three test events. Save a roster token in a private file
 outside the checkout. Run `just wordpress-lab /path/to/private-token-file`.
 Revoke the grant in WordPress and remove the temporary file afterward.
+The lab selects the unique Gray Owl fixture by name and pins its event ID.
+The interactive app lets the director make that choice.
 
 For the private check as well, issue a separate organizer grant and run
 `just wordpress-organizer-lab /path/to/roster-file /path/to/organizer-file`.

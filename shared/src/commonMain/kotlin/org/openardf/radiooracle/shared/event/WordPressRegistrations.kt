@@ -75,18 +75,33 @@ object WordPressRegistrations {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Serializable
-    private data class Listing(@SerialName("api_version") val version: Int, val events: List<RegistrationEvent>)
+    data class Listing(
+        @SerialName("api_version") val version: Int,
+        val events: List<RegistrationEvent>,
+        @SerialName("access_level") val accessLevel: String? = null
+    ) {
+        // A linked race narrows the catalog. Neither a later response nor a link
+        // can broaden an existing selection or invent an event for this account.
+        fun choices(pinned: String?, linked: Set<String> = emptySet()): List<RegistrationEvent> =
+            events.filter { (pinned == null || it.id == pinned) && (linked.isEmpty() || it.id in linked) }
+    }
 
     private val footFormats = setOf("foot", "foot_sprint", "score", "memory")
     private val knownFormats = footFormats + setOf("radio_classic", "radio_short", "radio_sprint", "radio_foxoring", "radio", "other")
     private val eventId = Regex("[a-z0-9-]+")
     private fun RegistrationEvent.valid() = id.matches(eventId) && name.isNotBlank()
 
-    fun event(text: String): RegistrationEvent {
+    // Validate the entire catalog before offering any selection. Duplicate IDs
+    // would make it impossible to pin one event safely across refreshes.
+    fun catalog(text: String): Listing {
         val listing = json.decodeFromString<Listing>(text)
-        require(listing.version == 1 && listing.events.size == 1 && listing.events.single().valid())
-        return listing.events.single()
+        require(listing.accessLevel in setOf(null, "roster", "organizer"))
+        require(listing.version == 1 && listing.events.isNotEmpty() && listing.events.all { it.valid() })
+        require(listing.events.distinctBy { it.id }.size == listing.events.size)
+        return listing
     }
+
+    fun event(text: String): RegistrationEvent = catalog(text).events.single()
 
     // Even an empty roster is not an organizer response. Keep parser errors containing
     // fragments of the private body out of exception reports and diagnostics.
@@ -96,6 +111,7 @@ object WordPressRegistrations {
         val snapshot = json.decodeFromJsonElement<OrganizerSnapshot>(body)
         with(snapshot) {
             require(version == 1 && complete && event.valid() && event.id == expectedId)
+            require(accessExpiresAt == null || accessExpiresAt in 1..Long.MAX_VALUE / 1000)
             require(snapshotId.isNotBlank() && count == entries.size && entries.distinctBy { it.id }.size == count)
             require(entries.all { it.id.isNotBlank() && it.revision.isNotBlank() && it.order.isNotBlank() })
             Instant.parse(retrievedAt)

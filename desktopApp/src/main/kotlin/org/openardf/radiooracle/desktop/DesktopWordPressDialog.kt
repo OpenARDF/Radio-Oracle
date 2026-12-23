@@ -14,6 +14,25 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.openardf.radiooracle.shared.event.*
 
+/** Names are display labels. Only a server-supplied ID can select a route. */
+internal class WordPressEventChoice {
+    var selected by mutableStateOf<RegistrationEvent?>(null)
+    private var options by mutableStateOf(emptyList<RegistrationEvent>())
+
+    fun reset(events: List<RegistrationEvent> = emptyList()) {
+        selected = null
+        options = events
+    }
+
+    @Composable
+    fun Picker(enabled: Boolean) {
+        if (options.isEmpty()) return
+        EnumPicker<RegistrationEvent?>(selected, options, {
+            if (it == null) "Choose WordPress event" else "${it.name} · ${it.id.take(8)}"
+        }, { selected = it }, enabled = enabled)
+    }
+}
+
 @Composable
 internal fun DesktopWordPressDialog(
     work: DesktopWordPressImport,
@@ -22,6 +41,7 @@ internal fun DesktopWordPressDialog(
     monitor: DesktopWordPressMonitor = remember { DesktopWordPressMonitor() }
 ) {
     val settings = remember { WordPressConnections.desktop() }
+    val choice = remember { WordPressEventChoice() }
     val scope = rememberCoroutineScope()
     var saved by remember { mutableStateOf(settings.address) }
     var url by remember { mutableStateOf(saved) }
@@ -38,6 +58,7 @@ internal fun DesktopWordPressDialog(
             try {
                 operation()
             } catch (problem: WordPressFailure) {
+                if (problem.choices.isNotEmpty() || problem.denied) choice.reset(problem.choices)
                 status = problem.message.orEmpty()
             } catch (_: IllegalArgumentException) {
                 status = "Check the site URL and 64-character roster token. Use HTTPS outside the local lab."
@@ -55,7 +76,7 @@ internal fun DesktopWordPressDialog(
         val save = retain && entered.isNotBlank()
         val (event, roster, client) = withContext(Dispatchers.IO) {
             val secret = settings.resolve(address, entered)
-            val client = DesktopWordPressClient(address, secret)
+            val client = DesktopWordPressClient(address, secret, choice.selected?.id)
             val result = if (test) null else client.load()
             val event = result?.event ?: client.test()
             if (save) settings.remember(address, secret)
@@ -66,6 +87,7 @@ internal fun DesktopWordPressDialog(
             token = ""
             retain = false
         }
+        choice.selected = event
         status = if (test) "Connected to ${event.name}" else ""
         if (roster != null) {
             token = ""
@@ -79,10 +101,11 @@ internal fun DesktopWordPressDialog(
             onDismissRequest = { if (!busy) onCancel() },
             title = { Text("Import Competitors from WordPress") },
             text = {
-                Text("In WordPress, open Radio-Oracle → Device access. Copy the events URL and a roster token.")
+                Text("Copy the events URL and roster token from Connect Radio-Oracle in WordPress or use a temporary Device access token.")
                 OutlinedTextField(url, {
                     // A pasted grant must not follow a changed destination, even before saving it.
                     if (url.trim() != it.trim()) {
+                        choice.reset()
                         token = ""
                         retain = false
                     }
@@ -90,9 +113,10 @@ internal fun DesktopWordPressDialog(
                     status = ""
                 }, Modifier.fillMaxWidth(), enabled = !busy,
                     label = { Text("WordPress site or events URL") }, singleLine = true)
-                OutlinedTextField(token, { token = it; status = "" }, Modifier.fillMaxWidth(), enabled = !busy,
+                OutlinedTextField(token, { choice.reset(); token = it; status = "" }, Modifier.fillMaxWidth(), enabled = !busy,
                     label = { Text(if (saved.isNotEmpty() && saved == url.trim()) "Saved token · leave blank to use" else "Roster token") },
                     visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                choice.Picker(!busy)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(retain, { retain = it }, enabled = !busy && (saved.isEmpty() || saved == url.trim()))
                     Text("Remember this connection in the OS keyring")
@@ -103,6 +127,7 @@ internal fun DesktopWordPressDialog(
                         runRequest {
                             withContext(Dispatchers.IO) { settings.disconnect() }
                             saved = ""
+                            choice.reset()
                             url = ""
                             token = ""
                             retain = false

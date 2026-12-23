@@ -31,9 +31,11 @@ private class OrganizerDesk(
     var query by mutableStateOf("")
     var address by mutableStateOf("")
     var token by mutableStateOf("")
+    val choice = WordPressEventChoice()
 
     fun lock() {
         access = null
+        choice.reset()
         changes = null
         token = ""
         query = ""
@@ -52,6 +54,7 @@ private class OrganizerDesk(
                 throw cancelled
             } catch (failure: WordPressFailure) {
                 if (failure.denied) lock()
+                if (failure.choices.isNotEmpty()) choice.reset(failure.choices)
                 message = failure.message.orEmpty() + if (view != null) " Showing the last successful read." else ""
             } catch (_: IllegalArgumentException) {
                 message = "Check the site URL and the 64-character organizer token."
@@ -68,6 +71,11 @@ private class OrganizerDesk(
         val expiry = withContext(Dispatchers.IO) { runCatching { cache.expires() } }
         if (expiry.isFailure) message = "Cannot check the offline copy. Check storage and retry purge."
         until = expiry.getOrNull()
+        // Enforce a known server deadline even if the director leaves the online view open.
+        if ((view?.accessDeadlineMillis ?: Long.MAX_VALUE) <= System.currentTimeMillis()) {
+            lock()
+            message = "Organizer access expired."
+        }
         if (offline && until == null) {
             lock()
             message = "Offline copy expired or unavailable."
@@ -79,7 +87,7 @@ private class OrganizerDesk(
         if (offlineOnly) {
             view = withContext(Dispatchers.IO) { cache.open(grant, links.events) }
         } else {
-            val client = DesktopWordPressClient(address, grant)
+            val client = DesktopWordPressClient(address, grant, choice.selected?.id)
             val session = DesktopOrganizerAccess(grant, cache) { client.organizer(links.events) }
             view = withContext(Dispatchers.IO) { session.read() }
             access = session
@@ -140,17 +148,22 @@ internal fun DesktopOrganizerDialog(race: EventRaceData, cache: DesktopOrganizer
 
 @Composable
 private fun OrganizerSignIn(desk: OrganizerDesk) {
-    Text("Use the organizer URL and token from WordPress → Radio-Oracle → Device access. Roster tokens cannot open private details.")
+    Text("Use an organizer token from Connect Radio-Oracle or Device access in WordPress. Roster tokens cannot open private details.")
     OutlinedTextField(desk.address, {
-        if (desk.address.trim() != it.trim()) desk.token = ""
+        if (desk.address.trim() != it.trim()) {
+            desk.token = ""
+            desk.choice.reset()
+        }
         desk.address = it
         desk.message = ""
     }, Modifier.fillMaxWidth().testTag("organizer-address"), enabled = !desk.busy,
         singleLine = true, label = { Text("Organizer URL or site URL") })
-    OutlinedTextField(desk.token, { desk.token = it; desk.message = "" },
+    OutlinedTextField(desk.token, { desk.choice.reset(); desk.token = it; desk.message = "" },
         Modifier.fillMaxWidth().testTag("organizer-token"), enabled = !desk.busy, singleLine = true,
         visualTransformation = PasswordVisualTransformation(), label = { Text("Organizer token") })
+    desk.choice.Picker(!desk.busy)
     Text("The token stays in this session. To open a saved copy offline, enter just the same organizer token.")
+    Text("Offline access lasts up to 24 hours and ends sooner if your grant expires.")
 }
 
 @Composable
@@ -162,7 +175,7 @@ private fun OrganizerActions(desk: OrganizerDesk) {
         Button(onClick = {
             if (confirm == "purge") desk.purge() else desk.save()
             confirm = ""
-        }, enabled = enabled) { Text(if (confirm == "purge") "Confirm purge" else "Replace for 24 hours") }
+        }, enabled = enabled) { Text(if (confirm == "purge") "Confirm purge" else "Confirm replacement") }
         return
     }
     if (desk.until != null) {
@@ -180,7 +193,7 @@ private fun OrganizerActions(desk: OrganizerDesk) {
         if (!desk.offline) {
             OutlinedButton(onClick = {
                 if (desk.until == null) desk.save() else confirm = "replace"
-            }, enabled = enabled) { Text(if (desk.until == null) "Save offline for 24 hours" else "Replace offline copy") }
+            }, enabled = enabled) { Text(if (desk.until == null) "Save offline up to 24 hours" else "Replace offline copy") }
             Button(onClick = desk::refresh, enabled = enabled) { Text("Refresh") }
         }
     }

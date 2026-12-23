@@ -6,6 +6,21 @@ import org.openardf.radiooracle.shared.domain.RaceType
 
 class WordPressSnapshotTest {
     private val listing = """{"api_version":1,"events":[{"id":"lab","name":"Test"}]}"""
+
+    @Test
+    fun catalogRequiresUniqueSafeIdsEvenWhenLabelsRepeat() {
+        // A name is display text. The ID determines the REST path on every platform.
+        val many = listing.replace("]}", """,{"id":"second","name":"Test"}]}""")
+        val catalog = WordPressRegistrations.catalog(many)
+        assertEquals(listOf("lab", "second"), catalog.events.map { it.id })
+        assertTrue(catalog.choices("second", setOf("lab")).isEmpty())
+        assertEquals("second", catalog.choices(null, setOf("second")).single().id)
+        assertFails { WordPressRegistrations.event(many) }
+        for (bad in listOf("lab", "../other", "")) {
+            assertFails { WordPressRegistrations.catalog(many.replace("second", bad)) }
+        }
+        assertFails { WordPressRegistrations.catalog(many.dropLast(1) + ""","access_level":"unknown"}""") }
+    }
     // Deliberately reverse the familiar names and disciplines to catch guesses based on labels.
     private val line = """{"registration_id":"abc","revision":"1","order_ref":"family","quantity":1,
         "payment_state":"pending","name":"Test Runner","first_name":"Test","last_name":"Runner",

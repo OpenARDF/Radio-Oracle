@@ -151,14 +151,15 @@ class DesktopWordPressImportTest {
         assertEquals("Edited outside the review", DesktopProjectFiles.read(second.path).raceData.race.name)
     }
 
-    // The opt-in replay reads a short-lived token from a private file outside the checkout.
+    // The opt-in replay selects the same fixture for a club member or a temporary volunteer.
+    // It reads a short-lived token from a private file outside the checkout.
     // The normal CI suite never requests credentials or contacts an external service.
     @Test
     fun grayOwlThroughWordPress() {
         val tokenFile = System.getProperty("radiooracle.wordpressLabToken")
         org.junit.Assume.assumeTrue("Requires the isolated Gray Owl lab", tokenFile != null)
         val token = Files.readString(Path.of(tokenFile)).trim()
-        val client = DesktopWordPressClient("http://127.0.0.1:8787", token)
+        val client = grayOwlRosterClient(token)
         val roster = client.load()
         assertEquals("Gray Owl registration lab", roster.event.name)
         assertEquals(17, roster.summary.orders)

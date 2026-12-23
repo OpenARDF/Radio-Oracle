@@ -61,8 +61,11 @@ data class OrganizerSnapshot(
     @SerialName("snapshot_id") val snapshotId: String,
     @SerialName("retrieved_at") val retrievedAt: String,
     @SerialName("record_count") val count: Int,
-    val entries: List<OrganizerEntry>
+    val entries: List<OrganizerEntry>,
+    // Exclusive UTC epoch seconds. Older v1 servers omit this optional upper bound.
+    @SerialName("access_expires_at") val accessExpiresAt: Long? = null
 ) {
+    val accessDeadlineMillis get() = accessExpiresAt?.times(1000) ?: Long.MAX_VALUE
     override fun toString() = "OrganizerSnapshot($count entries)"
     val orders by lazy { entries.groupBy { it.order }.values.map(::OrganizerOrder) }
     // Keep the absence of countable answers distinct from a confirmed total of zero.

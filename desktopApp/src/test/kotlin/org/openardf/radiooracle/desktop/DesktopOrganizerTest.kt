@@ -36,12 +36,14 @@ class DesktopOrganizerTest {
         val site = "http://127.0.0.1:8787"
         val token = Files.readString(Path.of(privatePath)).trim()
         val rosterToken = Files.readString(Path.of(System.getProperty("radiooracle.wordpressLabToken"))).trim()
-        val ordinary = DesktopWordPressClient(site, rosterToken)
+        val ordinary = grayOwlRosterClient(rosterToken)
         assertTrue(assertThrows(WordPressFailure::class.java) { ordinary.organizer() }.denied)
         val roster = ordinary.load()
         assertEquals("Gray Owl registration lab", roster.event.name)
         val client = DesktopWordPressClient(site, token)
         val view = client.organizer(setOf(roster.event.id))
+        // Both temporary and personal grants in the evaluation lab have an end date.
+        assertTrue(requireNotNull(view.accessExpiresAt) > System.currentTimeMillis() / 1000)
         assertEquals(18, view.count)
         assertEquals(17, view.orders.size)
         assertTrue(view.orders.all { it.maps == 0 && !it.needsReview })
@@ -66,7 +68,7 @@ class DesktopOrganizerTest {
         val earlier = view.copy(snapshotId = "prior", entries = view.entries.mapIndexed { index, row ->
             if (index == 0) row.copy(revision = "prior", organizer = row.organizer.copy(phone = "old")) else row
         })
-        cache.save(earlier, token)
+        assertTrue(cache.save(earlier, token) <= view.accessDeadlineMillis)
         val access = DesktopOrganizerAccess(token, cache) { client.organizer(setOf(roster.event.id)) }
         val latest = access.read()
         assertEquals(setOf(view.entries.first().id), latest.changesFrom(earlier).updated)

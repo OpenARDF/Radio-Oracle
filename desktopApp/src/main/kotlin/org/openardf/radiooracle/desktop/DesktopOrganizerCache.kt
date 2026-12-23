@@ -42,7 +42,9 @@ internal class DesktopOrganizerCache(
     }
 
     @Synchronized
-    fun save(view: OrganizerSnapshot, token: String, until: Long = clock() + lifetime): Long {
+    fun save(view: OrganizerSnapshot, token: String, previousDeadline: Long = Long.MAX_VALUE): Long {
+        // A shorter grant takes effect immediately. An extension needs fresh consent.
+        val until = minOf(previousDeadline, clock() + lifetime, view.accessDeadlineMillis)
         require(until > clock())
         val encoded = Json.encodeToString(OrganizerSnapshot.serializer(), view)
         // Bind expiry and event inside authenticated ciphertext as well as checking the
@@ -101,8 +103,12 @@ internal class DesktopOrganizerAccess(
             throw WordPressFailure("The event changed. Lock this view and check the organizer connection.")
         }
         verifiedEvent = latest.event.id
-        // Successful refreshes update a previously opted-in copy but never extend its life.
-        cache.expires(token)?.let { cache.save(latest, token, it) }
+        // Multi-event credentials can open another event online. Replacing a different
+        // event's encrypted copy still needs consent, even with the same credential.
+        cache.expires(token)?.let { deadline ->
+            val sameEvent = runCatching { cache.open(token, setOf(latest.event.id)) }.isSuccess
+            if (sameEvent) cache.save(latest, token, deadline)
+        }
         return latest
     }
 }
