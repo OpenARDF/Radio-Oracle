@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.openardf.radiooracle.shared.event.EventProjectFile
 import org.openardf.radiooracle.shared.event.PublicResultsPublication
+import org.openardf.radiooracle.shared.publicresults.CloudflarePagesStage
 import org.openardf.radiooracle.shared.publicresults.isCloudflarePagesSettingsRejection
 
 internal data class DesktopPublicResultsSiteUiState(
@@ -40,11 +41,6 @@ internal data class DesktopPublicResultsSiteUiState(
     val previewUrl: String? = null,
     val publishedUrl: String? = null,
     val publishing: Boolean = false
-)
-
-internal data class DesktopPreparedPublicResultsPublish(
-    val staging: DesktopPublicResultsSiteMirror.StagedPublish,
-    val paths: DesktopPublicResultSiteExportPaths
 )
 
 internal data class DesktopCompletedPublicResultsPublish(
@@ -165,10 +161,7 @@ internal object DesktopPublicResultsPublishWorkflow {
         projectSession: DesktopProjectSession,
         exportSite: (Path, EventProjectFile) -> DesktopPublicResultSiteExportPaths
     ): DesktopPublicResultsPublishOutcome {
-        val prepared = prepare(settings, currentProject, exportSite)
-        val completed = withContext(Dispatchers.IO) {
-            publish(prepared, settings, publisher)
-        }
+        val completed = stageAndPublish(settings, currentProject, publisher, projectSession, exportSite)
         val publicUrl = DesktopCloudflarePagesPublisher.publicResultsUrl(
             completed.result.url,
             completed.eventPath
@@ -194,36 +187,32 @@ internal object DesktopPublicResultsPublishWorkflow {
         )
     }
 
-    fun prepare(
+    private suspend fun stageAndPublish(
         settings: DesktopCloudflarePagesPublishSettings,
         currentProject: EventProjectFile,
+        publisher: DesktopCloudflarePagesPublisher,
+        projectSession: DesktopProjectSession,
         exportSite: (Path, EventProjectFile) -> DesktopPublicResultSiteExportPaths
-    ): DesktopPreparedPublicResultsPublish {
-        val staging = DesktopPublicResultsSiteMirror.stageForPublish(settings)
-        return try {
-            DesktopPreparedPublicResultsPublish(
-                staging = staging,
-                paths = exportSite(staging.stagingDirectory, currentProject)
-            )
-        } catch (error: Throwable) {
-            staging.discard()
-            throw error
+    ): DesktopCompletedPublicResultsPublish {
+        var pending: CloudflarePagesStage? = null
+        try {
+            val stage = withContext(Dispatchers.IO) {
+                DesktopPublicResultsSiteMirror.stageForPublish(settings, publisher).also { pending = it }
+            }
+            // The exporter reads Compose state. Return to the caller's dispatcher after
+            // synchronization, and never export a different race opened during the wait.
+            check(projectSession.currentProject == currentProject) {
+                "The race changed while loading published results. Retry from the current race."
+            }
+            DesktopPublicResultsPublicationSelection.begin(settings.publicationStatus)
+            val paths = exportSite(stage.candidate.stagingDirectory, currentProject)
+            return withContext(Dispatchers.IO) {
+                val result = publisher.publish(settings.request(stage.candidate.stagingDirectory), stage.target)
+                DesktopCompletedPublicResultsPublish(result, stage.candidate.promote(), paths.eventPath)
+            }
+        } finally {
+            DesktopPublicResultsPublicationSelection.cancel()
+            pending?.candidate?.discard()
         }
-    }
-
-    fun publish(
-        prepared: DesktopPreparedPublicResultsPublish,
-        settings: DesktopCloudflarePagesPublishSettings,
-        publisher: DesktopCloudflarePagesPublisher
-    ): DesktopCompletedPublicResultsPublish = try {
-        val result = publisher.publish(settings.request(prepared.staging.stagingDirectory))
-        DesktopCompletedPublicResultsPublish(
-            result = result,
-            mirrorDirectory = prepared.staging.promote(),
-            eventPath = prepared.paths.eventPath
-        )
-    } catch (error: Throwable) {
-        prepared.staging.discard()
-        throw error
     }
 }

@@ -538,7 +538,9 @@ internal fun savedPublicResultsPublication(
         ?.publicResultsPublication
         ?: currentProject?.publicResultsPublication
 
-internal fun configuredPublicResultsUrl(
+// Offline settings can predict the event path only. The Pages project decides
+// which branch owns the production host, so share only a verified, saved URL.
+internal fun configuredPublicResultsPath(
     settings: DesktopCloudflarePagesPublishSettings,
     currentProject: EventProjectFile?,
     seriesFile: EventSeriesFile?,
@@ -547,7 +549,7 @@ internal fun configuredPublicResultsUrl(
     if (!settings.isComplete() || currentProject == null) {
         return null
     }
-    val publicPath = if (seriesFile == null) {
+    return if (seriesFile == null) {
         DesktopPublicResultSiteExports.eventPath(currentProject, generatedAt)
     } else {
         val firstEvent = seriesFile.sortedEvents().firstOrNull() ?: return null
@@ -557,12 +559,11 @@ internal fun configuredPublicResultsUrl(
             generatedAt = generatedAt
         )
     }
-    return publicResultsUrl(settings, publicPath)
 }
 
 internal data class DesktopPublicResultsUrlState(
     val savedUrl: String?,
-    val configuredUrl: String?
+    val configuredPath: String?
 )
 
 internal fun loadPublicResultsUrlState(
@@ -585,7 +586,7 @@ internal fun loadPublicResultsUrlState(
     }.getOrNull()
     return DesktopPublicResultsUrlState(
         savedUrl = (seriesFile?.publicResultsPublication ?: currentProject?.publicResultsPublication)?.url,
-        configuredUrl = configuredPublicResultsUrl(
+        configuredPath = configuredPublicResultsPath(
             settings = settings,
             currentProject = currentProject,
             seriesFile = seriesFile,
@@ -611,7 +612,7 @@ private fun rememberDesktopPublicResultsUrlState(
         settings,
         seriesRevision
     ) {
-        mutableStateOf(DesktopPublicResultsUrlState(savedUrl = null, configuredUrl = null))
+        mutableStateOf(DesktopPublicResultsUrlState(savedUrl = null, configuredPath = null))
     }
     LaunchedEffect(
         race?.id,
@@ -632,19 +633,6 @@ private fun rememberDesktopPublicResultsUrlState(
     }
     return urlState
 }
-
-internal fun publicResultsUrl(
-    settings: DesktopCloudflarePagesPublishSettings,
-    publicPath: String
-): String? =
-    settings
-        .takeIf(DesktopCloudflarePagesPublishSettings::isComplete)
-        ?.let {
-            DesktopCloudflarePagesPublisher.publicResultsUrl(
-                it.publicSiteBaseUrl(),
-                publicPath
-            )
-        }
 
 internal fun persistPublicResultsPublication(
     manifestPath: Path?,

@@ -303,6 +303,23 @@ requires a unique, nonblank bib and a result or DNS for each competitor, no
 Error statuses and no unmatched readouts. Keep the site preliminary while
 resolving discrepancies. Republish after corrections.
 
+**When changing publishing devices**, transfer the latest Race File or series
+and confirm the Pages project and branch on both devices. Choose **Retain
+previous events** on desktop or **Retain previously published events** on
+Android to start from that branch's deployed archive. This preserves other
+events but cannot reconcile two different copies of the race you are updating.
+Let one device finish publishing before the next starts. If the deployment
+changes during preparation, check the current results and retry with the
+latest race data. If an existing archive is incomplete, investigate the
+missing files before publishing. **Replace previous events** on desktop and
+**Remove all previous events when publishing** on Android intentionally
+remove other events from the selected branch.
+
+After publishing, use the verified link returned by the app. A preview
+branch has its own URL. Treat the preview as public. If Cloudflare accepts a
+deployment but verification fails, inspect the published site before retrying.
+The previous local copy does not automatically restore the public site.
+
 **What visitors can see.** On desktop and Android the Cloudflare website
 includes names, clubs, bibs, results, splits and awards. Choose results-only
 publishing to leave out course diagrams. Visitors can open a name to see

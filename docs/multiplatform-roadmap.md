@@ -574,12 +574,72 @@ retained five ordered classes, three radio Classic classes and one radio
 Sprint. A separate four-race series matched the plugin on radio places,
 names, status, fox counts, runtime and route labels.
 
-**Field acceptance remains open.** Verify staging publication, Android and
-desktop cross-publication of the same live event, real cards, printers and
-on-device interaction before race-day sign-off. A WordPress theme can change
-fonts and spacing. Track visual differences against the pinned plugin.
+**Production acceptance remains open.** The six-format and mixed-event
+static preview matched all 119 generated files, including the public
+downloads. Uploading a generated preview separately leaves the two apps'
+publishing workflows and physical race-day equipment to be verified.
+
+#### Phases 6 through 10
+
+6. **Protect retained results and select the correct branch.** Share remote
+   synchronization across desktop and Android. Start from the selected
+   branch's deployed site, preserve unrelated races and series, and keep
+   explicit replacement separate. Stop on incomplete retained data or a
+   deployment change during preparation. Verify fresh downloads and return
+   links on the selected production or preview host. Test stale local copies,
+   first publication, preview isolation, failures and retries on both platforms.
+7. **Complete the publishing features and rehearse on staging.** Implement
+   [secure settings transfer](#cloudflare-settings-transfer) and
+   [elevation profiles](#elevation-profiles-in-results-exports) before the
+   rehearsal. Publish all six formats and a mixed series from packaged
+   desktop and a physical Android device to an isolated Pages project.
+   Alternate devices on the same event, from upcoming and preliminary
+   through official results and a correction. Check official-result
+   eligibility, stable links, unrelated events, downloads and profiles.
+   Compare the live pages with the pinned plugin at phone, tablet and
+   desktop widths. Record theme differences and test touch, keyboard and
+   script-free use.
+8. **Verify privacy, replacement and recovery.** Check every public artifact
+   for synthetic private values and credentials. Republish with a category
+   removed and then results only. Confirm obsolete links, diagrams and
+   profiles are gone from the current site. Audit older publications and
+   downloads separately and remediate affected archives before sign-off.
+   Rehearse interrupted uploads, stale public bytes and manual recovery
+   after an accepted deployment. Verify the restored site from fresh
+   downloads. A preserved local mirror alone cannot restore a public site.
+9. **Complete field acceptance.** Record app versions, devices and results
+   for actual SPORTident readout, corrections, finish tickets, printers and
+   on-device interaction through publication. Exercise all six formats,
+   including foot Sprint A/B, Score-O durations, penalties, ties and repeat
+   punches, radio Sprint loops, Sp/B and custom Foxoring labels. Compare
+   the tickets, standings, diagrams, profiles and downloads. Resolve any
+   discrepancies before authorizing production.
+10. **Roll out under supervision.** After phases 6–9 pass, record the last
+    known-good deployment and recovery steps. Publish one approved event,
+    verify the production links, index, retained events and public files,
+    then check a correction from the other platform. Record deployment
+    identities, privacy checks and sign-off before routine race-day use.
+
+**Phase 6 implementation and verification.** Both apps now read
+the selected branch's deployed snapshot in retain mode. The shared
+publisher checks the deployment again just before submitting the new
+manifest. It verifies the resulting files at the production host or the
+selected preview alias and saves that URL. Both a local replay and a
+read-only download of the deployed six-format series and mixed event
+retained all 119 public files byte for byte. The preview branch alias
+independently passed fresh verification of all 119 files.
+Simulated Pages tests cover a nonstandard production branch, preview alias
+collisions, incomplete archives, a deployment in progress, a changed
+deployment and a fresh retry.
+
+Use one publisher at a time. The final check and deployment are separate
+requests. A second device could still submit between them. Phase 7 must
+verify authenticated publication, returned links and device handoff in
+both apps before production acceptance. See the [race-day publishing guidance](race-day-workflow.md).
 
 ### Cloudflare Settings Transfer
+
+Required in Phase 7 before production acceptance.
 
 - Add an explicit desktop-to-Android transfer for the Cloudflare Pages project,
   branch, account ID, API token, and retained-results publishing mode. Keep these
@@ -595,6 +655,10 @@ fonts and spacing. Track visual differences against the pinned plugin.
   incomplete settings, cancellation, and explicit overwrite behavior in tests.
 
 ### Elevation Profiles In Results Exports
+
+Required in Phase 7 before production acceptance. Include profiles only
+when course publication is selected and the relevant data is unlocked.
+Test both available and missing elevation samples on each platform.
 
 - Add course elevation profile diagrams to all results exports, with particular
   priority on the Cloudflare public-results export.

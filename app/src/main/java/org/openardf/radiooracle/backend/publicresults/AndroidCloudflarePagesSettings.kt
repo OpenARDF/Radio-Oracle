@@ -58,9 +58,6 @@ data class AndroidCloudflarePagesPublishSettings(
             value.apiToken.isNotBlank()
     }
 
-    fun publicSiteBaseUrl(): String =
-        "https://${normalized().projectName}.pages.dev"
-
     companion object {
         const val DEFAULT_PROJECT = "openardf-results"
         const val DEFAULT_BRANCH = "main"

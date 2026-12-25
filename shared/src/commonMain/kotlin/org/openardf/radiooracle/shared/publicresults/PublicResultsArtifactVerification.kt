@@ -59,7 +59,8 @@ object PublicResultsArtifactVerification {
         }
     }
 
-    private fun safePath(path: String): Boolean = path.isNotBlank() && !path.startsWith('/') &&
+    // The remote archive reader must reject the same paths as the final upload validator.
+    internal fun safePath(path: String): Boolean = path.isNotBlank() && !path.startsWith('/') && '\\' !in path &&
         path.split('/', '\\').none { it.isBlank() || it == "." || it == ".." } &&
         path.none { it == '?' || it == '#' || it == ':' || it == '%' }
 

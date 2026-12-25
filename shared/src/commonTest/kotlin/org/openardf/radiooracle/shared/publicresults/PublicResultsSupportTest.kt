@@ -539,12 +539,40 @@ class PublicResultsSupportTest {
         val writer = PublicResultsSiteWriter(folder) { }
         writer.writeSeries(series, at)
         writer.writeRace(mixedExample(CourseFormat.RADIO_CLASSIC, at), at)
+        checkRemoteRoundTrip(folder)
         val html = series.files.getValue("index.html").decodeToString()
         formats.forEach { assertTrue(it.title in html) }
 
         // The plugin's public synthetic event pairs live outside Radio-Oracle. Never bundle them.
         val source = System.getenv("RADIO_ORACLE_PLUGIN_FIXTURES") ?: return
         for (name in listOf("eno-2m", "eno-score", "gray-owl")) checkReference(source, name)
+    }
+
+    // Rehearse a second device retaining the full generated site, including series members
+    // outside the root catalog and binary downloads. Pages serves _headers as policy, not a file.
+    private fun checkRemoteRoundTrip(folder: java.io.File) {
+        fun files(root: java.io.File) = root.walkTopDown().filter { it.isFile && it.name != "_headers" }
+            .associateBy { it.relativeTo(root).invariantSeparatorsPath }
+        val source = files(folder)
+        val destination = java.nio.file.Files.createTempDirectory("remote-results").toFile()
+        try {
+            val reader = PublicResultsRemoteSynchronizer { request ->
+                val uri = java.net.URI(request.url)
+                assertEquals("snapshot.fixture.pages.dev", uri.host)
+                assertFalse("Authorization" in request.headers)
+                val file = source[uri.path.removePrefix("/")]
+                if (file == null) CloudflarePagesHttpResponse(404, "")
+                else CloudflarePagesHttpResponse(200, "", file.readBytes())
+            }
+            reader.synchronize("https://snapshot.fixture.pages.dev", destination)
+            val retained = files(destination)
+            assertEquals(source.keys, retained.keys)
+            source.forEach { (path, file) ->
+                assertTrue(file.readBytes().contentEquals(retained.getValue(path).readBytes()), path)
+            }
+        } finally {
+            destination.deleteRecursively()
+        }
     }
 
     private fun checkReference(source: String, name: String) {

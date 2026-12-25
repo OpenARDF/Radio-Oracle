@@ -24,6 +24,7 @@
 
 package org.openardf.radiooracle.desktop
 
+import org.openardf.radiooracle.shared.publicresults.CloudflarePagesStage
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -141,20 +142,15 @@ internal object DesktopPublicResultsSiteMirror {
         }
     }
 
-    /**
-     * Creates an isolated publish candidate. Retained events are copied into the candidate, while
-     * replace mode starts empty. The managed mirror is changed only after [StagedPublish.promote].
-     */
+    /** Only local exports copy the local mirror. Cloudflare publishing stages the deployed branch. */
     fun stageForPublish(
         settings: DesktopCloudflarePagesPublishSettings,
+        publisher: DesktopCloudflarePagesPublisher,
         appDataDirectory: Path = DesktopAppDirectories.appDataDirectory()
-    ): StagedPublish {
-        val normalizedSettings = settings.normalized()
-        DesktopPublicResultsPublicationSelection.begin(normalizedSettings.publicationStatus)
-        val mirrorDirectory = directory(normalizedSettings, appDataDirectory)
-        return stageDirectory(mirrorDirectory,
-            normalizedSettings.retentionMode == DesktopPublicResultsRetentionMode.RETAIN_PREVIOUS)
-    }
+    ): CloudflarePagesStage = publisher.stageForPublish(
+        settings.request(directory(settings, appDataDirectory)),
+        settings.retentionMode == DesktopPublicResultsRetentionMode.RETAIN_PREVIOUS
+    )
 
     /** Uses the same checked replacement for local exports and managed publication mirrors. */
     fun stageDirectory(directory: Path, retainExisting: Boolean = true): StagedPublish =
