@@ -304,6 +304,8 @@ class PublicResultsSupportTest {
         val controls = race.controls.map { control ->
             val (lat, lon) = when (control.siCode) {
                 31 -> 35.757 to -78.702
+                41 -> 35.751 to -78.690
+                42 -> 35.749 to -78.698
                 99 -> 35.754 to -78.696
                 else -> 35.756 to -78.691
             }
@@ -336,6 +338,65 @@ class PublicResultsSupportTest {
         }
     }
 
+    // Keep the protected map and SI punches numeric so the preview exercises public names.
+    private fun namedFoxes(race: EventRaceData): List<EventControl> {
+        val names = mapOf(31 to "Fox1", 32 to "Fox2", 41 to "1F", 42 to "2F")
+        return race.controls.map { it.copy(publicLabel = names[it.siCode]) }
+    }
+
+    @Test
+    fun radioOverviewUsesPublicNamesForControlPointsAndObjects() {
+        val base = visits(RaceType.CLASSIC, listOf(31, 32), listOf(10, 20, 30))
+        // Fox2 is stored directly on the control. The older map still has both SI labels.
+        val race = base.copy(controls = namedFoxes(base).map {
+            if (it.siCode == 32) it.copy(label = "Fox2", publicLabel = " ") else it
+        })
+        val info = exampleGeometry(base)
+        for (geometry in listOf(info.copy(courseObjects = emptyList()), info.copy(controlPoints = emptyList()))) {
+            val request = PublicResultsRaceRenderRequest(EventProjectFile(raceData = race), mapOf("category" to geometry))
+            val event = PublicResultsSiteRenderer.renderRace(request, "2026-07-27T12:00:00Z", "test")
+            val map = event.files.getValue("course-graphics/course-category.svg").decodeToString()
+            assertTrue(">Fox1<" in map && ">Fox2<" in map, "Missing fox names in radio overview")
+            assertFalse(">31<" in map || ">32<" in map)
+        }
+    }
+
+    // The same two SI stations serve different purposes for the foot and radio classes.
+    private fun mixedExample(format: CourseFormat, at: String): RenderedPublicResultsRace {
+        val base = visits(RaceType.ORIENTEERING, listOf(31, 32), listOf(10, 20, 30), listOf(20, 30, 40))
+        val original = base.categories.single()
+        val courses = listOf(CourseFormat.FOOT_CLASSIC, format).mapIndexed { i, kind ->
+            val category = original.category.copy(id = "class$i", format = kind, name = kind.title)
+            val person = original.competitors[i].copy(categoryId = category.id)
+            original.copy(category = category, competitors = listOf(person),
+                controlPoints = original.controlPoints.map {
+                    it.copy(id = "$i-${it.id}", categoryId = category.id, randomOrder = kind.radio)
+                })
+        }
+        val rows = courses.mapIndexed { i, course ->
+            val data = requireNotNull(base.competitorData[i].readoutData)
+            EventCompetitorData(EventCompetitorCategory(course.competitors.single(), course.category),
+                data.copy(result = data.result.copy(categoryId = course.category.id)))
+        }
+        val race = base.copy(race = base.race.copy(name = "Mixed courses", id = "mixed"),
+            controls = namedFoxes(base), categories = courses, competitorData = rows)
+        val geometry = exampleGeometry(base)
+        val request = PublicResultsRaceRenderRequest(EventProjectFile(raceData = race), courses.associate { it.category.id to geometry })
+        return PublicResultsSiteRenderer.renderRace(request, at, "test")
+    }
+
+    @Test
+    fun mixedOverviewKeepsVisitNumbersForFootAndFoxNamesForRadio() {
+        for (format in listOf(CourseFormat.RADIO_CLASSIC, CourseFormat.FOXORING, CourseFormat.RADIO_SPRINT)) {
+            val event = mixedExample(format, "2026-07-27T12:00:00Z")
+            val foot = event.files.getValue("course-graphics/course-class0.svg").decodeToString()
+            val radio = event.files.getValue("course-graphics/course-class1.svg").decodeToString()
+            assertTrue(">1<" in foot && ">2<" in foot && "Fox1" !in foot)
+            assertTrue(">Fox1<" in radio && ">Fox2<" in radio, "Missing fox names for $format in mixed overview")
+            assertFalse(">31<" in radio || ">32<" in radio)
+        }
+    }
+
     @Test
     fun publishSixFormatsAndCheckOptionalAnonymizedReferenceEvents() {
         val formats = listOf(CourseFormat.FOOT_CLASSIC, CourseFormat.FOOT_SPRINT, CourseFormat.SCORE_O,
@@ -344,7 +405,7 @@ class PublicResultsSupportTest {
         val events = formats.map { format ->
             val codes = when {
                 format.ordered -> listOf(31, 32, 31)
-                format == CourseFormat.RADIO_SPRINT -> listOf(31, 99, 41, 99)
+                format == CourseFormat.RADIO_SPRINT -> listOf(31, 32, 99, 41, 42, 99)
                 format.radio -> listOf(31, 32, 99)
                 else -> listOf(32, 31)
             }
@@ -352,13 +413,15 @@ class PublicResultsSupportTest {
             val course = base.categories.single()
             val category = course.category.copy(name = "Open", format = format,
                 scoreValues = if (format == CourseFormat.SCORE_O) mapOf(31 to 20, 32 to 50) else emptyMap())
+            val foxCount = base.controls.count { it.scored }
             val rows = base.competitorData.mapIndexed { index, row ->
                 val data = requireNotNull(row.readoutData)
                 val score = if (format == CourseFormat.SCORE_O) ScoreBreakdown(70, 5 * index, 70 - 5 * index) else null
                 row.copy(competitorCategory = row.competitorCategory.copy(category = category),
-                    readoutData = data.copy(result = data.result.copy(score = score, points = score?.net ?: 2)))
+                    readoutData = data.copy(result = data.result.copy(score = score, points = score?.net ?: foxCount)))
             }
             val race = base.copy(race = base.race.copy(name = format.title, id = format.name),
+                controls = if (format.radio) namedFoxes(base) else base.controls,
                 categories = listOf(course.copy(category = category)), competitorData = rows)
             val request = PublicResultsRaceRenderRequest(EventProjectFile(raceData = race), mapOf("category" to exampleGeometry(race)))
             PublicResultsSiteRenderer.renderRace(request, at, "test").also { event ->
@@ -371,6 +434,13 @@ class PublicResultsSupportTest {
                 if (format.radio) {
                     val map = event.files.getValue("course-graphics/course-category.svg").decodeToString()
                     assertTrue(">B<" in map && ">M<" !in map)
+                    val splits = event.publication.categories.single().results.first().splits
+                    for (control in race.controls.filter { it.type == ControlPointType.CONTROL }) {
+                        val label = ">${requireNotNull(control.publicLabel)}<"
+                        assertTrue(label in map && label in route, "Missing $label in $format diagrams")
+                        assertFalse(">${control.siCode}<" in map)
+                        assertEquals(control.publicLabel, splits.single { it.station == control.siCode }.control)
+                    }
                 }
                 val xml = event.files.getValue("downloads/iof-result-list.xml").decodeToString()
                 IofXmlImports.validatedResultList(xml, IofXmlSchemaResource.loadBundledSchema())
@@ -378,7 +448,9 @@ class PublicResultsSupportTest {
         }
         val series = PublicResultsSiteRenderer.renderSeries("sample", "Six event formats", events, at)
         val folder = java.io.File("build/reports/cloudflare/examples")
-        PublicResultsSiteWriter(folder) { }.writeSeries(series, at)
+        val writer = PublicResultsSiteWriter(folder) { }
+        writer.writeSeries(series, at)
+        writer.writeRace(mixedExample(CourseFormat.RADIO_CLASSIC, at), at)
         val html = series.files.getValue("index.html").decodeToString()
         formats.forEach { assertTrue(it.title in html) }
 

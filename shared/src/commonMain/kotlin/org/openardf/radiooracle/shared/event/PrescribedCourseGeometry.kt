@@ -40,10 +40,13 @@ data class PrescribedCourseGeometry(val stops: List<ProtectedCourseObjectPoint?>
             val finish = ordered.lastOrNull { it.type == ProtectedCourseObjectType.FINISH }?.copy(label = "F")
             val score = publication && category.category.format == CourseFormat.SCORE_O
             val numbered = visits.mapIndexed { index, control ->
+                // Mixed courses can share a station, but only the radio class uses its fox name.
+                val label = when {
+                    mixedRadio -> EventControlCatalog.displayLabel(control)
+                    score -> control.siCode.toString() + (category.category.scoreValues[control.siCode]?.let { " ($it)" } ?: "")
+                    else -> (index + 1).toString()
+                }
                 // Legacy files can carry radio roles. Leave a visible gap until the course is replaced.
-                val value = category.category.scoreValues[control.siCode]
-                val label = if (!score && !mixedRadio) (index + 1).toString() else
-                    control.siCode.toString() + (value?.let { " ($it)" } ?: "")
                 locations[control.id]?.takeIf { control.type == ControlPointType.CONTROL }?.copy(id = control.id, label = label)
             }
             // Editor and KML projections preserve file order for round trips. In a public diagram,

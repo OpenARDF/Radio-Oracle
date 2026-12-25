@@ -45,7 +45,7 @@ object CourseDiagramSvg {
 
     fun render(
         title: String, courseInfo: ProtectedCourseInfo, prescribed: PrescribedCourseGeometry? = null,
-        fastLegs: Set<Int> = emptySet()
+        fastLegs: Set<Int> = emptySet(), controlLabels: Map<String, String> = emptyMap()
     ): String {
         val lines = prescribed?.legs?.map { (a, b) -> listOf(GeoPoint(a.latitude, a.longitude), GeoPoint(b.latitude, b.longitude)) }
             ?: listOf(courseInfo.route.map { GeoPoint(it.latitude, it.longitude) })
@@ -108,6 +108,7 @@ object CourseDiagramSvg {
                 append("""<polyline points="$routePoints" fill="none" ${style}stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity=".76"/>""")
             }
 
+            // A station may appear in either collection. Objects take precedence when both exist.
             val marked = markers.mapTo(mutableSetOf()) { it.id }
             val symbols = buildList {
                 controls.filterNot { it.controlId in marked }.forEachIndexed { index, control ->
@@ -116,11 +117,13 @@ object CourseDiagramSvg {
                         ControlPointType.SEPARATOR -> ProtectedCourseObjectType.SPECTATOR
                         else -> ProtectedCourseObjectType.CONTROL
                     }
-                    add(Symbol(point(control.latitude, control.longitude), type, control.label.ifBlank { (index + 1).toString() }))
+                    val label = controlLabels[control.controlId] ?: control.label
+                    add(Symbol(point(control.latitude, control.longitude), type, label.ifBlank { (index + 1).toString() }))
                 }
                 for (obj in markers) {
                     if (obj.type != ProtectedCourseObjectType.WAYPOINT) {
-                        add(Symbol(point(obj.latitude, obj.longitude), obj.type, obj.label))
+                        val label = if (obj.type == ProtectedCourseObjectType.CONTROL) controlLabels[obj.id] else null
+                        add(Symbol(point(obj.latitude, obj.longitude), obj.type, label ?: obj.label))
                     }
                 }
             }
