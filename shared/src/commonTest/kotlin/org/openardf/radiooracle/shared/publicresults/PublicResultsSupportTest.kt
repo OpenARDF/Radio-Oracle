@@ -106,6 +106,22 @@ class PublicResultsSupportTest {
     }
 
     @Test
+    fun publicPracticeFilesDoNotExposeTheCardInAnAutomaticName() {
+        val base = raceData(RaceLevel.PRACTICE, true)
+        val row = base.competitorData.single()
+        val entry = row.competitorCategory
+        val runner = entry.competitor.copy(firstName = "SI 123456", lastName = "Practice")
+        val race = base.copy(competitorData = listOf(row.copy(competitorCategory = entry.copy(competitor = runner))),
+            categories = listOf(base.categories.single().copy(competitors = listOf(runner))))
+        val files = renderForWeb(race).files
+        files.forEach { (path, bytes) ->
+            assertFalse(bytes.decodeToString().contains("123456"), "Card number published in $path")
+        }
+        assertTrue(files.getValue("downloads/iof-result-list.xml").decodeToString().contains("Practice"))
+        assertEquals("SI 123456", race.competitorData.single().competitorCategory.competitor.firstName)
+    }
+
+    @Test
     fun unknownNetNeverBecomesZeroInAwardsOrLegacyPublicDownloads() {
         val event = raceData(RaceLevel.NATIONAL, true)
         val row = event.competitorData.single()

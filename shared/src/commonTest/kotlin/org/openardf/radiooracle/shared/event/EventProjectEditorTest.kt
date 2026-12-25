@@ -3523,6 +3523,20 @@ class EventProjectEditorTest {
     }
 
     @Test
+    fun replacingAStationPreservesEachScoreCourseValue() {
+        val base = EventControlCatalog.backfillControls(scoreProject())
+        val course = base.raceData.categories.last()
+        val unused = course.copy(category = course.category.copy(id = "unused", name = "Unused",
+            scoreValues = mapOf(31 to 10, 32 to 50)), competitors = emptyList())
+        val file = base.copy(raceData = base.raceData.copy(courseMappings = listOf(unused)))
+        val station = file.raceData.controls.single { it.siCode == 31 }
+        val after = CourseControlEdits.prepareStationCode(file, station.id, 46, null).raceData
+        after.categories.forEach { assertEquals(mapOf(46 to 20, 32 to 50), it.category.scoreValues) }
+        assertEquals(mapOf(46 to 10, 32 to 50), after.courseMappings.single().category.scoreValues)
+        assertEquals(mapOf(31 to 20, 32 to 50), file.raceData.categories.first().category.scoreValues)
+    }
+
+    @Test
     fun massStartRetainsTheOriginalCardForDuplicateDetectionAndRescoring() {
         val readout = sportIdentReadout(123456, startSeconds = 36010, finishSeconds = 36601,
             controlCodes = listOf(31, 32), firstControlSeconds = 36100)

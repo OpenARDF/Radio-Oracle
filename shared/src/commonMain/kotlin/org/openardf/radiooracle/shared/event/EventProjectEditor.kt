@@ -940,7 +940,7 @@ object EventProjectEditor {
             require(!identityChanged || !assigned || data.category.encryptedCourseInfo == null) {
                 "Remove course protection before changing this control, or edit and apply the protected course design."
             }
-            val updated = data.withUpdatedControlDefinition(updatedControl, controls)
+            val updated = data.withUpdatedControlDefinition(updatedControl, oldControl.siCode, controls)
             val info = updated.category.courseInfo ?: return updated
             if (info.appliedBindings?.controls?.none { it.controlId == controlId } != false) return updated
             val roleChanged = info.appliedBindings.controls.any { bound -> controls.any { it.id == bound.controlId && it.type != bound.type } }
@@ -1011,20 +1011,19 @@ object EventProjectEditor {
 
     private fun EventCategoryData.withUpdatedControlDefinition(
         control: EventControl,
+        previousCode: Int,
         controls: List<EventControl>
     ): EventCategoryData {
-        var changed = false
-        val updatedControlPoints = controlPoints.map { controlPoint ->
-            if (controlPoint.controlId == control.id) {
-                changed = true
-                controlPoint.copy(siCode = control.siCode, type = control.type)
-            } else {
-                controlPoint
-            }
+        if (controlPoints.none { it.controlId == control.id }) return this
+        val updatedControlPoints = controlPoints.map { point ->
+            if (point.controlId == control.id) point.copy(siCode = control.siCode, type = control.type) else point
         }
-        if (!changed) {
-            return this
-        }
+        // Score-O values belong to a course and are keyed by station code. Move the
+        // value once even when the course visits the same logical control repeatedly.
+        val points = category.scoreValues[previousCode]
+        val values = if (previousCode != control.siCode && points != null) {
+            category.scoreValues - previousCode + (control.siCode to points)
+        } else category.scoreValues
 
         // Category assignments are stored by control ID; siCode/type and the legacy
         // text field are derived copies that must follow the definitive Controls table.
@@ -1032,7 +1031,7 @@ object EventProjectEditor {
             EventControlCatalog.assignedControlDefinitions(copy(controlPoints = updatedControlPoints), controls)
         )
         return copy(
-            category = category.copy(controlPointsString = updatedControlPointsText),
+            category = category.copy(controlPointsString = updatedControlPointsText, scoreValues = values),
             controlPoints = updatedControlPoints
         )
     }

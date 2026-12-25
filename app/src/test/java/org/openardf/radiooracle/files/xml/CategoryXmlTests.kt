@@ -152,6 +152,15 @@ class CategoryXmlTests {
         assertEquals(stored.controlPoints, saved.controlPoints)
         assertEquals(ScoreRules(1800, 5), saved.category.toEventCategory().scoreRules)
         assertEquals(mapOf(45 to 15), saved.category.toEventCategory().scoreValues)
+
+        val setup = ARDFRepository.get().raceSetup
+        val before = setup.stationCatalog(race.id)
+        val station = before.raceData.controls.single { it.siCode == 45 }
+        setup.applyStationCode(setup.reviewStationCode(before, station.id, 46, null))
+        val reopened = processor.getCategoryDataForRace(race.id).single()
+        assertEquals(46, reopened.controlPoints.single().siCode)
+        assertEquals(mapOf(46 to 15), reopened.category.toEventCategory().scoreValues)
+        assertEquals(ScoreRules(1800, 5), reopened.category.toEventCategory().scoreRules)
     }
 
     @Test

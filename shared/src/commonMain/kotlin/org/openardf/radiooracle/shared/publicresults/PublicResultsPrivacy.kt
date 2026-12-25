@@ -10,6 +10,10 @@ import org.openardf.radiooracle.shared.event.EventRaceData
 
 /** Only the public site uses this projection. Never mutate the organizer's file or live feed. */
 internal object PublicResultsPrivacy {
+    // Both clients use "SI <number>" for a missing practice given name. A card
+    // reassignment can leave the old number in that name even after the SI fields change.
+    private val practiceCardName = Regex("SI [0-9]+")
+
     fun publishedRows(source: EventRaceData): EventRaceData {
         val rows = source.competitorData.mapNotNull { row ->
             val readout = row.readoutData ?: return@mapNotNull null
@@ -17,6 +21,7 @@ internal object PublicResultsPrivacy {
             // Both the registration and the readout can supply a card number. Keep internal
             // keys and eligibility only for the placement, route and award computations.
             val competitor = entry.competitor.copy(
+                firstName = entry.competitor.firstName.let { if (practiceCardName.matches(it)) "Anonymous" else it },
                 index = "", birthYear = null, siNumber = null, siRent = false,
                 callSign = "", email = "", cellPhone = "", registrationLink = null,
                 preferredStartGroup = null, corridor = "", drawnStartTimeSeconds = null
