@@ -173,6 +173,10 @@ android-iof-smoke serial="" schema_path="":
     JAVA_HOME="{{java_home}}" ./scripts/gradle-sequential.sh :app:assembleDebug
     ./scripts/android-iof-smoke.sh {{quote(serial)}} {{quote(schema_path)}}
 
+# Accept the plugin repository's tests/fixtures/events directory of anonymized XML pairs.
+cloudflare-reference-check fixtures:
+    RADIO_ORACLE_PLUGIN_FIXTURES="$(cd {{quote(fixtures)}} && pwd)" just gradle :shared:desktopTest --tests '*PublicResultsSupportTest' --rerun --warning-mode all
+
 iof-schema-check schema_path="":
     @schema={{quote(schema_path)}}; \
     if [ -z "$schema" ]; then \

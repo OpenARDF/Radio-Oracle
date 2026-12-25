@@ -16,8 +16,11 @@ data class PrescribedCourseGeometry(val stops: List<ProtectedCourseObjectPoint?>
     }
 
     companion object {
-        fun forCategory(race: EventRaceData, category: EventCategoryData, info: ProtectedCourseInfo): PrescribedCourseGeometry? {
-            if (race.race.raceType != RaceType.ORIENTEERING) return null
+        fun forCategory(race: EventRaceData, category: EventCategoryData, info: ProtectedCourseInfo,
+                        publication: Boolean = false): PrescribedCourseGeometry? {
+            // A mixed-event XML radio class has station locations but no analyzed ideal route.
+            val mixedRadio = publication && race.race.raceType == RaceType.ORIENTEERING && category.category.format?.radio == true
+            if (!mixedRadio && category.category.effectiveRaceType(race.race) != RaceType.ORIENTEERING) return null
             val bindings = info.appliedBindings
             val byPlacement = bindings?.controls.orEmpty().associate { it.placementId to it.controlId }
             val placements = info.courseObjects.associateBy { it.id }
@@ -35,10 +38,24 @@ data class PrescribedCourseGeometry(val stops: List<ProtectedCourseObjectPoint?>
             } else EventControlCatalog.assignedControls(category, race.controls)
             val start = ordered.firstOrNull { it.type == ProtectedCourseObjectType.START }?.copy(label = "S")
             val finish = ordered.lastOrNull { it.type == ProtectedCourseObjectType.FINISH }?.copy(label = "F")
+            val score = publication && category.category.format == CourseFormat.SCORE_O
             val numbered = visits.mapIndexed { index, control ->
                 // Legacy files can carry radio roles. Leave a visible gap until the course is replaced.
-                locations[control.id]?.takeIf { control.type == ControlPointType.CONTROL }?.copy(id = control.id, label = (index + 1).toString())
+                val value = category.category.scoreValues[control.siCode]
+                val label = if (!score && !mixedRadio) (index + 1).toString() else
+                    control.siCode.toString() + (value?.let { " ($it)" } ?: "")
+                locations[control.id]?.takeIf { control.type == ControlPointType.CONTROL }?.copy(id = control.id, label = label)
             }
+            // Editor and KML projections preserve file order for round trips. In a public diagram,
+            // an any-order section has no prescribed line into, through or out of its controls.
+            val free = category.controlPoints.sortedBy { it.order }.map { it.randomOrder }
+            if (publication && (score || free.any { it })) return PrescribedCourseGeometry(buildList {
+                add(start)
+                numbered.forEachIndexed { i, point ->
+                    if (score || free.getOrNull(i) == true) { add(null); add(point); add(null) } else add(point)
+                }
+                add(finish)
+            })
             val locatedIds = ordered.filter { it.type == ProtectedCourseObjectType.CONTROL }.map { byPlacement[it.id] ?: it.id }
             // Insert imported bends only when their adjoining visits are unambiguous.
             val stops = if (locatedIds == visits.map { it.id } && ordered.any { it.type == ProtectedCourseObjectType.WAYPOINT }) {

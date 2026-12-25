@@ -31,7 +31,20 @@ import org.openardf.radiooracle.shared.event.EventResult
 /** Shared result ordering and place-assignment service. */
 object EventResultPlacement {
     /** Sorts competitors by result ranking and assigns places to readouts. */
-    fun sortByPlace(competitors: List<EventCompetitorData>): List<EventCompetitorData> {
+    fun sortByPlace(competitors: List<EventCompetitorData>, forAwards: Boolean = false): List<EventCompetitorData> {
+        // A partial ResultList can start at seventh place. Preserve gaps and ties.
+        if (competitors.any { it.readoutData?.result?.sourcePosition != null }) {
+            val ordered = competitors.map { row -> row.readoutData?.result?.sourcePosition?.let { row.withResultPlace(it) } ?: row }
+                .sortedBy { row -> row.readoutData?.result?.place?.takeIf { it > 0 } ?: Int.MAX_VALUE }
+            if (!forAwards) return ordered
+            // Re-number only the eligible subset, skipping places after a tie.
+            var medal = 0
+            return ordered.mapIndexed { index, row ->
+                val rank = row.readoutData?.result?.place
+                if (rank != ordered.getOrNull(index - 1)?.readoutData?.result?.place) medal = index + 1
+                row.withResultPlace(medal)
+            }
+        }
         val sorted = competitors.sortedWith(::compareCompetitorData)
         var place = 0
 
@@ -42,8 +55,7 @@ object EventResultPlacement {
             } else {
                 val previous = sorted.getOrNull(index - 1)?.readoutData
                 place = if (previous != null &&
-                    current.result.runTimeSeconds == previous.result.runTimeSeconds &&
-                    current.result.points == previous.result.points
+                    current.result.compareRanking(previous.result) == 0
                 ) {
                     place
                 } else {
@@ -93,6 +105,8 @@ object EventResultPlacement {
         return when {
             resultStatus != other.resultStatus -> resultStatus.compareTo(other.resultStatus)
             points != other.points -> other.points.compareTo(points)
+            // Score-only ties share the place even if finish times differ.
+            score?.breakTiesByTime == false && other.score?.breakTiesByTime == false -> 0
             else -> runTimeSeconds.compareTo(other.runTimeSeconds)
         }
     }

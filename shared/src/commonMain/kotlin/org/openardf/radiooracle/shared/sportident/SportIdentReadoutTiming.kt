@@ -26,6 +26,19 @@ package org.openardf.radiooracle.shared.sportident
 
 /** Shared SPORTident readout timing policy used before storing result run times. */
 object SportIdentReadoutTiming {
+    /** Put an editor or race clock on the same SI day as the recorded punch. */
+    internal fun onCardDay(clock: Long, reference: Long): Long =
+        reference - reference % SportIdentCodes.SECONDS_DAY + clock
+
+    /** A race schedule has only a clock. Keep the station day/week, including a
+     * late-evening start when the first recorded control is just past midnight. */
+    fun scheduledStart(clock: Long, reference: Long?): Long {
+        if (reference == null) return clock
+        val day = SportIdentCodes.SECONDS_DAY
+        val sameDay = onCardDay(clock, reference)
+        return if (reference >= day && sameDay - reference > day / 2) sameDay - day else sameDay
+    }
+
     fun calculate(
         startSeconds: Long?,
         finishSeconds: Long?,

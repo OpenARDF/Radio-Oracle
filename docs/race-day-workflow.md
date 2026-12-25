@@ -58,8 +58,9 @@ From **Setup → Race File**, use **Load Race File...** or **New Race or Series.
 > **120 minutes**. A race named "National Sprint" can still score as Classic and
 > accept unknown cards as new competitors if you leave those settings in place.
 
-Use one Race File for each race. Categories can have different courses, but
-they all share the format, band and time limit. For a saved or imported file,
+Use one Race File for each race. Categories usually share the race format,
+band and time limit. **Orienteering** allows a separate foot format per
+category and a separate duration for each Score-O course. For an existing file,
 open **Setup → Race File → Edit Race Details**. The two selectors immediately
 before the time limit are format first and type second.
 
@@ -70,10 +71,11 @@ before the time limit are format first and type second.
 | **Race name** | Use a distinctive name such as **Pine Ridge Saturday Sprint**. The wizard suggests a filename from the name. Check **Race File Name** separately when reopening a file. |
 | **Competition format** | Choose the [format and band](#choose-the-competition-format) that match the controls on the course. This sets how Radio-Oracle scores punches. |
 | **Competition type** | Choose the [event level](#choose-the-competition-type). It controls start list requirements, how unknown cards are handled and which awards are available. |
-| **Time limit (minutes)** | Enter the published allowance for each runner in whole minutes. With a limit of 120, exactly 2 hours is within the limit. One second more gives **Over time limit**. A value of 0 gives no time allowance. |
+| **Time limit (minutes)** | Enter the published allowance for each runner in whole minutes. With a limit of 120, exactly 2 hours is within the limit. One second more gives **Over time limit**. A value of 0 gives no time allowance. Score-O uses the category duration and deductions below. |
 | **Race Start Date/Time** | Enter the local race date and the start time the crew will use as zero for the draw. Confirm both on race day. Race Ops, **In Forest**, result timestamps and exports depend on them. |
 
-**Why the start matters.** Radio-Oracle uses the SI start punch when present.
+**Why the start matters.** Unless a Score-O mass start is selected,
+Radio-Oracle uses the SI start punch when present.
 Without one, it adds the drawn delay to the race start. A `12:00` delay
 from 09:00 gives a 09:12 start. A 10:12 finish means 60 minutes on course.
 Entering 09:05 by mistake shifts that start to 09:17 and reports 55 minutes.
@@ -141,11 +143,12 @@ does not establish award eligibility.
 
 ### Choose the competition format
 
-**Race Validator** checks these counts across the whole race. Each category
+For radio events, **Race Validator** checks these counts across the whole race. Each category
 can use a subset of the foxes. In Practice, category fox counts are advisory.
 
 | Competition format | Controls and scoring |
 | --- | --- |
+| **Orienteering** | Use this for foot Classic, foot Sprint and Score-O. Set each category's format after importing the courses. |
 | **Classic 80m** and **Classic 2m** | Select the band in use. Both expect 5 foxes, 1 finish beacon and no spectator. Each assigned fox scores once in any order. |
 | **Sprint** | Expect 10 foxes, 1 beacon and at most 1 spectator. The spectator (**S**) separates the loops. Without S, the beacon (**B**) marks the transition. Only slow foxes before the transition and fast foxes after it score. A runner needs the transition and at least one scoring fox on each loop to avoid **Did not finish**. |
 | **Foxoring** | Expect 4 to 12 foxes, 1 finish beacon and no spectator. Assigned foxes score once in any order, as in Classic. Desktop records the band as **Combined**. |
@@ -156,10 +159,10 @@ beacon gives **Did not finish**. For **Sprint**, check slow and fast fox
 labels. A fast fox punched only before S earns no point. If B separates the
 loops, the scorer does not require a second B after the fast loop.
 
-**Existing files** can also show **Legacy Short**, scored like Classic, or
-**Orienteering**, which follows the imported order, repeat visits and any
-sections marked for visits in any order. Missing a required visit gives
-**Mispunched**. The desktop wizard omits both formats.
+**Existing files** can also show **Legacy Short**, scored like Classic.
+For foot Classic and Sprint, check the imported order, repeat visits and
+any sections marked for visits in any order. Missing a required visit gives
+**Mispunched**. The separate **Sprint** race choice is for radio Sprint.
 
 > **Changing the format does not rebuild courses.** Recheck the start,
 > controls, courses and draw. At **Race Definition Changed**, choose **Save
@@ -188,6 +191,37 @@ sections marked for visits in any order. Missing a required visit gives
 Use **Race/Series** to check each race. A **Missing** race cannot open.
 Before issuing starts, select **Series** to review **Competitor Matching**,
 **Start Fairness** and **Series Validation**.
+
+### Set up foot courses and Score-O
+
+Choose **Orienteering** and import the IOF CourseData with numeric station
+codes. On desktop, open **Setup → Categories → Course format and scoring…**
+and select the category. On Android, open **Categories** and edit the category.
+Keep Sprint A and Sprint B separate when the same runner can enter both.
+
+For **Orienteering Score-O**, review the imported values or enter one
+nonnegative whole number per assigned station, such as `31=10 32=20 33=0`.
+Supply a positive limit in minutes or `mm:ss`. Enter the deduction in points
+and the interval in seconds. Use a zero deduction when there is no penalty.
+
+- Each station scores once, in any order. Repeats and unassigned punches
+  remain visible. Neither earns extra points.
+- A deduction applies for each started interval, down to a net score of zero.
+  With a 30-minute limit and five points per 60 seconds, 30:00 costs nothing,
+  30:01 costs five points and 31:01 costs ten.
+- Select the mass start only when the event start applies to everyone on
+  that course. Confirm the race clock. Choose whether a faster elapsed time
+  breaks equal net scores. Check a test readout for each duration.
+- Save changes. After revising local scoring on desktop, run **Results →
+  Recalculate Results**. Android recalculates when saving the category.
+  Check scores, tickets and standings before republishing.
+
+For results scored elsewhere, load the matching courses and registrations
+before importing an IOF ResultList on desktop. Check the class matches in
+the preview and verify the places and totals in the resulting standings. The original
+places and scores on imported foot results survive recalculation. Correct
+them in the source and reimport. Missing fields stay blank. Only a recognized
+SI-Droid Score and Penalty pair supplies a calculated net when none is given.
 
 ## 3. Register competitors and set starts
 
@@ -268,6 +302,25 @@ Results** for National or Regional championship awards.
 requires a unique, nonblank bib and a result or DNS for each competitor, no
 Error statuses and no unmatched readouts. Keep the site preliminary while
 resolving discrepancies. Republish after corrections.
+
+**What visitors can see.** On desktop and Android the Cloudflare website
+includes names, clubs, bibs, results, splits and awards. Choose results-only
+publishing to leave out course diagrams. Visitors can open a name to see
+splits and use **Downloads** for public copies. Filtering the table leaves
+the complete published list in those files.
+
+Use a directed pair such as `31,32` to find runners who went from 31 to 32.
+Open a leg place to compare runners in that class. Ordered courses can
+show time behind, ideal time and cumulative splits. Radio Sprint uses
+**Sp** for the spectator and **B** for the beacon when roles are known.
+Course-inclusive pages show straight connections between recorded visits
+with known positions. These lines do not describe GPS tracks.
+
+The website omits contact details, birth years, personal IDs and SI card
+numbers. Station codes still identify the controls. Use the separate
+organizer exports for a timing system that needs card numbers or IDs.
+Review older publications separately. Publishing a new race preserves
+the files for earlier events, including any personal information in them.
 
 To prepare a preliminary website before the first finish, hold **Results**
 for three seconds and use **Exports → Cloudflare Website**. Publishing still

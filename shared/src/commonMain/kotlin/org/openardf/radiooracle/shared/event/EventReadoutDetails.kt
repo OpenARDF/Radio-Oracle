@@ -152,7 +152,9 @@ fun EventReadoutData.toDisplayState(): EventReadoutDisplayState =
     )
 
 internal fun EventReadoutData.blocksScoreAndRunTimeDisplay(): Boolean =
-    result.resultStatus == ResultStatus.ERROR || (hasTimingOrPunches() && readoutTiming().blocksResult)
+    // IOF permits elapsed times without card clock timestamps.
+    result.resultStatus == ResultStatus.ERROR ||
+        (result.sourcePosition == null && hasTimingOrPunches() && readoutTiming().blocksResult)
 
 internal fun EventReadoutData.hasReadoutWarning(): Boolean =
     blocksScoreAndRunTimeDisplay() ||

@@ -95,7 +95,7 @@ object LiveResultJsonExports {
             place = result.place,
             readoutTime = result.readoutDateTimeIso,
             modified = result.modified,
-            punchCount = result.points,
+            punchCount = result.reportedPoints,
             resultStatus = result.resultStatus.toLiveResultStatus(),
             automaticStatus = result.automaticStatus,
             punches = punches
@@ -166,7 +166,8 @@ object LiveResultJsonExports {
         val place: Int = 0,
         val readoutTime: String,
         val modified: Boolean,
-        @SerialName("punch_count") val punchCount: Int,
+        // Omit an unknown external net. An explicit zero still serializes as a number.
+        @SerialName("punch_count") val punchCount: Int?,
         @SerialName("result_status") val resultStatus: String,
         @SerialName("automatic_status") val automaticStatus: Boolean,
         val punches: List<LiveResultPunchJson>

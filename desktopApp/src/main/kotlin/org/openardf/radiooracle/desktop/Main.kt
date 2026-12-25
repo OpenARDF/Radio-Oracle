@@ -466,20 +466,7 @@ internal fun publicResultsNeedCourseUnlock(
         EventResultDetails.from(projectFile.raceData).isNotEmpty() && projectFile.hasEncryptedCategoryData()
     }
 
-internal fun protectedCourseInfoForResultCategory(
-    projectFile: EventProjectFile,
-    protectedCourseInfoByCategoryId: Map<String, ProtectedCourseInfo>,
-    resultCategoryId: String,
-    resultCategoryName: String
-): ProtectedCourseInfo? {
-    protectedCourseInfoByCategoryId[resultCategoryId]?.let { return it }
-    val matches = (projectFile.raceData.categories + projectFile.raceData.courseMappings)
-        .filter { StandardCategoryRules.categoryNamesEquivalent(it.category.name, resultCategoryName) }
-        .mapNotNull { protectedCourseInfoByCategoryId[it.category.id] }.distinct()
-    require(matches.size <= 1) { "Multiple different stored courses match $resultCategoryName. Review its course mapping before exporting." }
-    return matches.singleOrNull()
-}
-
+/** Unlock all participating files here. Shared course selection resolves legacy mappings after unlock. */
 internal fun decryptedPublicResultsCourseState(
     projectFiles: List<EventProjectFile>,
     currentProject: EventProjectFile,
@@ -14550,6 +14537,7 @@ private fun SetupSectionWorkspaceContent(
     }
     if (section == DesktopSection.Categories && projectFile != null) {
         CategoryDetailsPanel(
+            raceData = projectFile.raceData,
             categories = EventCategoryDetails.from(projectFile.raceData, useAliases = areAliasesEnabled),
             controls = EventControlDetails.from(projectFile.raceData),
             raceLevel = projectFile.raceData.race.raceLevel,
@@ -23388,6 +23376,7 @@ private fun controlRoleBackgroundColor(type: ControlPointType): Color =
 /** Shows editable category names with read-only effective race settings. */
 @Composable
 private fun CategoryDetailsPanel(
+    raceData: EventRaceData,
     categories: List<EventCategoryDetails>,
     controls: List<EventControlDetails>,
     raceLevel: RaceLevel,
@@ -23419,6 +23408,8 @@ private fun CategoryDetailsPanel(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Imported foot visits stay read-only, but their format and scoring rules are editable.
+        if (raceData.race.raceType == RaceType.ORIENTEERING) FootCourseSettings(raceData, onEditCategories)
         CategoryCompetitorSyncNotice(
             plan = syncPlan,
             onSync = { isSyncDialogVisible = true }

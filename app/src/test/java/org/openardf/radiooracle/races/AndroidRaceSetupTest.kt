@@ -17,6 +17,8 @@ import org.openardf.radiooracle.backend.shared.toEventRaceData
 import org.openardf.radiooracle.backend.sportident.SITime
 import org.openardf.radiooracle.shared.domain.ControlPointType
 import org.openardf.radiooracle.shared.domain.PunchStatus
+import org.openardf.radiooracle.shared.domain.RaceBand
+import org.openardf.radiooracle.shared.domain.RaceType
 import org.openardf.radiooracle.shared.domain.ResultStatus
 import org.openardf.radiooracle.shared.domain.SIRecordType
 import org.openardf.radiooracle.shared.event.*
@@ -53,6 +55,14 @@ class AndroidRaceSetupTest {
 
     private suspend fun courses() = processor.saveRaceData(RaceData(race, listOf(course(long), course(short)),
         listOf(Alias(31, "Fox 1").copy(raceId = race.id)), emptyList(), emptyList()))
+
+    @Test fun footEventsIgnoreThePreviousRadioBandSelection() = runBlocking {
+        val foot = race.copy(raceType = RaceType.ORIENTEERING, raceBand = RaceBand.M80)
+        processor.createRace(foot)
+        assertEquals(RaceBand.NONE, processor.getRace(race.id)?.raceBand)
+        assertEquals(RaceBand.NONE, processor.updateRace(foot.copy(raceBand = RaceBand.M2)).raceBand)
+        assertEquals(RaceBand.M2, processor.updateRace(race.copy(raceBand = RaceBand.M2)).raceBand)
+    }
 
     @Test fun replacingAStationKeepsCourseIdentityAndSurvivesRaceSettingsAndFileTransfer() = runBlocking {
         courses()

@@ -36,6 +36,7 @@ import com.dantsu.escposprinter.connection.bluetooth.BluetoothConnection
 import org.openardf.radiooracle.R
 import org.openardf.radiooracle.backend.sounds.SoundProcessor
 import org.openardf.radiooracle.backend.helpers.ControlPointsHelper
+import org.openardf.radiooracle.backend.shared.toEventResult
 import org.openardf.radiooracle.shared.results.prescribedPunchLabel
 import org.openardf.radiooracle.backend.DataProcessor
 import org.openardf.radiooracle.backend.helpers.TimeProcessor
@@ -244,7 +245,9 @@ class PrintProcessor(context: Context, private val dataProcessor: DataProcessor)
         } else resultData
         val competitor = resultData.competitorCategory?.competitor
         val category = resultData.competitorCategory?.category?.name ?: "?"
-        val visits = if (race.raceType == RaceType.ORIENTEERING) resultData.competitorCategory?.category?.let {
+        // Score-O tickets show actual stations in punch order without prescribed visit numbers.
+        val scoreDetails = resultData.result.toEventResult().score
+        val visits = if (race.raceType == RaceType.ORIENTEERING && scoreDetails == null) resultData.competitorCategory?.category?.let {
             ControlPointsHelper.prescribedVisitNumbers(resultData.punches, dataProcessor.getControlPointsByCategory(it.id))
         }.orEmpty() else emptyList()
         val punches = resultData.punches.mapIndexed { index, punch ->
@@ -253,7 +256,8 @@ class PrintProcessor(context: Context, private val dataProcessor: DataProcessor)
         val siNumber = "SI: ${resultData.result.siNumber ?: "?"}"
         val bibNumber = competitor?.bibNumber?.takeIf { it.isNotBlank() }
 
-        val score = "[R]Score: ${resultData.result.points}"
+        val score = scoreDetails?.let { "[R]" + it.display().replace(" · ", "\n[R]") }
+            ?: "[R]Score: ${resultData.result.points}"
         val status =
             "[R]${context.getString(R.string.general_status)}: ${resultData.result.resultStatus.toResultStatusCode()}"
 

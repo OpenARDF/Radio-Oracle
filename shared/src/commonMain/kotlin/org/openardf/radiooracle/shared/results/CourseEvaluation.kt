@@ -30,6 +30,9 @@ import org.openardf.radiooracle.shared.domain.RaceType
 import org.openardf.radiooracle.shared.domain.ResultStatus
 import org.openardf.radiooracle.shared.domain.SIRecordType
 import org.openardf.radiooracle.shared.event.ControlRoleLabelRules
+import org.openardf.radiooracle.shared.event.CourseFormat
+import org.openardf.radiooracle.shared.event.EventCategory
+import org.openardf.radiooracle.shared.event.ScoreBreakdown
 import org.openardf.radiooracle.shared.event.EventCategoryData
 import org.openardf.radiooracle.shared.event.EventControlCatalog
 import org.openardf.radiooracle.shared.event.EventAliasPunch
@@ -56,9 +59,10 @@ data class EvaluationControlPoint(
 
 /** Share the scorer's occurrence matching with readout displays and finish tickets. */
 fun EventRaceData.prescribedVisitNumbers(categoryId: String?, punches: List<EventAliasPunch>): List<Int?> {
-    if (race.raceType != RaceType.ORIENTEERING) return emptyList()
     val category = categories.firstOrNull { it.category.id == categoryId } ?: return emptyList()
-    return CourseEvaluator.evaluate(race.raceType, punches.map { EvaluationPunch(it.punch.siCode, it.punch.punchType) },
+    if (category.category.effectiveRaceType(race) != RaceType.ORIENTEERING ||
+        category.category.format == org.openardf.radiooracle.shared.event.CourseFormat.SCORE_O) return emptyList()
+    return CourseEvaluator.evaluate(RaceType.ORIENTEERING, punches.map { EvaluationPunch(it.punch.siCode, it.punch.punchType) },
         evaluationControlPoints(category)).visitNumbers
 }
 
@@ -88,17 +92,49 @@ data class CourseEvaluation(
     val resultStatus: ResultStatus,
     val punchStatuses: List<PunchStatus>,
     /** One-based imported visit matched by each punch. Extra punches have no course number. */
-    val visitNumbers: List<Int?> = emptyList()
+    val visitNumbers: List<Int?> = emptyList(),
+    val score: ScoreBreakdown? = null
 )
 
 /** Shared evaluator for ARDF/orienteering course completion rules. */
 object CourseEvaluator {
+    // Only assigned stations can earn points, once each. Unknowns and repeats remain
+    // in the readout. Incomplete rules must never produce a plausible zero-point score.
+    private fun scoreO(
+        course: EventCategory, punches: List<EvaluationPunch>, controls: List<EvaluationControlPoint>, elapsed: Long
+    ): CourseEvaluation {
+        val rules = course.scoreRules
+        val assigned = controls.map { it.siCode }.toSet()
+        val claimed = mutableSetOf<Int>()
+        val statuses = punches.map { punch ->
+            when {
+                punch.type != SIRecordType.CONTROL -> PunchStatus.VALID
+                punch.siCode !in assigned -> PunchStatus.INVALID
+                !claimed.add(punch.siCode) -> PunchStatus.DUPLICATE
+                else -> PunchStatus.VALID
+            }
+        }
+        if (rules == null || assigned.isEmpty() || assigned.any { (course.scoreValues[it] ?: -1) < 0 }) {
+            return CourseEvaluation(0, ResultStatus.ERROR, statuses)
+        }
+        val gross = claimed.sumOf { course.scoreValues.getValue(it).toLong() }
+        if (gross > Int.MAX_VALUE) return CourseEvaluation(0, ResultStatus.ERROR, statuses)
+        val late = elapsed.coerceAtLeast(0) - rules.limitSeconds
+        val intervals = if (late <= 0) 0 else 1 + (late - 1) / rules.intervalSeconds
+        val deduction = (intervals.coerceAtMost(Int.MAX_VALUE.toLong()) * rules.penalty).coerceAtMost(gross)
+        val score = ScoreBreakdown(gross.toInt(), deduction.toInt(), (gross - deduction).toInt(), rules.breakTiesByTime)
+        return CourseEvaluation(requireNotNull(score.net), ResultStatus.OK, statuses, score = score)
+    }
+
     /** Evaluates punches against a course for the selected race type. */
     fun evaluate(
         raceType: RaceType,
         punches: List<EvaluationPunch>,
-        controlPoints: List<EvaluationControlPoint>
+        controlPoints: List<EvaluationControlPoint>,
+        category: EventCategory? = null,
+        runTimeSeconds: Long = 0
     ): CourseEvaluation {
+        if (category?.format == CourseFormat.SCORE_O) return scoreO(category, punches, controlPoints, runTimeSeconds)
         return when (raceType) {
             RaceType.CLASSIC, RaceType.SHORT, RaceType.FOXORING -> evaluateClassics(punches, controlPoints)
             RaceType.SPRINT -> evaluateSprint(punches, controlPoints)
@@ -325,7 +361,8 @@ object CourseEvaluator {
         val missingRequiredControl: Boolean
     )
 
-    private data class SprintCourse(
+    // Publishing must resolve shared transition stations and fast foxes exactly as scoring does.
+    internal data class SprintCourse(
         val slowControls: List<EvaluationControlPoint>,
         val fastControls: List<EvaluationControlPoint>,
         val transitionControl: EvaluationControlPoint?,

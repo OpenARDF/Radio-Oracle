@@ -186,6 +186,68 @@
             </com.google.android.material.textfield.TextInputLayout>
         </LinearLayout>
 
+        <!-- Format and scoring edit metadata. The imported visit list stays read-only. -->
+        <LinearLayout
+            android:id="@+id/foot_settings"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+            <Spinner
+                android:id="@+id/foot_format"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:contentDescription="@string/foot_format" />
+            <LinearLayout
+                android:id="@+id/score_settings"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+                <EditText
+                    android:id="@+id/score_values"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:hint="@string/score_values"
+                    android:importantForAutofill="no"
+                    android:minHeight="48dp"
+                    android:inputType="textMultiLine|textNoSuggestions" />
+                <EditText
+                    android:id="@+id/score_duration"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:hint="@string/score_duration"
+                    android:importantForAutofill="no"
+                    android:minHeight="48dp"
+                    android:inputType="textVisiblePassword" />
+                <EditText
+                    android:id="@+id/score_deduction"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:hint="@string/score_deduction"
+                    android:importantForAutofill="no"
+                    android:minHeight="48dp"
+                    android:inputType="number" />
+                <EditText
+                    android:id="@+id/score_interval"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:hint="@string/score_interval"
+                    android:importantForAutofill="no"
+                    android:minHeight="48dp"
+                    android:inputType="number" />
+                <CheckBox
+                    android:id="@+id/score_mass"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/score_mass" />
+                <CheckBox
+                    android:id="@+id/score_ties"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/score_ties" />
+            </LinearLayout>
+        </LinearLayout>
+
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

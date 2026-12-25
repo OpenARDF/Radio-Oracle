@@ -197,7 +197,8 @@ object PublicResultsSiteCatalog {
             path != ".."
     }
 
-    private fun html(value: String): String =
+    // Shared by catalog links and event markup. All race and runner text is untrusted.
+    internal fun html(value: String): String =
         value
             .replace("&", "&amp;")
             .replace("<", "&lt;")

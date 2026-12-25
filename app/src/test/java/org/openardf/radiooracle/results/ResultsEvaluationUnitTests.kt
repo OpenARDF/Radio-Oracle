@@ -46,6 +46,12 @@ import org.openardf.radiooracle.backend.sportident.SIConstants
 import org.openardf.radiooracle.backend.sportident.SITime
 import org.openardf.radiooracle.shared.sportident.SportIdentRunTimingStatus
 import org.junit.Assert.assertEquals
+import org.openardf.radiooracle.backend.shared.toEventCategory
+import org.openardf.radiooracle.backend.shared.toEventResult
+import org.openardf.radiooracle.backend.shared.toRoomCategory
+import org.openardf.radiooracle.shared.event.CourseFormat
+import org.openardf.radiooracle.shared.event.ScoreRules
+import org.openardf.radiooracle.shared.event.ScoreBreakdown
 import org.junit.Test
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
@@ -60,6 +66,46 @@ import java.util.UUID
  * TODO: Add more random data
  */
 class ResultsEvaluationUnitTests {
+
+    @Test
+    fun scoreOMassStartUsesCourseDurationOnAndroid() = runTest {
+        checkMassStartAndEdit(0L)
+    }
+
+    @Test
+    fun scoreOMassStartUsesCardDayAndWeekOnAndroid() = runTest {
+        checkMassStartAndEdit(8 * 86400L)
+    }
+
+    private suspend fun checkMassStartAndEdit(offset: Long) {
+        val race = Race().copy(raceType = RaceType.ORIENTEERING, startDateTime = LocalDateTime.of(2026, 9, 6, 10, 0),
+            timeLimit = Duration.ofSeconds(600))
+        val course = Category("Score").copy(raceId = race.id).toEventCategory().copy(
+            format = CourseFormat.SCORE_O, scoreValues = mapOf(31 to 40), scoreRules = ScoreRules(600, 5, massStart = true))
+        val category = course.toRoomCategory()
+        val runner = Competitor().copy(raceId = race.id, categoryId = category.id)
+        val processor = mock<DataProcessor>()
+        whenever(processor.getCompetitor(runner.id)).thenReturn(runner)
+        whenever(processor.getCategory(category.id)).thenReturn(category)
+        whenever(processor.getControlPointsByCategory(category.id)).thenReturn(
+            listOf(ControlPoint(UUID.randomUUID(), category.id, 31, ControlPointType.CONTROL, 1)))
+        whenever(processor.getControlPointAliasesByCategory(category.id)).thenReturn(emptyList())
+        val result = Result().copy(raceId = race.id, competitorId = runner.id,
+            startTime = SITime(offset + 36010), finishTime = SITime(offset + 36601))
+        val punches = arrayListOf(Punch().copy(raceId = race.id, siCode = 31, punchType = SIRecordType.CONTROL,
+            siTime = SITime(offset + 36300)))
+        ResultsProcessor.calculateResult(result, category, punches, null, race, processor)
+        // One second late costs one started interval and the card clock remains available for editing.
+        assertEquals(ResultStatus.OK, result.resultStatus)
+        assertEquals(offset + 36010L, punches.first().origSiTime.getSeconds())
+        assertEquals(ScoreBreakdown(40, 5, 35), result.toEventResult().score)
+        assertEquals(course.scoreRules, category.toEventCategory().scoreRules)
+        assertEquals(601L, result.runTime.seconds)
+        ResultsProcessor.processManualPunchData(result, punches, ResultStatus.OK, race, processor, modified = true)
+        assertEquals(offset + 36010L, punches.first().origSiTime.getSeconds())
+        assertEquals(601L, result.runTime.seconds)
+        assertEquals(ScoreBreakdown(40, 5, 35), result.toEventResult().score)
+    }
 
     @Test
     fun rejectsReadoutTimingWithFinishBeforeStart() {

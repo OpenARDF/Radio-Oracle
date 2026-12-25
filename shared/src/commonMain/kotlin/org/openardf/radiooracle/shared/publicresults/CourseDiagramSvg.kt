@@ -24,9 +24,12 @@
 
 package org.openardf.radiooracle.shared.publicresults
 
+import org.openardf.radiooracle.shared.domain.ControlPointType
 import org.openardf.radiooracle.shared.event.PrescribedCourseGeometry
 import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
 import org.openardf.radiooracle.shared.event.ProtectedCourseObjectType
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.cos
 import kotlin.math.max
 
@@ -35,11 +38,15 @@ object CourseDiagramSvg {
     private const val WIDTH = 1000.0
     private const val HEIGHT = 720.0
     private const val LEFT = 90.0
-    private const val TOP = 110.0
+    private const val TOP = 138.0
     private const val RIGHT = 150.0
-    private const val BOTTOM = 70.0
+    // Reserve a full symbol diameter above the legend for the southernmost station.
+    private const val BOTTOM = 114.0
 
-    fun render(title: String, courseInfo: ProtectedCourseInfo, prescribed: PrescribedCourseGeometry? = null): String {
+    fun render(
+        title: String, courseInfo: ProtectedCourseInfo, prescribed: PrescribedCourseGeometry? = null,
+        fastLegs: Set<Int> = emptySet()
+    ): String {
         val lines = prescribed?.legs?.map { (a, b) -> listOf(GeoPoint(a.latitude, a.longitude), GeoPoint(b.latitude, b.longitude)) }
             ?: listOf(courseInfo.route.map { GeoPoint(it.latitude, it.longitude) })
         val markers = prescribed?.markers ?: courseInfo.courseObjects
@@ -87,37 +94,44 @@ object CourseDiagramSvg {
             append("""<rect x="24" y="24" width="952" height="672" rx="12" fill="#fff" stroke="#cbd5e1" stroke-width="2"/>""")
             append("""<text x="52" y="62" font-family="Arial,sans-serif" font-size="26" font-weight="700" fill="#111827">${xml(title)}</text>""")
 
-            lines.filter { it.size >= 2 }.forEach { line ->
+            // Projected latitude increases upwards, so the arrow denotes geographic north.
+            append("""<g aria-label="True north" fill="#334155"><path d="M935 55l-12 39 12-7 12 7z"/><text x="925" y="49" font-size="22">N</text></g>""")
+            val metrics = listOfNotNull(courseInfo.lengthMeters?.let { "${it / 1000.0} km" },
+                courseInfo.climbMeters?.let { "$it m climb" }).joinToString(" · ")
+            append("""<text x="52" y="92" font-size="19" fill="#475569">$metrics</text>""")
+            lines.filter { it.size >= 2 }.forEachIndexed { index, line ->
                 val routePoints = line.joinToString(" ") {
                     val routePoint = point(it.latitude, it.longitude)
                     "${routePoint.x.svg()},${routePoint.y.svg()}"
                 }
-                append("""<polyline points="$routePoints" fill="none" stroke="#7c3aed" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity=".76"/>""")
+                val style = if (index in fastLegs) """stroke="#2455a4" stroke-dasharray="12 6" """ else """stroke="#7c3aed" """
+                append("""<polyline points="$routePoints" fill="none" ${style}stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity=".76"/>""")
             }
 
-            controls.forEachIndexed { index, control ->
-                val controlPoint = point(control.latitude, control.longitude)
-                appendControl(controlPoint)
-                appendLabel(controlPoint, control.label.ifBlank { (index + 1).toString() })
-            }
-
-            markers.forEach { courseObject ->
-                if (courseObject.type == ProtectedCourseObjectType.WAYPOINT) return@forEach
-                val objectPoint = point(courseObject.latitude, courseObject.longitude)
-                when (courseObject.type) {
-                    ProtectedCourseObjectType.START -> appendStart(objectPoint)
-                    ProtectedCourseObjectType.FINISH -> appendFinish(objectPoint)
-                    ProtectedCourseObjectType.CONTROL,
-                    ProtectedCourseObjectType.BEACON -> appendControl(objectPoint)
-                    ProtectedCourseObjectType.SPECTATOR,
-                    ProtectedCourseObjectType.WAYPOINT -> appendWaypoint(objectPoint)
+            val marked = markers.mapTo(mutableSetOf()) { it.id }
+            val symbols = buildList {
+                controls.filterNot { it.controlId in marked }.forEachIndexed { index, control ->
+                    val type = when (control.type) {
+                        ControlPointType.BEACON -> ProtectedCourseObjectType.BEACON
+                        ControlPointType.SEPARATOR -> ProtectedCourseObjectType.SPECTATOR
+                        else -> ProtectedCourseObjectType.CONTROL
+                    }
+                    add(Symbol(point(control.latitude, control.longitude), type, control.label.ifBlank { (index + 1).toString() }))
                 }
-                appendLabel(objectPoint, courseObject.label)
+                for (obj in markers) {
+                    if (obj.type != ProtectedCourseObjectType.WAYPOINT) {
+                        add(Symbol(point(obj.latitude, obj.longitude), obj.type, obj.label))
+                    }
+                }
             }
+            appendSymbols(symbols)
 
             append("""<g transform="translate(54 666)" font-family="Arial,sans-serif" font-size="15" fill="#475569">""")
-            append("""<line x1="0" y1="-5" x2="44" y2="-5" stroke="#7c3aed" stroke-width="5"/><text x="54" y="0">Route</text>""")
+            if (lines.any { it.size > 1 }) append("""<line x1="0" y1="-5" x2="44" y2="-5" stroke="#7c3aed" stroke-width="5"/><text x="54" y="0">Route</text>""")
             append("""<circle cx="144" cy="-5" r="10" fill="none" stroke="#d946ef" stroke-width="3"/><text x="162" y="0">Control</text>""")
+            if (fastLegs.isNotEmpty()) {
+                append("""<line x1="250" y1="-5" x2="294" y2="-5" stroke="#2455a4" stroke-width="5" stroke-dasharray="12 6"/><text x="304" y="0">Fast loop</text>""")
+            }
             append("</g></svg>\n")
         }
     }
@@ -141,11 +155,92 @@ object CourseDiagramSvg {
         append("""<rect x="${(point.x - 14).svg()}" y="${(point.y - 14).svg()}" width="28" height="28" fill="#fff" stroke="#0f766e" stroke-width="5"/>""")
     }
 
-    private fun StringBuilder.appendLabel(point: ProjectedPoint, label: String) {
-        if (label.isBlank()) return
-        append(
-            """<text class="course-label" x="${(point.x + 30).svg()}" y="${(point.y - 16).svg()}" font-family="Arial,sans-serif" font-size="26" font-weight="700" fill="#581c87" paint-order="stroke" stroke="#fff" stroke-width="6">${xml(label)}</text>"""
-        )
+    private data class Symbol(val point: ProjectedPoint, val type: ProtectedCourseObjectType, val label: String)
+
+    // Use SVG coordinates throughout. Android cannot measure text with desktop AWT, and the
+    // browser may substitute fonts. Reserve a little extra room for the white text halo.
+    private data class Box(val x: Double, val y: Double, val halfWidth: Double, val halfHeight: Double) {
+        fun intersects(other: Box) = abs(x - other.x) < halfWidth + other.halfWidth &&
+            abs(y - other.y) < halfHeight + other.halfHeight
+    }
+
+    private fun StringBuilder.appendSymbols(symbols: List<Symbol>) {
+        val font = when {
+            symbols.size > 30 -> 18
+            symbols.size > 14 -> 21
+            else -> 24
+        }
+        val reserved = symbols.map { symbol ->
+            val p = symbol.point
+            val clearance = symbols.filterNot { it === symbol }.minOfOrNull {
+                hypot(it.point.x - p.x, it.point.y - p.y)
+            } ?: 60.0
+            val radius = (clearance * 0.42).coerceIn(6.0, if (font == 24) 23.0 else 13.0)
+            Box(p.x, p.y, radius, radius)
+        }.toMutableList()
+        val text = StringBuilder()
+        symbols.forEachIndexed { index, symbol ->
+            // Publish role labels without editing the course or the station's stored alias.
+            val label = when (symbol.type) {
+                ProtectedCourseObjectType.BEACON -> "B"
+                ProtectedCourseObjectType.SPECTATOR -> "Sp"
+                else -> symbol.label
+            }
+            if (label.isBlank()) return@forEachIndexed
+            val anchor = reserved[index]
+            val box = placeLabel(anchor, label, font, reserved)
+            reserved += box
+            val x = anchor.x.coerceIn(box.x - box.halfWidth, box.x + box.halfWidth)
+            val y = anchor.y.coerceIn(box.y - box.halfHeight, box.y + box.halfHeight)
+            // Offset labels on dense courses get a thin leader. Keep the actual locations fixed.
+            if (hypot(x - anchor.x, y - anchor.y) > anchor.halfWidth + 6) {
+                append("""<path d="M${anchor.x.svg()} ${anchor.y.svg()} L${x.svg()} ${y.svg()}" stroke="#9077a8" stroke-width="1.5"/>""")
+            }
+            text.append("""<text class="course-label" x="${box.x.svg()}" y="${(box.y + font * 0.34).svg()}" text-anchor="middle" font-family="Arial,sans-serif" font-size="$font" font-weight="700" fill="#581c87" paint-order="stroke" stroke="#fff" stroke-width="4">${xml(label)}</text>""")
+        }
+        symbols.forEachIndexed { index, symbol ->
+            val p = symbol.point
+            append("""<g transform="translate(${p.x.svg()} ${p.y.svg()}) scale(${(reserved[index].halfWidth / 25).svg()})">""")
+            val origin = ProjectedPoint(0.0, 0.0)
+            when (symbol.type) {
+                ProtectedCourseObjectType.START -> appendStart(origin)
+                ProtectedCourseObjectType.FINISH -> appendFinish(origin)
+                ProtectedCourseObjectType.CONTROL, ProtectedCourseObjectType.BEACON -> appendControl(origin)
+                ProtectedCourseObjectType.SPECTATOR, ProtectedCourseObjectType.WAYPOINT -> appendWaypoint(origin)
+            }
+            append("</g>")
+        }
+        append(text)
+    }
+
+    private fun placeLabel(anchor: Box, label: String, font: Int, reserved: List<Box>): Box {
+        val width = minOf(450.0, 4.0 + font * label.sumOf {
+            when {
+                it.isDigit() -> 0.30
+                it in " ,()" -> 0.18
+                else -> 0.43
+            }
+        })
+        val height = font * 0.62 + 2
+        fun candidate(x: Double, y: Double) = Box(x.coerceIn(34 + width, WIDTH - 34 - width),
+            y.coerceIn(102 + height, HEIGHT - 74 - height), width, height)
+        // Expand a rectangle around the station, checking the closest offsets first.
+        for (extra in 0..600 step 10) {
+            val dx = anchor.halfWidth + width + 2 + extra
+            val dy = anchor.halfHeight + height + 2 + extra
+            for (shift in 0..extra + 20 step 10) {
+                for (sign in listOf(-1, 1)) {
+                    val offset = shift * sign
+                    for (box in listOf(candidate(anchor.x + dx, anchor.y + offset),
+                        candidate(anchor.x - dx, anchor.y + offset), candidate(anchor.x + offset, anchor.y - dy),
+                        candidate(anchor.x + offset, anchor.y + dy))) {
+                        if (reserved.none { it.intersects(box) }) return box
+                    }
+                    if (shift == 0) break
+                }
+            }
+        }
+        return candidate(anchor.x + width, anchor.y)
     }
 
     private fun Double.svg(): String = "%.2f".format(java.util.Locale.US, this)

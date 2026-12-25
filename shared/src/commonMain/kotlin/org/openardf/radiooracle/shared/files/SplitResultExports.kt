@@ -83,7 +83,7 @@ data class SplitResultLeg(
         fromVisit = from.visitNumber,
         toVisit = control.visitNumber
     )
-    val legTime: String = DurationFormatter.secondsToFormattedString(legSeconds, useMinutes = false)
+    val legTime: String = if (legSeconds < 0) "" else DurationFormatter.secondsToFormattedString(legSeconds, useMinutes = false)
     val cumulativeTime: String = DurationFormatter.secondsToFormattedString(cumulativeSeconds, useMinutes = false)
     val punchStatusText: String = punchStatus.splitReportLabel()
     val legPlaceText: String = legPlace?.toString().orEmpty()
@@ -102,7 +102,8 @@ data class SplitResultCompetitor(
     val runTimeText: String,
     val transmittersText: String,
     val splits: List<SplitResultLeg>,
-    val routeLength: ResultRouteLength? = null
+    val routeLength: ResultRouteLength? = null,
+    val score: org.openardf.radiooracle.shared.event.ScoreBreakdown? = null
 )
 
 data class SplitResultCategory(
@@ -120,8 +121,11 @@ data class SplitResultReport(
     val startDateTimeIso: String,
     val raceLevel: String,
     val publicationNotice: String?,
-    val categories: List<SplitResultCategory>
+    val categories: List<SplitResultCategory>,
+    // The same report drives HTML, CSV and PDF. Only organizer reports need identity columns.
+    val includePersonalIdentifiers: Boolean = true
 ) {
+    val hasScores = categories.any { category -> category.results.any { it.score != null } }
     val resultsById: Map<String, SplitResultCompetitor> = categories
         .flatMap(SplitResultCategory::results)
         .associateBy(SplitResultCompetitor::resultId)
@@ -144,14 +148,14 @@ object SplitResultExports {
             }
             .toMap()
         val controlsByCode = raceData.controls.associateBy { it.siCode }
-        val useControlLabels = raceData.race.raceType != RaceType.ORIENTEERING
+        val formats = raceData.categories.associate { it.category.id to it.category.effectiveRaceType(raceData.race) }
         val unrankedResults = EventResultDetails.from(raceData).mapNotNull { result ->
             val competitorData = competitorsByResultId[result.id] ?: return@mapNotNull null
             result to competitorData.toSplitResultCompetitor(
                 result = result,
                 controlsByCode = controlsByCode,
                 visitNumbers = raceData.prescribedVisitNumbers(result.categoryId, competitorData.readoutData?.punches.orEmpty()),
-                useControlLabels = useControlLabels
+                useControlLabels = (formats[result.categoryId] ?: raceData.race.raceType) != RaceType.ORIENTEERING
             ).copy(routeLength = routeLengths[result.id])
         }
         val categoryKeys = unrankedResults
@@ -191,16 +195,18 @@ object SplitResultExports {
     fun hasRouteLengthColumns(report: SplitResultReport): Boolean =
         report.resultsById.values.any { it.routeLength != null }
 
-    fun csvColumns(hasRouteLengths: Boolean = false): List<String> =
+    fun csvColumns(hasRouteLengths: Boolean = false, includePersonalIdentifiers: Boolean = true, hasScores: Boolean = false): List<String> =
         listOf(
-            "Race", "Start", "Category", "Place", "Bib", "Competitor", "Club", "Person ID", "SI",
-            "Status", "Points", "Total Time", "Transmitters", "Split #", "From", "Control", "SI Code",
+            "Race", "Start", "Category", "Place", "Bib", "Competitor", "Club",
+            *if (includePersonalIdentifiers) arrayOf("Person ID", "SI") else emptyArray(),
+            "Status", "Points", *if (hasScores) arrayOf("Gross", "Penalty", "Net") else emptyArray(),
+            "Total Time", if (hasScores) "Punch order" else "Transmitters", "Split #", "From", "Control", "SI Code",
             "Punch Status", "Leg Time", "Leg Seconds", "Cumulative Time", "Cumulative Seconds", "Leg Place"
         ) +
             if (hasRouteLengths) listOf("Estimated effective route length (m)", "Analysis ideal effective length (m)", "Route comparison") else emptyList()
 
     fun csv(report: SplitResultReport): String = buildString {
-        appendCsvRow(*csvColumns(hasRouteLengthColumns(report)).toTypedArray())
+        appendCsvRow(*csvColumns(hasRouteLengthColumns(report), report.includePersonalIdentifiers, report.hasScores).toTypedArray())
         report.categories.forEach { category ->
             category.results.forEach { result ->
                 if (result.splits.isEmpty()) {
@@ -232,6 +238,7 @@ object SplitResultExports {
             siNumber = (readout.result.siNumber?.takeIf { it > 0 } ?: competitor.siNumber)?.toString().orEmpty(),
             statusText = result.statusLabel,
             pointsText = result.pointsText,
+            score = readout.result.score,
             runTimeText = result.runTimeText,
             transmittersText = result.punchCodesText,
             splits = readout.punches.toSplitResultLegs(controlsByCode, useControlLabels, visitNumbers)
@@ -323,7 +330,8 @@ object SplitResultExports {
     }
 
     private fun SplitResultLeg.isRankable(): Boolean =
-        punchStatus != PunchStatus.INVALID && punchStatus != PunchStatus.DUPLICATE
+        // Additional visits remain visible, but only verified legs can win a comparison.
+        punchStatus == PunchStatus.VALID && legSeconds >= 0
 
     private fun StringBuilder.appendResultCsvRow(
         report: SplitResultReport,
@@ -339,10 +347,10 @@ object SplitResultExports {
             result.bibNumber,
             result.name,
             result.club,
-            result.personId,
-            result.siNumber,
+            *if (report.includePersonalIdentifiers) arrayOf(result.personId, result.siNumber) else emptyArray(),
             result.statusText,
             result.pointsText,
+            *if (report.hasScores) arrayOf(result.score?.gross, result.score?.penalty, result.score?.net) else emptyArray(),
             result.runTimeText,
             result.transmittersText,
             split?.sequence,
@@ -351,7 +359,7 @@ object SplitResultExports {
             split?.control?.siCode,
             split?.punchStatusText,
             split?.legTime,
-            split?.legSeconds,
+            split?.legSeconds?.takeIf { it >= 0 },
             split?.cumulativeTime,
             split?.cumulativeSeconds,
             split?.legPlace,

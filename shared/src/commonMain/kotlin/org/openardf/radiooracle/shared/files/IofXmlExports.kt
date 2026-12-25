@@ -260,14 +260,14 @@ object IofXmlExports {
             appendCourseControl(
                 code = control.code,
                 type = "Control",
-                randomOrder = control.randomOrder
+                randomOrder = control.randomOrder, score = control.score
             )
         }
         appendCourseControl(code = "F", type = "Finish")
         append("    </Course>\n")
     }
 
-    private fun StringBuilder.appendCourseControl(code: String, type: String, randomOrder: Boolean = false) {
+    private fun StringBuilder.appendCourseControl(code: String, type: String, randomOrder: Boolean = false, score: Int? = null) {
         append("""      <CourseControl type="$type"""")
         if (randomOrder) {
             append(""" randomOrder="true"""")
@@ -275,6 +275,7 @@ object IofXmlExports {
         append('>')
         append('\n')
         appendTextElement("Control", code, indent = "        ")
+        score?.let { appendTextElement("Score", it.toString(), indent = "        ") }
         append("      </CourseControl>\n")
     }
 
@@ -348,6 +349,7 @@ object IofXmlExports {
                     name = control?.displayCourseLabel().orEmpty().ifBlank { siCode.toString() },
                     type = type,
                     controlId = control?.id ?: point.controlId,
+                    score = category.scoreValues[siCode],
                     randomOrder = if (raceType == RaceType.ORIENTEERING) point.randomOrder else type == ControlPointType.CONTROL
                 )
             }
@@ -670,6 +672,15 @@ object IofXmlExports {
                 appendTextElement("Position", result.place.toString(), indent = "        ")
             }
             appendTextElement("Status", IofResultStatus.fromResultStatus(result.resultStatus), indent = "        ")
+            // IOF 3.0 puts optional scores after Status.
+            result.score?.let { score ->
+                fun field(type: String, value: Int?) {
+                    if (value != null) append("        <Score type=\"$type\">$value</Score>\n")
+                }
+                field("Score", score.gross)
+                field("Penalty", score.penalty)
+                field("Net", score.net)
+            }
         }
         appendResultSplitTimes(readoutData, assignedControlCodes)
         (readoutData?.result?.siNumber?.takeIf { it > 0 } ?: competitor.siNumber)?.let { siNumber ->
@@ -683,19 +694,18 @@ object IofXmlExports {
         readoutData: org.openardf.radiooracle.shared.event.EventReadoutData?,
         assignedControlCodes: List<String>
     ) {
-        val assigned = assignedControlCodes.toSet()
-        val successfullyVisited = mutableSetOf<String>()
+        // Prescribed courses can revisit a station. Score-O stations are elective.
+        val score = readoutData?.result?.score != null
+        val remaining = assignedControlCodes.toMutableList()
         var cumulativeSplitSeconds = 0L
         readoutData?.punches
             ?.filter { it.punch.punchType == SIRecordType.CONTROL }
             ?.forEach { aliasPunch ->
                 cumulativeSplitSeconds += aliasPunch.punch.splitSeconds
                 val controlCode = aliasPunch.punch.siCode.toString()
-                val isFirstValidAssignedPunch =
-                    assigned.isEmpty() ||
-                        (controlCode in assigned &&
-                            aliasPunch.punch.punchStatus == PunchStatus.VALID &&
-                            successfullyVisited.add(controlCode))
+                val isFirstValidAssignedPunch = if (score) aliasPunch.punch.punchStatus == PunchStatus.VALID
+                    else assignedControlCodes.isEmpty() ||
+                        (aliasPunch.punch.punchStatus == PunchStatus.VALID && remaining.remove(controlCode))
                 append("        <SplitTime")
                 if (!isFirstValidAssignedPunch) {
                     append(" status=\"Additional\"")
@@ -705,8 +715,7 @@ object IofXmlExports {
                 appendTextElement("Time", cumulativeSplitSeconds.toString(), indent = "          ")
                 append("        </SplitTime>\n")
             }
-        assignedControlCodes
-            .filterNot(successfullyVisited::contains)
+        if (!score) remaining
             .forEach { controlCode ->
                 append("        <SplitTime status=\"Missing\">\n")
                 appendTextElement("ControlCode", controlCode, indent = "          ")
@@ -807,7 +816,8 @@ private data class IofAssignedControl(
     val name: String,
     val type: ControlPointType,
     val controlId: String,
-    val randomOrder: Boolean
+    val randomOrder: Boolean,
+    val score: Int?
 )
 
 private data class IofControlDefinition(

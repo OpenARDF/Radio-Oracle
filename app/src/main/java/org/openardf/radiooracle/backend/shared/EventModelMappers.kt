@@ -25,6 +25,7 @@
 package org.openardf.radiooracle.backend.shared
 
 import kotlinx.serialization.json.Json
+import org.openardf.radiooracle.shared.event.CourseFormat
 import org.openardf.radiooracle.backend.room.entity.Alias
 import org.openardf.radiooracle.backend.room.entity.Category
 import org.openardf.radiooracle.backend.room.entity.Competitor
@@ -87,6 +88,10 @@ fun Category.toEventCategory(): EventCategory =
         name = name,
         isMan = isMan,
         isOpen = isOpen,
+        // Missing course metadata selects the same defaults as an older Race File.
+        format = courseFormat?.let(CourseFormat::valueOf),
+        scoreRules = scoreRules?.let { Json.decodeFromString(it) },
+        scoreValues = scoreValues?.let { Json.decodeFromString<Map<Int, Int>>(it) }.orEmpty(),
         maxAge = maxAge,
         lengthMeters = length,
         climbMeters = climb,
@@ -178,7 +183,9 @@ fun Result.toEventResult(): EventResult =
         modified = modified,
         sent = sent,
         cardName = cardName,
-        place = place
+        score = scoreDetails?.let { Json.decodeFromString(it) },
+        sourcePosition = sourcePosition,
+        place = sourcePosition ?: place
     )
 
 /** Converts an Android alias-punch relation into the portable shared race model. */
@@ -290,7 +297,10 @@ private fun EventCategory.toRoomCategory(idMapper: RoomIdMapper): Category =
         encryptedCourseInfo = encryptedCourseInfo,
         idealOrder = idealOrder,
         courseInfo = courseInfo?.let(ProtectedCourseCipher::encodeCourseInfo),
-        portableCategoryId = id
+        portableCategoryId = id,
+        courseFormat = format?.name,
+        scoreRules = scoreRules?.let { Json.encodeToString(it) },
+        scoreValues = scoreValues.takeIf { it.isNotEmpty() }?.let { Json.encodeToString(it) }
     )
 
 /** Converts the portable shared control-point model back into an Android Room entity. */
@@ -390,8 +400,10 @@ private fun EventResult.toRoomResult(idMapper: RoomIdMapper): Result =
         runTime = Duration.ofSeconds(runTimeSeconds),
         modified = modified,
         sent = sent,
-        cardName = cardName
-    ).also { it.place = place }
+        cardName = cardName,
+        sourcePosition = sourcePosition,
+        scoreDetails = score?.let { Json.encodeToString(it) }
+    ).also { it.place = sourcePosition ?: place }
 
 /** Converts the portable shared alias-punch model back into an Android relation object. */
 fun EventAliasPunch.toRoomAliasPunch(): AliasPunch =

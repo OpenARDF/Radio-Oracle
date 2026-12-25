@@ -32,6 +32,14 @@ import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
+import android.widget.EditText
+import android.widget.Spinner
+import org.openardf.radiooracle.backend.shared.toEventCategory
+import org.openardf.radiooracle.backend.shared.toRoomCategory
+import org.openardf.radiooracle.shared.event.CourseFormat
+import org.openardf.radiooracle.shared.event.FootCourseForm
 import android.widget.Button
 import android.widget.CheckBox
 import androidx.core.widget.doAfterTextChanged
@@ -131,6 +139,7 @@ class CategoryEditDialogFragment : DialogFragment() {
         okButton = view.findViewById(R.id.category_dialog_ok)
 
         populateFields(savedInstanceState)
+        if (canEditFootSettings()) showFootSettings(view)
         setButtons()
     }
 
@@ -233,6 +242,57 @@ class CategoryEditDialogFragment : DialogFragment() {
     }
 
 
+    private var assignedCodes = emptySet<Int>()
+
+    // Preserve imported mixed-event radio classes when editing a name or category.
+    private fun canEditFootSettings() = args.race.raceType == RaceType.ORIENTEERING &&
+        category.toEventCategory().format?.radio != true
+
+    private fun showFootSettings(root: View) {
+        root.findViewById<View>(R.id.foot_settings).visibility = View.VISIBLE
+        assignedCodes = selectedRaceViewModel.getControlPointsByCategory(category.id).map { it.siCode }.toSet()
+        val form = FootCourseForm.from(category.toEventCategory(), assignedCodes, args.race.timeLimit.seconds)
+        val picker = root.findViewById<Spinner>(R.id.foot_format)
+        val choices = FootCourseForm.formats
+        picker.adapter = ArrayAdapter(requireContext(), android.R.layout.simple_spinner_dropdown_item, choices.map { it.title })
+        picker.setSelection(choices.indexOf(form.format).coerceAtLeast(0))
+        picker.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: AdapterView<*>?, item: View?, position: Int, id: Long) {
+                root.findViewById<View>(R.id.score_settings).visibility =
+                    if (choices[position] == CourseFormat.SCORE_O) View.VISIBLE else View.GONE
+            }
+        }
+        root.findViewById<EditText>(R.id.score_values).setText(form.values)
+        root.findViewById<EditText>(R.id.score_duration).setText(form.duration)
+        root.findViewById<EditText>(R.id.score_interval).setText(form.interval)
+        root.findViewById<EditText>(R.id.score_deduction).setText(form.deduction)
+        root.findViewById<CheckBox>(R.id.score_mass).isChecked = form.massStart
+        root.findViewById<CheckBox>(R.id.score_ties).isChecked = form.breakTiesByTime
+    }
+
+    private fun saveFootSettings(): Boolean {
+        if (!canEditFootSettings()) return true
+        val root = requireView()
+        fun text(id: Int) = root.findViewById<EditText>(id).text.toString()
+        val format = FootCourseForm.formats[root.findViewById<Spinner>(R.id.foot_format).selectedItemPosition]
+        val form = FootCourseForm(format, text(R.id.score_duration), text(R.id.score_deduction),
+            text(R.id.score_interval), text(R.id.score_values), root.findViewById<CheckBox>(R.id.score_mass).isChecked,
+            root.findViewById<CheckBox>(R.id.score_ties).isChecked)
+        // Keep Room keys and encrypted geometry. Only copy the validated scoring settings.
+        val saved = runCatching { form.applyTo(category.toEventCategory(), assignedCodes).toRoomCategory() }
+            .getOrElse {
+                val field = root.findViewById<EditText>(R.id.score_values)
+                field.requestFocus()
+                field.error = it.message
+                return false
+            }
+        category.courseFormat = saved.courseFormat
+        category.scoreValues = saved.scoreValues
+        category.scoreRules = saved.scoreRules
+        return true
+    }
+
     private fun checkFields(): Boolean {
         var valid = true
 
@@ -279,7 +339,7 @@ class CategoryEditDialogFragment : DialogFragment() {
         })
 
         okButton.setOnClickListener {
-            if (checkFields()) {
+            if (checkFields() && saveFootSettings()) {
                 category.name = nameEditText.text.toString().trim()
 
                 if (maxAgeEditText.text.toString().isNotBlank()) {

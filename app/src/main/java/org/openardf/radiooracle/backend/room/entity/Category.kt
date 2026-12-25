@@ -82,7 +82,11 @@ data class Category(
     @ColumnInfo(name = "ideal_order") var idealOrder: String? = null,
     @ColumnInfo(name = "course_info") var courseInfo: String? = null,
     @ColumnInfo(name = "portable_category_id") var portableCategoryId: String? = null,
-    @ColumnInfo(name = "is_open", defaultValue = "0") var isOpen: Boolean = false
+    @ColumnInfo(name = "is_open", defaultValue = "0") var isOpen: Boolean = false,
+    // Explicit course formats are independent of the legacy race type field.
+    @ColumnInfo(name = "course_format") var courseFormat: String? = null,
+    @ColumnInfo(name = "score_values") var scoreValues: String? = null,
+    @ColumnInfo(name = "score_rules") var scoreRules: String? = null
 ) : Serializable {
 
     /** Formats this category in the legacy CSV export row shape. */

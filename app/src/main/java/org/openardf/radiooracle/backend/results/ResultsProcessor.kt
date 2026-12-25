@@ -60,6 +60,11 @@ import org.openardf.radiooracle.backend.room.enums.ResultStatus
 import org.openardf.radiooracle.backend.room.enums.SIRecordType
 import org.openardf.radiooracle.backend.shared.toEventCompetitorData
 import org.openardf.radiooracle.backend.shared.toEventCompetitor
+import org.openardf.radiooracle.backend.shared.toEventRace
+import org.openardf.radiooracle.backend.shared.toEventCategory
+import org.openardf.radiooracle.shared.event.EventCategory
+import org.openardf.radiooracle.shared.event.CourseFormat
+import kotlinx.serialization.json.Json
 import org.openardf.radiooracle.backend.shared.toEventRaceData
 import org.openardf.radiooracle.backend.shared.toRoomCompetitor
 import org.openardf.radiooracle.backend.sounds.SoundProcessor
@@ -366,6 +371,15 @@ object ResultsProcessor {
             race.startDateTime.toLocalTime()
         )
 
+        // A drawn start comes from the calendar and lacks the station's week counter.
+        // Align only that fallback, leaving the card's own start unchanged.
+        if (drawnTime && category?.courseFormat == CourseFormat.SCORE_O.name) {
+            val reference = punches.firstOrNull()?.siTime?.getSeconds() ?: result.finishTime?.getSeconds()
+            result.startTime?.let { start ->
+                result.startTime = SITime(SportIdentReadoutTiming.scheduledStart(start.getTime().toSecondOfDay().toLong(), reference))
+            }
+        }
+
         calculateResult(
             result,
             category,
@@ -566,7 +580,12 @@ object ResultsProcessor {
             punch.order = order
         }
 
-        //Modify the start and finish times
+        // A status-only edit submits the scheduled time. Restore the card clock
+        // before scoring, while still honoring an explicit start correction.
+        val start = punches.firstOrNull { it.punchType == SIRecordType.START }
+        if (result.scoreDetails != null && start != null && start.siTime.getSeconds() == result.startTime?.getSeconds()) {
+            start.siTime = start.origSiTime
+        }
         removeStartAndFinishPunch(result, punches)
         DebugLog.info(
             "Results",
@@ -605,15 +624,15 @@ object ResultsProcessor {
         dataProcessor: DataProcessor,
         repairEditedDayWeek: Boolean = false
     ) {
-        // If no start time is found in the SI card or edit, try to get it from the competitor.
-        if (result.startTime == null) {
+        // An already adjudicated IOF row has no local penalty to recalculate.
+        if (result.sourcePosition != null) return
+        val recordedStart = result.startTime
+        val course = category?.toEventCategory()
+        if (course?.scoreRules?.massStart == true && course.format == CourseFormat.SCORE_O) {
+            val firstObservation = punches.firstOrNull()?.siTime?.getSeconds() ?: result.finishTime?.getSeconds()
+            result.startTime = course.scoringStart(race.toEventRace(), recordedStart?.getSeconds(), firstObservation)?.let(::SITime)
+        } else if (result.startTime == null) {
             getStartTimeFromStartList(result, race, dataProcessor)
-        }
-
-        if (category != null) {
-            evaluatePunches(punches, category, result, race, dataProcessor)
-        } else {
-            clearEvaluation(punches, result)
         }
         // Only editor saves should infer stale SI day/week fields. Fresh SI readouts must keep raw timing
         // so Android and desktop report rollover-looking finish times the same way.
@@ -626,6 +645,12 @@ object ResultsProcessor {
             punches.map { it.siTime }
         )
 
+        result.scoreDetails = null
+        if (category != null && course != null) {
+            evaluatePunches(punches, category, result, race, dataProcessor, course, runTiming.runTimeSeconds)
+        } else {
+            clearEvaluation(punches, result)
+        }
         // Add back start and finish
         if (result.startTime != null) {
 
@@ -638,7 +663,7 @@ object ResultsProcessor {
                     result.siNumber,
                     0,
                     result.startTime!!,
-                    result.startTime!!,
+                    recordedStart ?: result.startTime!!,
                     SIRecordType.START,
                     0,
                     PunchStatus.VALID,
@@ -675,7 +700,7 @@ object ResultsProcessor {
             // Check time limit
             val timeLimit = race.timeLimit
 
-            if (result.runTime > timeLimit) {
+            if (course?.format != CourseFormat.SCORE_O && result.runTime > timeLimit) {
                 result.resultStatus = ResultStatus.OVER_TIME_LIMIT
             }
 
@@ -690,7 +715,7 @@ object ResultsProcessor {
         }
 
         // Set the result status based on user preference
-        if (manualStatus != null && !runTiming.blocksResult) {
+        if (manualStatus != null && !runTiming.blocksResult && result.resultStatus != ResultStatus.ERROR) {
             result.automaticStatus = false
             result.resultStatus = manualStatus
         } else {
@@ -728,9 +753,10 @@ object ResultsProcessor {
         punches: ArrayList<Punch>,
         category: Category, result: Result,
         race: Race,
-        dataProcessor: DataProcessor
+        dataProcessor: DataProcessor,
+        course: EventCategory,
+        elapsed: Long
     ) {
-
         var controlPoints: List<ControlPoint> = ArrayList()
         try {
             controlPoints = dataProcessor.getControlPointsByCategory(category.id)
@@ -745,7 +771,7 @@ object ResultsProcessor {
         }
         result.points = 0
 
-        when (race.raceType) {
+        when (course.effectiveRaceType(race.toEventRace())) {
             RaceType.CLASSIC, RaceType.SHORT, RaceType.FOXORING -> evaluateClassics(
                 punches,
                 controlPoints,
@@ -760,11 +786,9 @@ object ResultsProcessor {
                 controlPointAliases
             )
 
-            RaceType.ORIENTEERING -> evaluateOrienteering(
-                punches,
-                controlPoints,
-                result,
-                controlPointAliases
+            RaceType.ORIENTEERING -> applyCourseEvaluation(
+                RaceType.ORIENTEERING, punches, controlPoints.sortedBy { it.order }, result,
+                controlPointAliases, course, elapsed
             )
         }
     }
@@ -807,7 +831,12 @@ object ResultsProcessor {
         if (results.isEmpty()) return
         val category = competitor?.categoryId?.let { dataProcessor.getCategory(it) }
         results.forEach { result ->
+            if (result.sourcePosition != null) return@forEach
             val punches = ArrayList(dataProcessor.getPunchesByResult(result.id))
+            // Reapply current mass-start rules to the card time, including when the rule was removed.
+            if (result.scoreDetails != null) punches.firstOrNull { it.punchType == SIRecordType.START }?.let {
+                it.siTime = it.origSiTime
+            }
             removeStartAndFinishPunch(
                 result,
                 punches
@@ -971,7 +1000,8 @@ object ResultsProcessor {
         punches: ArrayList<Punch>,
         controlPoints: List<ControlPoint>,
         result: Result,
-        controlPointAliases: List<ControlPointAlias> = emptyList()
+        controlPointAliases: List<ControlPointAlias> = emptyList(),
+        course: EventCategory? = null, elapsed: Long = 0
     ) {
         val aliasesByControlPointId = controlPointAliases.associateBy { it.controlPoint.id }
         val evaluation = CourseEvaluator.evaluate(
@@ -984,8 +1014,10 @@ object ResultsProcessor {
                     label = aliasesByControlPointId[controlPoint.id]?.alias?.name,
                     randomOrder = controlPoint.randomOrder
                 )
-            }
+            },
+            category = course, runTimeSeconds = elapsed
         )
+        result.scoreDetails = evaluation.score?.let { Json.encodeToString(it) }
         result.points = evaluation.points
         result.resultStatus = evaluation.resultStatus
         evaluation.punchStatuses.forEachIndexed { index, status ->

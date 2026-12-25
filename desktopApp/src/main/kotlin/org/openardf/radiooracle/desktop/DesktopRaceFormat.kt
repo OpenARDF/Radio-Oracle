@@ -39,7 +39,8 @@ enum class DesktopRaceFormat(
     LegacyShort("Legacy Short", RaceType.SHORT, RaceBand.M80, selectable = false),
     Sprint("Sprint", RaceType.SPRINT, RaceBand.NONE),
     Foxoring("Foxoring", RaceType.FOXORING, RaceBand.COMBINED),
-    Orienteering("Orienteering", RaceType.ORIENTEERING, RaceBand.NONE, selectable = false);
+    // Classic, Sprint and Score-O courses can share a band-free foot event.
+    Orienteering("Orienteering", RaceType.ORIENTEERING, RaceBand.NONE);
 
     companion object {
         val selectableEntries: List<DesktopRaceFormat> = entries.filter { it.selectable }

@@ -101,7 +101,7 @@
                 style="@style/dialog_textView"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:labelFor="@id/race_dialog_band"
+                android:labelFor="@id/race_dialog_start_time"
                 android:layout_weight="1"
                 android:id="@+id/race_dialog_start_time_layout"
                 android:hint="@string/race_start_time_hint"
@@ -149,6 +149,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:id="@+id/race_dialog_band_layout"
                 android:hint="@string/general_band">
 
                 <AutoCompleteTextView
