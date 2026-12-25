@@ -3537,6 +3537,91 @@ class EventProjectEditorTest {
     }
 
     @Test
+    fun massStartUsesTheCardDayAndWeekEvenWithoutAStartPunch() {
+        val offset = 8 * 86400L
+        for (start in listOf(offset + 36010, null)) {
+            val card = sportIdentReadout(startSeconds = start, finishSeconds = offset + 36601,
+                firstControlSeconds = offset + 36100)
+            val file = EventProjectEditor.addDownloadedSportIdentReadout(scoreProject(), "result",
+                SportIdentProtocol.SI_CARD8_9_SIAC, card, "2026-05-31T12:00") { j, _ -> "p$j" }
+            assertTrue(PracticeReadoutPolicy.containsIdenticalReadout(file.raceData, card))
+            for (project in listOf(file, EventProjectEditor.recalculateResults(file).projectFile)) {
+                val row = requireNotNull(project.raceData.competitorData.first().readoutData)
+                assertEquals(offset + 36000L, row.result.startTimeSeconds)
+                assertEquals(601L, row.result.runTimeSeconds)
+                assertEquals(100L, row.punches[1].punch.splitSeconds)
+                assertEquals(65, row.result.points)
+            }
+        }
+    }
+
+    @Test
+    fun massStartFollowsTheCardDayEvenWhenThereIsADrawnStart() {
+        val file = scoreProject()
+        val data = file.raceData
+        val runners = data.competitorData.map { row ->
+            val entry = row.competitorCategory
+            row.copy(competitorCategory = entry.copy(competitor = entry.competitor.copy(drawnStartTimeSeconds = 120L)))
+        }
+        val offset = 8 * 86400L
+        val card = sportIdentReadout(startSeconds = null, finishSeconds = offset + 36601, firstControlSeconds = offset + 36100)
+        val saved = EventProjectEditor.addDownloadedSportIdentReadout(file.copy(raceData = data.copy(competitorData = runners)),
+            "result", SportIdentProtocol.SI_CARD8_9_SIAC, card, "2026-05-31T12:00") { j, _ -> "p$j" }
+        assertEquals(601L, saved.raceData.competitorData.first().readoutData?.result?.runTimeSeconds)
+        assertTrue(PracticeReadoutPolicy.containsIdenticalReadout(saved.raceData, card))
+        val settings = data.categories.map { it.copy(category = it.category.copy(scoreRules = ScoreRules(600, 5))) }
+        val updated = EventProjectEditor.recalculateResults(saved.copy(raceData = saved.raceData.copy(categories = settings)))
+        assertEquals(481L, updated.projectFile.raceData.competitorData.first().readoutData?.result?.runTimeSeconds)
+    }
+
+    @Test
+    fun massStartWithoutAStartPunchCanFinishAcrossMidnight() {
+        val file = scoreProject()
+        val data = file.raceData
+        val race = data.race.copy(startDateTimeIso = "2026-05-31T23:55")
+        val card = sportIdentReadout(startSeconds = null, finishSeconds = 2 * 86400L + 301,
+            firstControlSeconds = 2 * 86400L + 30)
+        val saved = EventProjectEditor.addDownloadedSportIdentReadout(file.copy(raceData = data.copy(race = race)),
+            "result", SportIdentProtocol.SI_CARD8_9_SIAC, card, "2026-06-01T00:10") { j, _ -> "p$j" }
+        assertEquals(601L, saved.raceData.competitorData.first().readoutData?.result?.runTimeSeconds)
+        assertTrue(PracticeReadoutPolicy.containsIdenticalReadout(saved.raceData, card))
+    }
+
+    @Test
+    fun massStartEditRetainsTheOriginalStartForLaterIndividualScoring() {
+        for (offset in listOf(0L, 86400L)) {
+            val card = sportIdentReadout(startSeconds = offset + 36010, finishSeconds = offset + 36601,
+                firstControlSeconds = offset + 36100)
+            val file = EventProjectEditor.addDownloadedSportIdentReadout(scoreProject(), "result",
+                SportIdentProtocol.SI_CARD8_9_SIAC, card, "2026-05-31T12:00") { j, _ -> "p$j" }
+            // Desktop submits the displayed SI clocks without the card's day and week.
+            val edited = EventProjectEditor.updateReadoutEdit(file, "result", "0:00", "10:01",
+                "31 @ 01:40; 32 @ 02:40", ResultStatus.OK, "cat-0", false, { j, _ -> "edited$j" },
+                startSiTime = "10:00:00", finishSiTime = "10:10:01")
+            val data = edited.raceData
+            val row = requireNotNull(data.competitorData.first().readoutData)
+            assertEquals(offset + 36010L, row.punches.first().punch.originalSiTimeSeconds)
+            assertEquals(601L, row.result.runTimeSeconds)
+            assertTrue(PracticeReadoutPolicy.containsIdenticalReadout(data, card))
+            val settings = data.categories.map { it.copy(category = it.category.copy(scoreRules = ScoreRules(600, 5))) }
+            val updated = EventProjectEditor.recalculateResults(edited.copy(raceData = data.copy(categories = settings)))
+            val restored = requireNotNull(updated.projectFile.raceData.competitorData.first().readoutData)
+            assertEquals(591L, restored.result.runTimeSeconds)
+            assertEquals(90L, restored.punches[1].punch.splitSeconds)
+            assertEquals(70, restored.result.points)
+        }
+    }
+
+    @Test
+    fun massStartManualReadoutRetainsAnExplicitStart() {
+        val file = EventProjectEditor.addManualReadout(scoreProject(), "result", "person0", "123456",
+            "36010", "36601", "31 32", ResultStatus.OK, "2026-05-31T12:00") { j, _ -> "p$j" }
+        val row = requireNotNull(file.raceData.competitorData.first().readoutData)
+        assertEquals(36010L, row.punches.first().punch.originalSiTimeSeconds)
+        assertEquals(601L, row.result.runTimeSeconds)
+    }
+
+    @Test
     fun massStartRetainsTheOriginalCardForDuplicateDetectionAndRescoring() {
         val readout = sportIdentReadout(123456, startSeconds = 36010, finishSeconds = 36601,
             controlCodes = listOf(31, 32), firstControlSeconds = 36100)

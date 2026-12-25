@@ -42,12 +42,10 @@ object PracticeReadoutPolicy {
                 result.startTimeSeconds?.rem(86400L) ==
                 raceStartSecondsOfDay(raceData.race.startDateTimeIso)?.let { (it + drawnStart) % 86400L }
             // Compare the original card, even when a Score-O mass start overrides its start punch.
-            val originalStart = if (result.score == null) result.startTimeSeconds else
-                stored.punches.firstOrNull { it.punch.punchType == SIRecordType.START }?.punch?.originalSiTimeSeconds
-                    ?: result.startTimeSeconds
+            val originalStart = stored.recordedStartSeconds()
             val scheduled = readout.startTime == null && raceData.categories.any {
                 it.category.id == result.categoryId && it.category.scoreRules?.massStart == true &&
-                    it.category.scoringStart(raceData.race, null) == result.startTimeSeconds
+                    it.category.scoringStart(raceData.race, result.startTimeSeconds) == result.startTimeSeconds
             }
             result.siNumber == readout.siNumber &&
                 normalized(result.checkTimeSeconds) == normalized(readout.checkTime?.getSeconds()) &&

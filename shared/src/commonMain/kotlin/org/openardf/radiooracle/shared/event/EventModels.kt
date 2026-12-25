@@ -34,6 +34,7 @@ import org.openardf.radiooracle.shared.domain.RaceLevel
 import org.openardf.radiooracle.shared.domain.RaceType
 import org.openardf.radiooracle.shared.domain.ResultStatus
 import org.openardf.radiooracle.shared.domain.SIRecordType
+import org.openardf.radiooracle.shared.sportident.SportIdentReadoutTiming
 
 /** Portable race metadata used by shared services and non-Android clients. */
 @Serializable
@@ -113,9 +114,11 @@ data class EventCategory(
     fun effectiveTimeLimitSeconds(race: EventRace): Long =
         if (format == CourseFormat.SCORE_O) scoreRules?.limitSeconds ?: race.timeLimitSeconds else race.timeLimitSeconds
 
-    fun scoringStart(race: EventRace, recorded: Long?): Long? =
-        if (format == CourseFormat.SCORE_O && scoreRules?.massStart == true)
-            raceStartSecondsOfDay(race.startDateTimeIso) else recorded
+    fun scoringStart(race: EventRace, recorded: Long?, firstObservation: Long? = null): Long? {
+        if (format != CourseFormat.SCORE_O || scoreRules?.massStart != true) return recorded
+        val clock = raceStartSecondsOfDay(race.startDateTimeIso) ?: return null
+        return SportIdentReadoutTiming.scheduledStart(clock, recorded ?: firstObservation)
+    }
 }
 
 /**
@@ -373,6 +376,12 @@ data class EventReadoutData(
     val result: EventResult,
     val punches: List<EventAliasPunch>
 )
+
+/** A Score-O start punch can display a scheduled time while retaining the actual card start. */
+internal fun EventReadoutData.recordedStartSeconds(): Long? =
+    if (result.score == null) result.startTimeSeconds else
+        punches.firstOrNull { it.punch.punchType == SIRecordType.START }?.punch?.originalSiTimeSeconds
+            ?: result.startTimeSeconds
 
 /** Portable category aggregate containing course and category competitors. */
 @Serializable

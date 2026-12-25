@@ -371,6 +371,15 @@ object ResultsProcessor {
             race.startDateTime.toLocalTime()
         )
 
+        // A drawn start comes from the calendar and lacks the station's week counter.
+        // Align only that fallback, leaving the card's own start unchanged.
+        if (drawnTime && category?.courseFormat == CourseFormat.SCORE_O.name) {
+            val reference = punches.firstOrNull()?.siTime?.getSeconds() ?: result.finishTime?.getSeconds()
+            result.startTime?.let { start ->
+                result.startTime = SITime(SportIdentReadoutTiming.scheduledStart(start.getTime().toSecondOfDay().toLong(), reference))
+            }
+        }
+
         calculateResult(
             result,
             category,
@@ -571,7 +580,12 @@ object ResultsProcessor {
             punch.order = order
         }
 
-        //Modify the start and finish times
+        // A status-only edit submits the scheduled time. Restore the card clock
+        // before scoring, while still honoring an explicit start correction.
+        val start = punches.firstOrNull { it.punchType == SIRecordType.START }
+        if (result.scoreDetails != null && start != null && start.siTime.getSeconds() == result.startTime?.getSeconds()) {
+            start.siTime = start.origSiTime
+        }
         removeStartAndFinishPunch(result, punches)
         DebugLog.info(
             "Results",
@@ -615,7 +629,8 @@ object ResultsProcessor {
         val recordedStart = result.startTime
         val course = category?.toEventCategory()
         if (course?.scoreRules?.massStart == true && course.format == CourseFormat.SCORE_O) {
-            result.startTime = course.scoringStart(race.toEventRace(), null)?.let(::SITime)
+            val firstObservation = punches.firstOrNull()?.siTime?.getSeconds() ?: result.finishTime?.getSeconds()
+            result.startTime = course.scoringStart(race.toEventRace(), recordedStart?.getSeconds(), firstObservation)?.let(::SITime)
         } else if (result.startTime == null) {
             getStartTimeFromStartList(result, race, dataProcessor)
         }
