@@ -1,7 +1,6 @@
 /* MIT License - Copyright (c) 2026 OpenARDF contributors */
 package org.openardf.radiooracle.shared.publicresults
 
-import org.openardf.radiooracle.shared.domain.ControlPointType
 import org.openardf.radiooracle.shared.domain.ResultStatus
 import org.openardf.radiooracle.shared.event.CourseFormat
 import org.openardf.radiooracle.shared.event.EventRaceData
@@ -10,14 +9,12 @@ import org.openardf.radiooracle.shared.files.SplitResultCategory
 import org.openardf.radiooracle.shared.files.SplitResultCompetitor
 import org.openardf.radiooracle.shared.files.SplitResultLeg
 import org.openardf.radiooracle.shared.files.SplitResultPointType
-import org.openardf.radiooracle.shared.results.CourseEvaluator
 import org.openardf.radiooracle.shared.results.evaluationControlPoints
 import org.openardf.radiooracle.shared.time.DurationFormatter
 
 /** Compute comparisons once, before filtering. Only opaque category-local leg numbers reach the DOM. */
 internal class PublicResultsStandings(private val data: EventRaceData) {
     private val results = data.competitorData.mapNotNull { it.readoutData?.result }.associateBy { it.id }
-    private val controls = data.controls.associateBy { it.siCode }
     private val categories = data.categories.associateBy { it.category.id }
 
     fun category(group: SplitResultCategory): PublicResultsDocument.Category {
@@ -25,7 +22,6 @@ internal class PublicResultsStandings(private val data: EventRaceData) {
         val format = if (group.results.any { results[it.resultId]?.score != null }) CourseFormat.SCORE_O
             else course?.category?.format ?: CourseFormat.default(data.race.raceType)
         val visits = course?.let { data.evaluationControlPoints(it) }.orEmpty()
-        val sprint = if (format == CourseFormat.RADIO_SPRINT) CourseEvaluator.SprintCourse.from(visits) else null
         val leader = group.results.firstNotNullOfOrNull { row ->
             results[row.resultId]?.takeIf { format.ordered && row.placeText == "1" && it.resultStatus == ResultStatus.OK }
         }?.runTimeSeconds
@@ -34,7 +30,7 @@ internal class PublicResultsStandings(private val data: EventRaceData) {
         val rows = group.results.map { runner ->
             val result = results.getValue(runner.resultId)
             val length = runner.routeLength
-            val splits = splits(runner, format, sprint) { leg -> keys[leg.key] }
+            val splits = splits(runner) { leg -> keys[leg.key] }
             val behind = leader?.let { result.runTimeSeconds - it }?.takeIf { it > 0 && result.resultStatus == ResultStatus.OK }
             // The radio summary shows the route, including wrong-loop visits and timed checkpoints.
             // Keep duplicate and additional fox punches in the detailed chronological record only.
@@ -73,37 +69,12 @@ internal class PublicResultsStandings(private val data: EventRaceData) {
     }
 
     private fun splits(
-        runner: SplitResultCompetitor, format: CourseFormat, sprint: CourseEvaluator.SprintCourse?,
-        key: (SplitResultLeg) -> Int?
-    ): List<PublicResultsDocument.Split> {
-        val transition = sprint?.transitionControl?.let { role ->
-            runner.splits.indexOfFirst { it.control.siCode == role.siCode }
-        } ?: -1
-        var previous = "Start"
-        return runner.splits.mapIndexed { index, leg ->
-            val code = leg.control.siCode
-            val label = when {
-                !format.radio || code == null -> leg.control.label
-                transition == index -> "Sp"
-                code == sprint?.finishBeacon?.siCode || controls[code]?.type == ControlPointType.BEACON -> "B"
-                controls[code]?.type == ControlPointType.SEPARATOR -> "Sp"
-                else -> leg.control.label
-            }
-            val loop = when {
-                transition < 0 || code == null -> null
-                index == transition -> "Spectator"
-                code == sprint?.finishBeacon?.siCode -> "Beacon"
-                index < transition -> "Slow"
-                else -> "Fast"
-            }
-            // A wrong-loop punch stays in the actual route but earns no comparison place.
-            val wrong = (loop == "Slow" && sprint?.fastControls?.any { it.siCode == code } == true) ||
-                (loop == "Fast" && sprint?.slowControls?.any { it.siCode == code } == true)
-            val place = if (wrong) "" else leg.legPlaceText
-            PublicResultsDocument.Split(previous, label, if (wrong) "Wrong loop" else leg.punchStatusText,
-                leg.legTime, leg.cumulativeTime, place, if (place.isEmpty()) null else key(leg), code, loop)
-                .also { previous = label }
-        }
+        runner: SplitResultCompetitor, key: (SplitResultLeg) -> Int?
+    ): List<PublicResultsDocument.Split> = runner.splits.map { leg ->
+        // Keep wrong-loop punches in the route without offering a public leg comparison.
+        val place = if (leg.wrongLoop) "" else leg.legPlaceText
+        PublicResultsDocument.Split(leg.from.label, leg.control.label, if (leg.wrongLoop) "Wrong loop" else leg.punchStatusText,
+            leg.legTime, leg.cumulativeTime, place, if (place.isEmpty()) null else key(leg), leg.control.siCode, leg.sprintLoop)
     }
 
     private fun clock(seconds: Long) =

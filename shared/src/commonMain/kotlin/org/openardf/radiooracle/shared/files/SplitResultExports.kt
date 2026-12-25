@@ -25,7 +25,10 @@
 package org.openardf.radiooracle.shared.files
 
 import org.openardf.radiooracle.shared.event.resultCompetitorData
+import org.openardf.radiooracle.shared.domain.ControlPointType
 import org.openardf.radiooracle.shared.domain.PunchStatus
+import org.openardf.radiooracle.shared.results.CourseEvaluator
+import org.openardf.radiooracle.shared.results.evaluationControlPoints
 import org.openardf.radiooracle.shared.results.prescribedVisitNumbers
 import org.openardf.radiooracle.shared.results.prescribedPunchLabel
 import org.openardf.radiooracle.shared.domain.RaceType
@@ -34,6 +37,7 @@ import org.openardf.radiooracle.shared.event.EventAliasPunch
 import org.openardf.radiooracle.shared.event.EventAwardDisplayMode
 import org.openardf.radiooracle.shared.event.EventAwardDetails
 import org.openardf.radiooracle.shared.event.EventCompetitorData
+import org.openardf.radiooracle.shared.event.EventControl
 import org.openardf.radiooracle.shared.event.EventControlCatalog
 import org.openardf.radiooracle.shared.event.EventRaceData
 import org.openardf.radiooracle.shared.event.EventResultDetails
@@ -74,7 +78,9 @@ data class SplitResultLeg(
     val legSeconds: Long,
     val cumulativeSeconds: Long,
     val punchStatus: PunchStatus,
-    val legPlace: Int? = null
+    val legPlace: Int? = null,
+    val sprintLoop: String? = null,
+    val wrongLoop: Boolean = false
 ) {
     val key: SplitResultLegKey = SplitResultLegKey(
         fromType = from.type,
@@ -150,13 +156,18 @@ object SplitResultExports {
             .toMap()
         val controlsByCode = raceData.controls.associateBy { it.siCode }
         val formats = raceData.categories.associate { it.category.id to it.category.effectiveRaceType(raceData.race) }
+        // Each category can assign different station roles in a mixed event.
+        val sprints = raceData.categories.filter { formats[it.category.id] == RaceType.SPRINT }.associate {
+            it.category.id to CourseEvaluator.SprintCourse.from(raceData.evaluationControlPoints(it))
+        }
         val unrankedResults = EventResultDetails.from(raceData).mapNotNull { result ->
             val competitorData = competitorsByResultId[result.id] ?: return@mapNotNull null
             result to competitorData.toSplitResultCompetitor(
                 result = result,
                 controlsByCode = controlsByCode,
                 visitNumbers = raceData.prescribedVisitNumbers(result.categoryId, competitorData.readoutData?.punches.orEmpty()),
-                useControlLabels = (formats[result.categoryId] ?: raceData.race.raceType) != RaceType.ORIENTEERING
+                raceType = formats[result.categoryId] ?: raceData.race.raceType,
+                sprint = sprints[result.categoryId]
             ).copy(routeLength = routeLengths[result.id])
         }
         val categoryKeys = unrankedResults
@@ -223,12 +234,14 @@ object SplitResultExports {
 
     private fun EventCompetitorData.toSplitResultCompetitor(
         result: EventResultDetails,
-        controlsByCode: Map<Int, org.openardf.radiooracle.shared.event.EventControl>,
+        controlsByCode: Map<Int, EventControl>,
         visitNumbers: List<Int?>,
-        useControlLabels: Boolean
+        raceType: RaceType,
+        sprint: CourseEvaluator.SprintCourse?
     ): SplitResultCompetitor {
         val competitor = competitorCategory.competitor
         val readout = requireNotNull(readoutData)
+        val splits = readout.punches.toSplitResultLegs(controlsByCode, raceType, sprint, visitNumbers)
         return SplitResultCompetitor(
             resultId = result.id,
             placeText = result.placeText.ifBlank { result.statusLabel },
@@ -241,16 +254,24 @@ object SplitResultExports {
             pointsText = result.pointsText,
             score = readout.result.score,
             runTimeText = result.runTimeText,
-            transmittersText = result.punchCodesText,
-            splits = readout.punches.toSplitResultLegs(controlsByCode, useControlLabels, visitNumbers)
+            // Use the resolved visits in both the route summary and the detailed From/Control cells.
+            transmittersText = splits.filter { it.control.type == SplitResultPointType.CONTROL }
+                .joinToString(", ") { it.control.label },
+            splits = splits
         )
     }
 
     private fun List<EventAliasPunch>.toSplitResultLegs(
-        controlsByCode: Map<Int, org.openardf.radiooracle.shared.event.EventControl>,
-        useControlLabels: Boolean,
+        controlsByCode: Map<Int, EventControl>,
+        raceType: RaceType,
+        sprint: CourseEvaluator.SprintCourse?,
         visitNumbers: List<Int?>
     ): List<SplitResultLeg> {
+        // A shared station is the spectator on the first visit and the beacon on return.
+        // Index the original punches so check and start records cannot shift the transition.
+        val transition = sprint?.transitionControl?.let { role ->
+            indexOfFirst { it.punch.punchType == SIRecordType.CONTROL && it.punch.siCode == role.siCode }
+        } ?: -1
         var previous = SplitResultPoint(SplitResultPointType.START, "Start")
         var cumulativeSeconds = 0L
         val splits = mutableListOf<SplitResultLeg>()
@@ -259,7 +280,19 @@ object SplitResultExports {
                 SIRecordType.CHECK -> Unit
                 SIRecordType.START -> previous = SplitResultPoint(SplitResultPointType.START, "Start")
                 SIRecordType.CONTROL, SIRecordType.FINISH -> {
-                    val destination = aliasPunch.destinationPoint(controlsByCode, useControlLabels, visitNumbers.getOrNull(index))
+                    val code = aliasPunch.punch.siCode
+                    val spectator = index == transition
+                    val beacon = code == sprint?.finishBeacon?.siCode
+                    val loop = when {
+                        transition < 0 || aliasPunch.punch.punchType == SIRecordType.FINISH -> null
+                        spectator -> "Spectator"
+                        beacon -> "Beacon"
+                        index < transition -> "Slow"
+                        else -> "Fast"
+                    }
+                    val destination = aliasPunch.destinationPoint(
+                        controlsByCode[code], raceType, visitNumbers.getOrNull(index), spectator, beacon
+                    )
                     cumulativeSeconds += aliasPunch.punch.splitSeconds
                     splits += SplitResultLeg(
                         sequence = splits.size + 1,
@@ -267,7 +300,10 @@ object SplitResultExports {
                         control = destination,
                         legSeconds = aliasPunch.punch.splitSeconds,
                         cumulativeSeconds = cumulativeSeconds,
-                        punchStatus = aliasPunch.punch.punchStatus
+                        punchStatus = aliasPunch.punch.punchStatus,
+                        sprintLoop = loop,
+                        wrongLoop = (loop == "Slow" && sprint?.fastControls?.any { it.siCode == code } == true) ||
+                            (loop == "Fast" && sprint?.slowControls?.any { it.siCode == code } == true)
                     )
                     previous = destination
                 }
@@ -277,21 +313,20 @@ object SplitResultExports {
     }
 
     private fun EventAliasPunch.destinationPoint(
-        controlsByCode: Map<Int, org.openardf.radiooracle.shared.event.EventControl>,
-        useControlLabels: Boolean,
-        visitNumber: Int?
-    ): SplitResultPoint =
-        if (punch.punchType == SIRecordType.FINISH) {
-            SplitResultPoint(SplitResultPointType.FINISH, "Finish")
-        } else {
-            val label = if (useControlLabels) {
-                // Legacy punches may have only an alias, before the race had a control catalog.
-                controlsByCode[punch.siCode]?.let(EventControlCatalog::displayLabel) ?: alias?.name ?: punch.siCode.toString()
-            } else {
-                prescribedPunchLabel(visitNumber, punch.siCode)
-            }
-            SplitResultPoint(SplitResultPointType.CONTROL, label, punch.siCode, visitNumber)
+        control: EventControl?, raceType: RaceType, visitNumber: Int?, spectator: Boolean, beacon: Boolean
+    ): SplitResultPoint {
+        if (punch.punchType == SIRecordType.FINISH) return SplitResultPoint(SplitResultPointType.FINISH, "Finish")
+        val label = when {
+            raceType == RaceType.ORIENTEERING -> prescribedPunchLabel(visitNumber, punch.siCode)
+            spectator -> "Sp"
+            beacon || control?.type == ControlPointType.BEACON -> "B"
+            control?.type == ControlPointType.SEPARATOR -> "Sp"
+            control != null -> EventControlCatalog.resultLabel(control, raceType)
+            // Legacy punches may have only an alias, before the race had a control catalog.
+            else -> alias?.name ?: punch.siCode.toString()
         }
+        return SplitResultPoint(SplitResultPointType.CONTROL, label, punch.siCode, visitNumber)
+    }
 
     private fun List<SplitResultCompetitor>.withDirectedLegPlaces(): List<SplitResultCompetitor> {
         data class SplitReference(val resultId: String, val splitIndex: Int)

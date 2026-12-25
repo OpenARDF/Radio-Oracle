@@ -43,12 +43,16 @@ class EventControlCatalogTest {
     }
 
     @Test
-    fun sprintPresetUsesEnglishFastControlLabels() {
+    fun sprintPresetPreservesStoredAliasesAndDisplaysFastSuffixes() {
         val controls = EventControlCatalog.sprintPreset("race")
 
         assertEquals(
             listOf("1", "2", "3", "4", "5", "F1", "F2", "F3", "F4", "F5", "S", "M"),
             controls.map { it.label }
+        )
+        assertEquals(
+            listOf("1", "2", "3", "4", "5", "1F", "2F", "3F", "4F", "5F"),
+            controls.filter { it.type == ControlPointType.CONTROL }.map { EventControlCatalog.resultLabel(it, RaceType.SPRINT) }
         )
         assertEquals(listOf(31, 32, 33, 34, 35, 41, 42, 43, 44, 45, 46, 99), controls.map { it.siCode })
         assertEquals(ControlPointType.SEPARATOR, controls.first { it.label == "S" }.type)

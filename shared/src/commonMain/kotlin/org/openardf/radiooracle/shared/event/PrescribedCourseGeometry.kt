@@ -20,7 +20,8 @@ data class PrescribedCourseGeometry(val stops: List<ProtectedCourseObjectPoint?>
                         publication: Boolean = false): PrescribedCourseGeometry? {
             // A mixed-event XML radio class has station locations but no analyzed ideal route.
             val mixedRadio = publication && race.race.raceType == RaceType.ORIENTEERING && category.category.format?.radio == true
-            if (!mixedRadio && category.category.effectiveRaceType(race.race) != RaceType.ORIENTEERING) return null
+            val raceType = category.category.effectiveRaceType(race.race)
+            if (!mixedRadio && raceType != RaceType.ORIENTEERING) return null
             val bindings = info.appliedBindings
             val byPlacement = bindings?.controls.orEmpty().associate { it.placementId to it.controlId }
             val placements = info.courseObjects.associateBy { it.id }
@@ -42,7 +43,7 @@ data class PrescribedCourseGeometry(val stops: List<ProtectedCourseObjectPoint?>
             val numbered = visits.mapIndexed { index, control ->
                 // Mixed courses can share a station, but only the radio class uses its fox name.
                 val label = when {
-                    mixedRadio -> EventControlCatalog.displayLabel(control)
+                    mixedRadio -> EventControlCatalog.resultLabel(control, raceType)
                     score -> control.siCode.toString() + (category.category.scoreValues[control.siCode]?.let { " ($it)" } ?: "")
                     else -> (index + 1).toString()
                 }
