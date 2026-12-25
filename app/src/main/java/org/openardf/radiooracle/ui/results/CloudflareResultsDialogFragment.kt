@@ -187,7 +187,7 @@ class CloudflareResultsDialogFragment : DialogFragment() {
             val settings = AndroidCloudflarePagesSettingsStore.read(requireContext())
             runCatching {
                 withContext(Dispatchers.IO) {
-                    service.target(race.id, settings.publicSiteBaseUrl())
+                    service.target(race.id, settings)
                 }
             }.onSuccess {
                 if (selectedRaceViewModel.getCurrentRace()?.id != race.id) return@onSuccess

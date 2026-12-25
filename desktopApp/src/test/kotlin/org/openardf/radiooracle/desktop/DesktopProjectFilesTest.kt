@@ -126,7 +126,15 @@ class DesktopProjectFilesTest {
     }
 
     @Test
-    fun derivesPublicResultsUrlBeforeFirstPublicationWhenSettingsAreComplete() {
+    fun previewSettingsCannotPredictAProductionLinkBeforePublication() {
+        val settings = DesktopCloudflarePagesPublishSettings(branch = "trial", accountId = "id", apiToken = "token")
+        val state = loadPublicResultsUrlState(null, EventProjectFile(raceData = raceData()), settings)
+        assertEquals(null, state.savedUrl)
+        assertEquals("2026-05-31-desktop-file-race", state.configuredPath)
+    }
+
+    @Test
+    fun derivesPublicResultsPathBeforeFirstPublicationWhenSettingsAreComplete() {
         val settings = DesktopCloudflarePagesPublishSettings(
             projectName = " openardf-results ",
             branch = "main",
@@ -135,8 +143,8 @@ class DesktopProjectFilesTest {
         )
 
         assertEquals(
-            "https://openardf-results.pages.dev/2026-05-31-desktop-file-race/",
-            configuredPublicResultsUrl(
+            "2026-05-31-desktop-file-race",
+            configuredPublicResultsPath(
                 settings = settings,
                 currentProject = EventProjectFile(raceData = raceData()),
                 seriesFile = null
@@ -144,7 +152,7 @@ class DesktopProjectFilesTest {
         )
         assertEquals(
             null,
-            configuredPublicResultsUrl(
+            configuredPublicResultsPath(
                 settings = settings.copy(apiToken = ""),
                 currentProject = EventProjectFile(raceData = raceData()),
                 seriesFile = null
@@ -153,7 +161,7 @@ class DesktopProjectFilesTest {
     }
 
     @Test
-    fun derivesSeriesPublicResultsUrlFromManifestWithoutLoadingRaceFiles() {
+    fun derivesSeriesPublicResultsPathFromManifestWithoutLoadingRaceFiles() {
         val settings = DesktopCloudflarePagesPublishSettings(
             projectName = "openardf-results",
             branch = "main",
@@ -175,8 +183,8 @@ class DesktopProjectFilesTest {
         )
 
         assertEquals(
-            "https://openardf-results.pages.dev/2026-06-03-championship-series/",
-            configuredPublicResultsUrl(
+            "2026-06-03-championship-series",
+            configuredPublicResultsPath(
                 settings = settings,
                 currentProject = EventProjectFile(raceData = raceData()),
                 seriesFile = seriesFile
@@ -185,7 +193,7 @@ class DesktopProjectFilesTest {
     }
 
     @Test
-    fun loadsConfiguredSeriesUrlWithoutReadingMemberRaceFiles() {
+    fun loadsConfiguredSeriesPathWithoutReadingMemberRaceFiles() {
         val directory = Files.createTempDirectory("rom-series-url-state")
         val manifestPath = directory.resolve("championship.series.radio-oracle.json")
         val eventPath = directory.resolve("missing-first-event.json")
@@ -207,7 +215,7 @@ class DesktopProjectFilesTest {
         val manifestOnlyStore = object : EventSeriesStore by DesktopEventSeriesFiles {
             override fun readEvent(path: Path): EventProjectFile {
                 memberRaceReadCount += 1
-                error("Configured results URL must not load a member Race File: $path")
+                error("Configured results path must not load a member Race File: $path")
             }
         }
         val currentProject = EventProjectFile(
@@ -229,7 +237,7 @@ class DesktopProjectFilesTest {
         )
 
         assertEquals(0, memberRaceReadCount)
-        assertEquals("https://openardf-results.pages.dev/2026-06-03-championship-series/", state.configuredUrl)
+        assertEquals("2026-06-03-championship-series", state.configuredPath)
     }
 
     @Test

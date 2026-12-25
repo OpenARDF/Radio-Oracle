@@ -51,6 +51,8 @@ class DesktopCloudflarePagesPublisherTest {
                         val bytes = Files.readAllBytes(directory.resolve(request.uri.path.removePrefix("/")))
                         DesktopCloudflarePagesHttpResponse(200, bytes.toString(StandardCharsets.UTF_8), bytes)
                     }
+                    request.uri.path.endsWith("/projects/openardf-results") ->
+                        response("""{"production_branch":"main","subdomain":"openardf-results.pages.dev","canonical_deployment":null}""")
                     request.uri.path.endsWith("/upload-token") ->
                         response("""{"jwt":"upload-jwt"}""")
                     request.uri.path == "/client/v4/pages/assets/check-missing" -> {
@@ -72,6 +74,9 @@ class DesktopCloudflarePagesPublisherTest {
 
         val result = publisher.publish(publishRequest(directory))
 
+        // The project is read before preparation and again immediately before deployment.
+        assertEquals(2, requests.count { it.uri.path.endsWith("/projects/openardf-results") })
+        requests.removeAll { it.uri.path.endsWith("/projects/openardf-results") }
         assertEquals(10, requests.size)
         assertEquals("GET", requests[0].method)
         assertEquals("Bearer api-token", requests[0].headers["Authorization"])
@@ -205,7 +210,7 @@ class DesktopCloudflarePagesPublisherTest {
 
         assertTrue(error is CloudflarePagesApiException)
         assertEquals(403, (error as CloudflarePagesApiException).statusCode)
-        assertEquals("Cloudflare Pages upload authorization", error.operation)
+        assertEquals("Cloudflare Pages project lookup", error.operation)
         assertTrue(error.message!!.contains("Invalid access token"))
         assertTrue(error.message!!.contains("9109"))
         assertFalse(error.message!!.contains("api-token"))
@@ -270,7 +275,7 @@ class DesktopCloudflarePagesPublisherTest {
         )
 
         assertTrue(settings.isComplete())
-        assertEquals("https://openardf-results.pages.dev", settings.publicSiteBaseUrl())
+        assertEquals("openardf-results", settings.normalized().projectName)
     }
 
     @Test

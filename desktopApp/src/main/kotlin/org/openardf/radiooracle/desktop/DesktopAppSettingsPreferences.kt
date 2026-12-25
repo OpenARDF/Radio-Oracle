@@ -97,9 +97,6 @@ data class DesktopCloudflarePagesPublishSettings(
             normalized.apiToken.isNotBlank()
     }
 
-    fun publicSiteBaseUrl(): String =
-        "https://${normalized().projectName}.pages.dev"
-
     fun request(directory: java.nio.file.Path): DesktopCloudflarePagesPublishRequest {
         val normalized = normalized()
         return DesktopCloudflarePagesPublishRequest(

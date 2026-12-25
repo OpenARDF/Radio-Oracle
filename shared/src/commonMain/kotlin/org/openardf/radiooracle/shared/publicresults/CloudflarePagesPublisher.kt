@@ -38,6 +38,7 @@ import org.bouncycastle.crypto.digests.Blake3Digest
 import java.io.ByteArrayOutputStream
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.nio.file.Path
 import java.util.Base64
 import java.util.UUID
 
@@ -123,13 +124,19 @@ fun Throwable.isCloudflarePagesSettingsRejection(): Boolean {
         .filterIsInstance<CloudflarePagesApiException>()
         .firstOrNull()
         ?: return false
-    return apiError.operation == "Cloudflare Pages upload authorization" &&
+    return apiError.operation in setOf("Cloudflare Pages upload authorization", "Cloudflare Pages project lookup") &&
         apiError.statusCode in setOf(400, 401, 403, 404)
 }
 
 fun interface CloudflarePagesHttpTransport {
     fun send(request: CloudflarePagesHttpRequest): CloudflarePagesHttpResponse
 }
+
+/** Carry the same deployment identity from synchronization through the final pre-submit check. */
+class CloudflarePagesStage internal constructor(
+    val candidate: PublicResultsSiteStaging.Candidate,
+    val target: CloudflarePagesTarget
+)
 
 /** Shared Cloudflare direct-upload workflow used by desktop and Android. */
 class CloudflarePagesPublisher(
@@ -139,10 +146,26 @@ class CloudflarePagesPublisher(
 ) {
     init { require(verificationAttempts in 1..30) { "Invalid public verification retry count." } }
 
-    fun publish(
+    fun stageForPublish(
         request: CloudflarePagesPublishRequest,
-        site: CloudflarePagesSite
-    ): CloudflarePagesPublishResult {
+        mirrorDirectory: Path,
+        retainPrevious: Boolean
+    ): CloudflarePagesStage {
+        val target = resolveTarget(request)
+        // A local mirror can be stale, even if this machine last published successfully.
+        val candidate = PublicResultsSiteStaging.stageDirectory(mirrorDirectory, retainExisting = false)
+        try {
+            if (retainPrevious && target.snapshotUrl != null) {
+                PublicResultsRemoteSynchronizer(transport).synchronize(target.snapshotUrl, candidate.stagingDirectory.toFile())
+            }
+            return CloudflarePagesStage(candidate, target)
+        } catch (error: Throwable) {
+            candidate.discard()
+            throw error
+        }
+    }
+
+    fun resolveTarget(request: CloudflarePagesPublishRequest): CloudflarePagesTarget {
         val normalized = request.normalized()
         require(normalized.projectName.isNotBlank()) {
             "Cloudflare Pages project name is required."
@@ -157,7 +180,21 @@ class CloudflarePagesPublisher(
             "Cloudflare API token is required. Save it in Cloudflare Settings before publishing."
         }
 
+        val path = "/accounts/${pathSegment(normalized.accountId)}/pages/projects/${pathSegment(normalized.projectName)}"
+        return CloudflarePagesTargets.resolve(normalized.branch) { suffix ->
+            apiDocument(httpRequest(normalized, "GET", path + suffix, normalized.apiToken),
+                "Cloudflare Pages project lookup")
+        }
+    }
+
+    fun publish(
+        request: CloudflarePagesPublishRequest,
+        site: CloudflarePagesSite,
+        preparedTarget: CloudflarePagesTarget? = null
+    ): CloudflarePagesPublishResult {
+        val normalized = request.normalized()
         val inventory = PublicResultsArtifactVerification.manifest(site)
+        val target = preparedTarget ?: resolveTarget(normalized)
         val uploadToken = uploadToken(normalized)
         val missingHashes = missingHashes(normalized, uploadToken, site.assets)
         val assetsByHash = site.assets.associateBy(CloudflarePagesAsset::hash)
@@ -170,10 +207,15 @@ class CloudflarePagesPublisher(
         val cacheUpdated = runCatching {
             upsertHashes(normalized, uploadToken, site.assets)
         }.isSuccess
+        // Uploading content objects is harmless until the manifest is submitted. Recheck
+        // after the slow work. Pages does not give this client an atomic compare-and-swap.
+        check(resolveTarget(normalized) == target) {
+            "The selected Cloudflare site changed during preparation. Retry from the current deployment."
+        }
         val deployment = createDeployment(normalized, site)
         val deploymentUrl = deployment.string("url")
         val deploymentId = deployment.string("id")
-        val publicUrl = "https://${normalized.projectName}.pages.dev"
+        val publicUrl = target.publicUrl
         var failed = inventory.artifacts.map { it.path }
         for (attempt in 0 until verificationAttempts) {
             if (attempt > 0) pauseBeforeVerificationRetry()
@@ -202,7 +244,7 @@ class CloudflarePagesPublisher(
         return CloudflarePagesPublishResult(
             projectName = normalized.projectName,
             branch = normalized.branch,
-            url = "https://${normalized.projectName}.pages.dev",
+            url = publicUrl,
             output = output
         )
     }
@@ -336,7 +378,10 @@ class CloudflarePagesPublisher(
         ).jsonObject
     }
 
-    private fun apiResult(request: CloudflarePagesHttpRequest, operation: String): JsonElement {
+    private fun apiResult(request: CloudflarePagesHttpRequest, operation: String): JsonElement =
+        apiDocument(request, operation)["result"] ?: JsonNull
+
+    private fun apiDocument(request: CloudflarePagesHttpRequest, operation: String): JsonObject {
         val response = transport.send(request)
         val document = runCatching {
             Json.parseToJsonElement(response.body).jsonObject
@@ -349,7 +394,7 @@ class CloudflarePagesPublisher(
                 detail = apiFailureDetail(response, document)
             )
         }
-        return document["result"] ?: JsonNull
+        return document
     }
 
     private fun apiFailureDetail(

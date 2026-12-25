@@ -30,6 +30,8 @@ import org.openardf.radiooracle.shared.publicresults.CloudflarePagesHttpTranspor
 import org.openardf.radiooracle.shared.publicresults.CloudflarePagesPublishRequest
 import org.openardf.radiooracle.shared.publicresults.CloudflarePagesPublisher
 import org.openardf.radiooracle.shared.publicresults.CloudflarePagesSite
+import org.openardf.radiooracle.shared.publicresults.CloudflarePagesStage
+import org.openardf.radiooracle.shared.publicresults.CloudflarePagesTarget
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
@@ -54,34 +56,29 @@ internal class DesktopCloudflarePagesPublisher(
     private val transport: DesktopCloudflarePagesHttpTransport =
         JavaDesktopCloudflarePagesHttpTransport()
 ) {
-    fun publish(request: DesktopCloudflarePagesPublishRequest): DesktopCloudflarePagesPublishResult {
+    // Retention, API calls and verification must all use the same transport and branch.
+    private val sharedPublisher = CloudflarePagesPublisher(CloudflarePagesHttpTransport { request ->
+        val response = transport.send(DesktopCloudflarePagesHttpRequest(
+            method = request.method, uri = URI.create(request.url), headers = request.headers, body = request.body
+        ))
+        CloudflarePagesHttpResponse(response.statusCode, response.body, response.bodyBytes)
+    })
+
+    private fun DesktopCloudflarePagesPublishRequest.sharedRequest() =
+        CloudflarePagesPublishRequest(projectName, branch, accountId, apiToken, "Radio-Oracle Desktop")
+
+    fun stageForPublish(request: DesktopCloudflarePagesPublishRequest, retainPrevious: Boolean): CloudflarePagesStage =
+        sharedPublisher.stageForPublish(request.sharedRequest(), request.directory, retainPrevious)
+
+    fun publish(
+        request: DesktopCloudflarePagesPublishRequest,
+        preparedTarget: CloudflarePagesTarget? = null
+    ): DesktopCloudflarePagesPublishResult {
         require(Files.isDirectory(request.directory)) {
             "Public results site directory does not exist: ${request.directory}"
         }
         val desktopSite = DesktopCloudflarePagesSiteReader.read(request.directory)
-        val sharedPublisher = CloudflarePagesPublisher(
-            CloudflarePagesHttpTransport { sharedRequest ->
-                val response = transport.send(
-                    DesktopCloudflarePagesHttpRequest(
-                        method = sharedRequest.method,
-                        uri = URI.create(sharedRequest.url),
-                        headers = sharedRequest.headers,
-                        body = sharedRequest.body
-                    )
-                )
-                CloudflarePagesHttpResponse(response.statusCode, response.body, response.bodyBytes)
-            }
-        )
-        val result = sharedPublisher.publish(
-            request = CloudflarePagesPublishRequest(
-                projectName = request.projectName,
-                branch = request.branch,
-                accountId = request.accountId,
-                apiToken = request.apiToken,
-                userAgent = "Radio-Oracle Desktop"
-            ),
-            site = desktopSite.readFrozenSite()
-        )
+        val result = sharedPublisher.publish(request.sharedRequest(), desktopSite.readFrozenSite(), preparedTarget)
         return DesktopCloudflarePagesPublishResult(
             projectName = result.projectName,
             branch = result.branch,
