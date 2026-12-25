@@ -144,7 +144,8 @@ typealias IofStartListImportResult = IofXmlImportResult<IofStartListPreview>
 /** One split result parsed from an IOF ResultList row. */
 data class IofResultSplitPreview(
     val controlCode: Int,
-    val timeSeconds: Long?
+    val timeSeconds: Long?,
+    val additional: Boolean = false
 )
 
 /** One competitor result parsed from a valid IOF ResultList. */
@@ -159,7 +160,8 @@ data class IofResultListEntryPreview(
     val position: Int?,
     val status: String,
     val splitControls: List<Int>,
-    val splitTimes: List<IofResultSplitPreview> = splitControls.map { IofResultSplitPreview(it, null) }
+    val splitTimes: List<IofResultSplitPreview> = splitControls.map { IofResultSplitPreview(it, null) },
+    val score: ScoreBreakdown? = null
 )
 
 /** Shared preview payload for IOF ResultList imports. */
@@ -519,6 +521,39 @@ object IofXmlImports {
         return startList(xml)
     }
 
+    // Rank scores are unrelated. Only a verified SI-Droid pair implies a subtraction.
+    private fun XmlNode.scoreBreakdown(creator: String): ScoreBreakdown? {
+        val scores = children("Score")
+        val values = mutableMapOf<String, Int>()
+        for (node in scores) {
+            val field = when (node.attribute("type")?.trim()?.lowercase()) {
+                "gross", "score" -> "gross"
+                "net", "points" -> "net"
+                "penalty" -> "penalty"
+                "", null -> if (scores.size == 1) "gross" else continue
+                else -> continue
+            }
+            require(field !in values) { "More than one $field score. Review the ResultList." }
+            values[field] = node.text.trim().wholePoints()
+        }
+        if (values.isEmpty()) return null
+        val gross = values["gross"]
+        val penalty = values["penalty"]
+        val verified = creator.startsWith("SI-Droid Event", true) && scores.size == 2 &&
+            scores.map { it.attribute("type") }.toSet() == setOf("Score", "Penalty")
+        val net = values["net"] ?: if (verified && gross != null && penalty != null && penalty in 0..gross)
+            gross - penalty else null
+        return ScoreBreakdown(gross, penalty, net)
+    }
+
+    private fun String.wholePoints(): Int {
+        val value = toDoubleOrNull()
+        require(value != null && value.isFinite() && value.toInt().toDouble() == value) {
+            "Radio-Oracle requires whole points. Review the score '$this'."
+        }
+        return value.toInt()
+    }
+
     /** Parses an IOF ResultList into a preview that can be matched and applied by platform UI code. */
     fun resultList(xml: String): IofResultListImportResult {
         val root = parseXml(xml)
@@ -542,10 +577,12 @@ object IofXmlImports {
                 val result = personResult.child("Result")
                 val splitTimes = result?.children("SplitTime")
                     ?.mapNotNull { split ->
+                        if (split.attribute("status") == "Missing") return@mapNotNull null
                         val controlCode = split.childText("ControlCode")?.toIntOrNull() ?: return@mapNotNull null
                         IofResultSplitPreview(
                             controlCode = controlCode,
-                            timeSeconds = split.childText("Time")?.toLongOrNull()
+                            timeSeconds = split.childText("Time")?.toDoubleOrNull()?.toLong(),
+                            additional = split.attribute("status") == "Additional"
                         )
                     }
                     ?: emptyList()
@@ -559,11 +596,12 @@ object IofXmlImports {
                     controlCard = result?.childText("ControlCard")?.toIntOrNull(),
                     startTimeIso = result?.childText("StartTime"),
                     finishTimeIso = result?.childText("FinishTime"),
-                    timeSeconds = result?.childText("Time")?.toLongOrNull(),
+                    timeSeconds = result?.childText("Time")?.toDoubleOrNull()?.toLong(),
                     position = result?.childText("Position")?.toIntOrNull(),
                     status = result?.childText("Status") ?: "Active",
                     splitControls = splitTimes.map { it.controlCode },
-                    splitTimes = splitTimes
+                    splitTimes = splitTimes,
+                    score = result?.scoreBreakdown(root.attribute("creator").orEmpty())
                 )
             }
         }
@@ -672,9 +710,11 @@ object IofXmlImports {
             ?: throw IofXmlImportException("CourseData course name missing at /CourseData/RaceCourseData/Course[${index + 1}].")
         warnUnsupportedCoursePresentationData(index, warnings)
         val orienteering = race.raceType == RaceType.ORIENTEERING
-        require(!orienteering || children("CourseControl").none { it.child("Score") != null }) {
-            "Course $courseName uses score-O control values. Score-O scoring is not supported."
-        }
+        val scoreValues = mutableMapOf<Int, Int>()
+        val visits = children("CourseControl").filter { it.attribute("type") !in listOf("Start", "Finish") }
+        val mixedRadio = if (orienteering && visits.isNotEmpty() &&
+            visits.all { it.attribute("randomOrder") in listOf("true", "1") }) CourseFormat.mixedRadio(courseName) else null
+        val scored = orienteering && mixedRadio == null && visits.any { it.child("Score") != null }
         val categoryId = idFactory("iof-course-category-$index-$courseName")
         val controlPoints = mutableListOf<EventControlPoint>()
         val controls = mutableListOf<EventControl>()
@@ -711,10 +751,16 @@ object IofXmlImports {
             val id = control?.id ?: idFactory("iof-placement-$type-$code")
             if (control != null) {
                 controls += control
+                if (scored) node.childText("Score")?.let {
+                    val value = it.wholePoints()
+                    require(value >= 0 && (scoreValues.put(control.siCode, value) ?: value) == value) {
+                        "Invalid or conflicting points for station ${control.siCode} in $courseName."
+                    }
+                }
                 controlPoints += EventControlPoint(
                     id = idFactory("iof-course-control-$categoryId-$visit"), categoryId = categoryId,
                     siCode = control.siCode, type = role, order = controlPoints.size + 1, controlId = id,
-                    randomOrder = orienteering && node.attribute("randomOrder") in listOf("true", "1"))
+                    randomOrder = scored || orienteering && node.attribute("randomOrder") in listOf("true", "1"))
             }
             node.childText("LegLength")?.let { text ->
                 val length = text.toDoubleOrNull()
@@ -749,7 +795,12 @@ object IofXmlImports {
                 isOpen = StandardCategoryRules.allowsOpen(courseName, race.raceLevel),
                 lengthMeters = info.lengthMeters ?: 0, climbMeters = info.climbMeters ?: 0, order = index,
                 differentProperties = false, raceType = null, raceBand = null, timeLimitSeconds = null,
-                controlPointsString = "", courseInfo = info), controlPoints = controlPoints, competitors = emptyList()),
+                controlPointsString = "", courseInfo = info, scoreValues = scoreValues,
+                format = when {
+                    mixedRadio != null -> mixedRadio
+                    scored -> CourseFormat.SCORE_O
+                    else -> CourseFormat.suggested(race.raceType, courseName)
+                }), controlPoints = controlPoints, competitors = emptyList()),
             controls = controls.distinctBy { it.id }
         )
     }

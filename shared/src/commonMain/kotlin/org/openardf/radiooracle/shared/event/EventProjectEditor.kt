@@ -48,6 +48,7 @@ import org.openardf.radiooracle.shared.files.IofStartListPreview
 import org.openardf.radiooracle.shared.importing.ImportValidationRules
 import org.openardf.radiooracle.shared.files.IofXmlCompetitorMatchIssue
 import org.openardf.radiooracle.shared.files.IofXmlImportMatcher
+import org.openardf.radiooracle.shared.results.CourseEvaluation
 import org.openardf.radiooracle.shared.results.CourseEvaluator
 import org.openardf.radiooracle.shared.results.EvaluationPunch
 import org.openardf.radiooracle.shared.results.EventResultPlacement
@@ -319,6 +320,7 @@ object EventProjectEditor {
             id = categoryId,
             raceId = projectFile.raceData.race.id,
             name = trimmedName,
+            format = CourseFormat.suggested(projectFile.raceData.race.raceType, trimmedName),
             isMan = StandardCategoryRules.inferIsManFromName(trimmedName) ?: true,
             isOpen = StandardCategoryRules.allowsOpen(trimmedName, projectFile.raceData.race.raceLevel),
             maxAge = null,
@@ -806,6 +808,16 @@ object EventProjectEditor {
             .mapValues { (_, controls) -> controls.distinctBy { it.id } }
             .filterValues { controls -> controls.size == 1 }
             .mapValues { (_, controls) -> controls.single() }
+
+    /** A score change is a metadata edit. The imported control identities and visit order stay intact. */
+    fun configureFootCourse(project: EventProjectFile, categoryId: String, form: FootCourseForm): EventProjectFile {
+        val race = project.raceData
+        require(race.race.raceType == RaceType.ORIENTEERING) { "Select a foot event first." }
+        return project.updateCategoryOrCourseMapping(categoryId) { course ->
+            val codes = EventControlCatalog.assignedControls(course, race.controls).map { it.siCode }.toSet()
+            course.copy(category = form.applyTo(course.category, codes))
+        }
+    }
 
     /** Returns a copy of the Race File with validated category length and climb. */
     fun updateCategoryPhysicalStats(
@@ -2801,30 +2813,24 @@ object EventProjectEditor {
             "Finish time cannot be earlier than start time."
         }
         // Raw SI clock times are authoritative when the editor exposes them; elapsed fields remain the legacy fallback.
-        val startSecondsValue = parseOptionalSiClockSeconds(startSiTime, "Start SI time")
+        val recordedStart = parseOptionalSiClockSeconds(startSiTime, "Start SI time")
             ?: startElapsedSeconds?.toDaySeconds(elapsedBaseSeconds, "Start time")
         val finishSecondsValue = parseOptionalSiClockSeconds(finishSiTime, "Finish SI time")
             ?: finishElapsedSeconds?.toDaySeconds(elapsedBaseSeconds, "Finish time")
         val requestedCategoryId = categoryId?.trim()?.takeIf { it.isNotEmpty() }
-        val requestedCategory = requestedCategoryId?.let { id ->
-            projectFile.raceData.categories.firstOrNull { it.category.id == id }?.category
+        val course = requestedCategoryId?.let { id ->
+            projectFile.raceData.categories.firstOrNull { it.category.id == id }
                 ?: throw IllegalArgumentException("Category was not found: $id")
         }
+        val requestedCategory = course?.category
+        val startSecondsValue = if (requestedCategory == null) recordedStart
+            else requestedCategory.scoringStart(projectFile.raceData.race, recordedStart)
         val controlPunchEntries = parseControlPunchEntries(
             controlPunchesText = controlPunchesText,
             controls = projectFile.raceData.controls,
             aliases = projectFile.raceData.aliases,
             elapsedBaseSeconds = elapsedBaseSeconds
         )
-        val evaluation = requestedCategoryId?.let { id ->
-            projectFile.raceData.categories.firstOrNull { it.category.id == id }?.let { data ->
-                CourseEvaluator.evaluate(
-                    raceType = data.category.effectiveRaceType(projectFile.raceData.race),
-                    punches = controlPunchEntries.map { EvaluationPunch(it.siCode, SIRecordType.CONTROL) },
-                    controlPoints = projectFile.raceData.evaluationControlPoints(data)
-                )
-            }
-        }
         val controlTimingSeconds = controlPunchEntries.map { it.siTimeSeconds ?: startSecondsValue ?: 0L }
         val runTiming = SportIdentReadoutTiming.calculate(
             startSeconds = startSecondsValue,
@@ -2832,18 +2838,13 @@ object EventProjectEditor {
             controlSeconds = controlTimingSeconds
         )
         val runTimeSeconds = runTiming.runTimeSeconds
-        val timeLimitSeconds = requestedCategory?.effectiveTimeLimitSeconds(projectFile.raceData.race)
-            ?: projectFile.raceData.race.timeLimitSeconds
-        val recalculatedStatus = when {
-            runTiming.blocksResult -> ResultStatus.ERROR
-            runTimeSeconds > timeLimitSeconds -> ResultStatus.OVER_TIME_LIMIT
-            evaluation != null -> evaluation.resultStatus
-            else -> ResultStatus.NO_RANKING
-        }
+        val evaluation = projectFile.raceData.evaluateReadout(course, controlPunchEntries.map { it.siCode }, runTimeSeconds)
+        val recalculatedStatus = runTiming.status(projectFile.raceData.race, requestedCategory, evaluation)
         val shouldRefreshCorrectedError = resultStatus == ResultStatus.ERROR &&
             originalReadout.hasCorrectableReadoutError()
         val effectiveStatus = when {
             runTiming.blocksResult -> ResultStatus.ERROR
+            evaluation?.resultStatus == ResultStatus.ERROR -> ResultStatus.ERROR
             recalculateStatus -> recalculatedStatus
             shouldRefreshCorrectedError -> recalculatedStatus
             else -> resultStatus
@@ -2856,6 +2857,9 @@ object EventProjectEditor {
         fun EventReadoutData.edited(): EventReadoutData {
             foundReadout = true
             val originalResult = result
+            require(originalResult.sourcePosition == null) {
+                "Correct externally ranked results in the source ResultList before importing again."
+            }
             val punches = buildEditedPunches(
                 raceId = projectFile.raceData.race.id,
                 resultId = originalResult.id,
@@ -2874,6 +2878,7 @@ object EventProjectEditor {
                     automaticStatus = false,
                     resultStatus = effectiveStatus,
                     points = evaluation?.points ?: 0,
+                    score = evaluation?.score,
                     runTimeSeconds = runTimeSeconds,
                     modified = true,
                     sent = false,
@@ -2984,7 +2989,7 @@ object EventProjectEditor {
         var skippedStatusOnlyCount = 0
 
         fun EventReadoutData.recalculated(competitor: EventCompetitor?): EventReadoutData {
-            if (!shouldRecalculate(this, competitor)) {
+            if (result.sourcePosition != null || !shouldRecalculate(this, competitor)) {
                 return this
             }
             val hasTimingOrPunches = result.startTimeSeconds != null ||
@@ -2999,21 +3004,14 @@ object EventProjectEditor {
             val categoryData = categoryId?.let { id ->
                 projectFile.raceData.categories.firstOrNull { it.category.id == id }
             }
-            val effectiveRaceType = categoryData?.category?.effectiveRaceType(projectFile.raceData.race)
-            val controlPunches = punches
-                .filter { it.punch.punchType == SIRecordType.CONTROL }
-                .map { EvaluationPunch(it.punch.siCode, SIRecordType.CONTROL) }
-            val controlPunchSeconds = punches
-                .filter { it.punch.punchType == SIRecordType.CONTROL }
-                .map { it.punch.siTimeSeconds }
-            val evaluation = categoryData?.let { data ->
-                CourseEvaluator.evaluate(
-                    raceType = effectiveRaceType ?: data.category.effectiveRaceType(projectFile.raceData.race),
-                    punches = controlPunches,
-                    controlPoints = projectFile.raceData.evaluationControlPoints(data)
-                )
-            }
-            val startSeconds = result.startTimeSeconds
+            val controls = punches.map { it.punch }.filter { it.punchType == SIRecordType.CONTROL }
+            val controlPunchSeconds = controls.map { it.siTimeSeconds }
+            // A scheduled mass start can change after the download. Keep the card clock for rescoring.
+            val recorded = if (result.score == null) result.startTimeSeconds else
+                punches.firstOrNull { it.punch.punchType == SIRecordType.START }?.punch?.originalSiTimeSeconds
+                    ?: result.startTimeSeconds
+            val startSeconds = if (categoryData == null) recorded
+                else categoryData.category.scoringStart(projectFile.raceData.race, recorded)
             val finishSeconds = result.finishTimeSeconds
             val runTiming = SportIdentReadoutTiming.calculate(
                 startSeconds = startSeconds,
@@ -3021,14 +3019,8 @@ object EventProjectEditor {
                 controlSeconds = controlPunchSeconds
             )
             val runTimeSeconds = runTiming.runTimeSeconds
-            val timeLimitSeconds = categoryData?.category?.effectiveTimeLimitSeconds(projectFile.raceData.race)
-                ?: projectFile.raceData.race.timeLimitSeconds
-            val resultStatus = when {
-                runTiming.blocksResult -> ResultStatus.ERROR
-                runTimeSeconds > timeLimitSeconds -> ResultStatus.OVER_TIME_LIMIT
-                evaluation != null -> evaluation.resultStatus
-                else -> ResultStatus.NO_RANKING
-            }
+            val evaluation = projectFile.raceData.evaluateReadout(categoryData, controls.map { it.siCode }, runTimeSeconds)
+            val resultStatus = runTiming.status(projectFile.raceData.race, categoryData?.category, evaluation)
             val timingInvalidControlIndices = invalidControlIndices(runTiming)
             var controlIndex = 0
             val updatedPunches = punches.map { aliasPunch ->
@@ -3042,20 +3034,24 @@ object EventProjectEditor {
                         controlIndex++
                         aliasPunch.copy(punch = aliasPunch.punch.copy(punchStatus = punchStatus))
                     }
-                    SIRecordType.START,
+                    SIRecordType.START -> aliasPunch.copy(punch = aliasPunch.punch.copy(
+                        siTimeSeconds = startSeconds ?: aliasPunch.punch.siTimeSeconds, punchStatus = PunchStatus.VALID))
                     SIRecordType.FINISH -> aliasPunch.copy(
                         punch = aliasPunch.punch.copy(punchStatus = PunchStatus.VALID)
                     )
                     else -> aliasPunch
                 }
             }
+            val timedPunches = if (result.startTimeSeconds == startSeconds) updatedPunches else updatedPunches.withSplitSeconds()
             val updatedResult = result.copy(
+                startTimeSeconds = startSeconds,
                 resultStatus = resultStatus,
                 points = evaluation?.points ?: 0,
+                score = evaluation?.score,
                 runTimeSeconds = runTimeSeconds,
                 categoryId = categoryId,
                 sent = if (
-                    result.resultStatus != resultStatus ||
+                    result.score != evaluation?.score || result.resultStatus != resultStatus ||
                     result.points != (evaluation?.points ?: 0) ||
                     result.runTimeSeconds != runTimeSeconds ||
                     result.categoryId != categoryId ||
@@ -3066,7 +3062,7 @@ object EventProjectEditor {
                     result.sent
                 }
             )
-            val updatedReadout = copy(result = updatedResult, punches = updatedPunches)
+            val updatedReadout = copy(result = updatedResult, punches = timedPunches)
             recalculatedCount++
             if (updatedReadout != this) {
                 changedCount++
@@ -3198,7 +3194,11 @@ object EventProjectEditor {
         val siNumberValue = parseOptionalSiNumber(siNumber, matchedCompetitorIndex?.let { index ->
             projectFile.raceData.competitorData[index].competitorCategory.competitor.siNumber
         })
-        val startSecondsValue = parseOptionalDaySeconds(startSeconds, "Start time")
+        val recordedStart = parseOptionalDaySeconds(startSeconds, "Start time")
+        val registeredId = matchedCompetitorIndex?.let { projectFile.raceData.competitorData[it].competitorCategory.competitor.categoryId }
+        val categoryData = projectFile.raceData.categories.firstOrNull { it.category.id == registeredId }
+        val startSecondsValue = if (categoryData == null) recordedStart
+            else categoryData.category.scoringStart(projectFile.raceData.race, recordedStart)
         val finishSecondsValue = parseOptionalDaySeconds(finishSeconds, "Finish time")
         require(startSecondsValue == null || finishSecondsValue == null || finishSecondsValue >= startSecondsValue) {
             "Finish time cannot be earlier than start time."
@@ -3209,25 +3209,16 @@ object EventProjectEditor {
         }
 
         val matchedCompetitorData = matchedCompetitorIndex?.let { projectFile.raceData.competitorData[it] }
-        val categoryData = matchedCompetitorData?.competitorCategory?.competitor?.categoryId?.let { categoryId ->
-            projectFile.raceData.categories.firstOrNull { it.category.id == categoryId }
-        }
-        val evaluation = categoryData?.let { data ->
-            CourseEvaluator.evaluate(
-                raceType = data.category.effectiveRaceType(projectFile.raceData.race),
-                punches = controlCodeValues.map { EvaluationPunch(it, SIRecordType.CONTROL) },
-                controlPoints = projectFile.raceData.evaluationControlPoints(data)
-            )
-        }
-        val effectiveStatus = if (resultStatus == ResultStatus.OK && evaluation != null) {
-            evaluation.resultStatus
-        } else {
-            resultStatus
-        }
         val runTimeSeconds = if (startSecondsValue != null && finishSecondsValue != null) {
             finishSecondsValue - startSecondsValue
         } else {
             0
+        }
+        val evaluation = projectFile.raceData.evaluateReadout(categoryData, controlCodeValues, runTimeSeconds)
+        val effectiveStatus = if (resultStatus == ResultStatus.OK && evaluation != null) {
+            evaluation.resultStatus
+        } else {
+            resultStatus
         }
         val punches = buildManualPunches(
             raceId = projectFile.raceData.race.id,
@@ -3253,6 +3244,7 @@ object EventProjectEditor {
                 automaticStatus = false,
                 resultStatus = effectiveStatus,
                 points = evaluation?.points ?: 0,
+                score = evaluation?.score,
                 runTimeSeconds = runTimeSeconds,
                 modified = true,
                 sent = false
@@ -3352,22 +3344,17 @@ object EventProjectEditor {
         val categoryData = matchedCompetitor?.categoryId?.let { categoryId ->
             matchedProjectFile.raceData.categories.firstOrNull { it.category.id == categoryId }
         }
-        val effectiveRaceType = categoryData?.category?.effectiveRaceType(matchedProjectFile.raceData.race)
 
         val controlPunches = readout.punches
-        val evaluation = categoryData?.let { data ->
-            CourseEvaluator.evaluate(
-                raceType = effectiveRaceType ?: data.category.effectiveRaceType(projectFile.raceData.race),
-                punches = controlPunches.map { EvaluationPunch(it.siCode, SIRecordType.CONTROL) },
-                controlPoints = matchedProjectFile.raceData.evaluationControlPoints(data)
-            )
-        }
-        val startSeconds = readout.startTime?.getSeconds()
+        val recordedStart = readout.startTime?.getSeconds()
             ?: matchedCompetitor?.drawnStartTimeSeconds?.let { drawnStart ->
                 raceStartSecondsOfDay(matchedProjectFile.raceData.race.startDateTimeIso)?.let { raceStart ->
                     (raceStart + drawnStart) % SportIdentCodes.SECONDS_DAY
                 }
         }
+        // A mass start overrides the card clock only for the configured course.
+        val startSeconds = if (categoryData == null) recordedStart
+            else categoryData.category.scoringStart(matchedProjectFile.raceData.race, recordedStart)
         val finishSeconds = readout.finishTime?.getSeconds()
         val runTiming = SportIdentReadoutTiming.calculate(
             startSeconds = startSeconds,
@@ -3375,20 +3362,15 @@ object EventProjectEditor {
             controlSeconds = controlPunches.map { it.siTime.getSeconds() }
         )
         val runTimeSeconds = runTiming.runTimeSeconds
-        val timeLimitSeconds = categoryData?.category?.effectiveTimeLimitSeconds(projectFile.raceData.race)
-            ?: projectFile.raceData.race.timeLimitSeconds
-        val resultStatus = when {
-            runTiming.blocksResult -> ResultStatus.ERROR
-            runTimeSeconds > timeLimitSeconds -> ResultStatus.OVER_TIME_LIMIT
-            evaluation != null -> evaluation.resultStatus
-            else -> ResultStatus.NO_RANKING
-        }
+        val evaluation = matchedProjectFile.raceData.evaluateReadout(categoryData, controlPunches.map { it.siCode }, runTimeSeconds)
+        val resultStatus = runTiming.status(matchedProjectFile.raceData.race, categoryData?.category, evaluation)
         val controlStatuses = (evaluation?.punchStatuses ?: List(controlPunches.size) { PunchStatus.UNKNOWN })
             .withTimingIssues(runTiming)
         val punches = buildDownloadedPunches(
             raceId = projectFile.raceData.race.id,
             resultId = resultId,
             siNumber = readout.siNumber,
+            recordedStart = recordedStart,
             startSeconds = startSeconds,
             finishSeconds = finishSeconds,
             controlPunches = controlPunches,
@@ -3410,6 +3392,7 @@ object EventProjectEditor {
                 automaticStatus = true,
                 resultStatus = resultStatus,
                 points = evaluation?.points ?: 0,
+                score = evaluation?.score,
                 runTimeSeconds = runTimeSeconds,
                 modified = false,
                 sent = false,
@@ -3436,6 +3419,28 @@ object EventProjectEditor {
                 )
             )
         }.withResultPlaces()
+    }
+
+    // Edits, downloads and recalculation must price the same visits against the same course duration.
+    private fun EventRaceData.evaluateReadout(course: EventCategoryData?, codes: List<Int>, elapsed: Long): CourseEvaluation? =
+        course?.let {
+            CourseEvaluator.evaluate(
+                raceType = it.category.effectiveRaceType(race),
+                punches = codes.map { code -> EvaluationPunch(code, SIRecordType.CONTROL) },
+                controlPoints = evaluationControlPoints(it),
+                category = it.category, runTimeSeconds = elapsed
+            )
+        }
+
+    private fun SportIdentRunTiming.status(
+        race: EventRace, course: EventCategory?, evaluation: CourseEvaluation?
+    ): ResultStatus {
+        val limit = course?.effectiveTimeLimitSeconds(race) ?: race.timeLimitSeconds
+        return when {
+            blocksResult -> ResultStatus.ERROR
+            evaluation?.score == null && runTimeSeconds > limit -> ResultStatus.OVER_TIME_LIMIT
+            else -> evaluation?.resultStatus ?: ResultStatus.NO_RANKING
+        }
     }
 
     private fun List<PunchStatus>.withTimingIssues(timing: SportIdentRunTiming): List<PunchStatus> {
@@ -3820,14 +3825,18 @@ object EventProjectEditor {
             raceData.categories.firstOrNull { it.category.id == categoryId }
         }
         val controlCodes = entry.splitTimes.map { it.controlCode }
-        val evaluation = categoryData?.let { data ->
+        val foot = categoryData?.category?.effectiveRaceType(raceData.race) == RaceType.ORIENTEERING
+        val mixedRadio = raceData.race.raceType == RaceType.ORIENTEERING && categoryData?.category?.format?.radio == true
+        val score = categoryData?.category?.format == CourseFormat.SCORE_O || (foot && entry.score != null)
+        // The organizer has already adjudicated these results. CourseData only identifies visits.
+        val evaluation = categoryData?.takeUnless { score || mixedRadio }?.let { data ->
             CourseEvaluator.evaluate(
                 raceType = data.category.effectiveRaceType(raceData.race),
                 punches = controlCodes.map { EvaluationPunch(it, SIRecordType.CONTROL) },
                 controlPoints = raceData.evaluationControlPoints(data)
             )
         }
-        val effectiveStatus = if (resultStatus == ResultStatus.OK && evaluation != null) {
+        val effectiveStatus = if (!foot && resultStatus == ResultStatus.OK && evaluation != null) {
             evaluation.resultStatus
         } else {
             resultStatus
@@ -3847,7 +3856,9 @@ object EventProjectEditor {
             startSeconds = startSeconds,
             finishSeconds = finishSeconds,
             splitTimes = entry.splitTimes,
-            controlStatuses = evaluation?.punchStatuses,
+            controlStatuses = entry.splitTimes.mapIndexed { i, split ->
+                if (split.additional) PunchStatus.UNKNOWN else evaluation?.punchStatuses?.getOrNull(i) ?: PunchStatus.VALID
+            },
             punchIdFactory = { punchIndex, punchType -> punchIdFactory(resultId, punchIndex, punchType) }
         )
         val readoutData = EventReadoutData(
@@ -3863,7 +3874,9 @@ object EventProjectEditor {
                 readoutDateTimeIso = entry.finishTimeIso ?: entry.startTimeIso ?: raceData.race.startDateTimeIso,
                 automaticStatus = false,
                 resultStatus = effectiveStatus,
-                points = evaluation?.points ?: 0,
+                points = if (score || mixedRadio) entry.score?.net ?: 0 else evaluation?.points ?: 0,
+                score = if (score) entry.score ?: ScoreBreakdown() else null,
+                sourcePosition = if (foot || mixedRadio) entry.position ?: 0 else null,
                 runTimeSeconds = runTimeSeconds.coerceAtLeast(0),
                 modified = true,
                 sent = false,
@@ -3995,7 +4008,16 @@ object EventProjectEditor {
                 punchStatus = PunchStatus.VALID
             )
         }
-        return punches.withSplitSeconds()
+        // IOF splits are cumulative from the start even when no clock time was supplied.
+        var previous = 0L
+        var index = 0
+        return punches.withSplitSeconds().map { entry ->
+            if (entry.punch.punchType != SIRecordType.CONTROL) return@map entry
+            val elapsed = splitTimes[index++].timeSeconds ?: return@map entry
+            val leg = elapsed - previous
+            previous = elapsed
+            entry.copy(punch = entry.punch.copy(splitSeconds = leg))
+        }
     }
 
     private fun parseControlPunchEntries(
@@ -4231,6 +4253,7 @@ object EventProjectEditor {
         raceId: String,
         resultId: String,
         siNumber: Int,
+        recordedStart: Long?,
         startSeconds: Long?,
         finishSeconds: Long?,
         controlPunches: List<org.openardf.radiooracle.shared.sportident.SportIdentCardPunch>,
@@ -4247,6 +4270,7 @@ object EventProjectEditor {
                 siNumber = siNumber,
                 siCode = 0,
                 siTimeSeconds = it,
+                originalSeconds = recordedStart ?: it,
                 punchType = SIRecordType.START,
                 order = punches.size,
                 punchStatus = PunchStatus.VALID,
@@ -4282,17 +4306,7 @@ object EventProjectEditor {
                 alias = null
             )
         }
-        return punches.mapIndexed { index, aliasPunch ->
-            if (index == 0) {
-                aliasPunch
-            } else {
-                aliasPunch.copy(
-                    punch = aliasPunch.punch.copy(
-                        splitSeconds = aliasPunch.punch.siTimeSeconds - punches[index - 1].punch.siTimeSeconds
-                    )
-                )
-            }
-        }
+        return punches.withSplitSeconds()
     }
 
     private fun downloadedPunch(
@@ -4305,7 +4319,8 @@ object EventProjectEditor {
         punchType: SIRecordType,
         order: Int,
         punchStatus: PunchStatus,
-        alias: EventAlias?
+        alias: EventAlias?,
+        originalSeconds: Long = siTimeSeconds
     ): EventAliasPunch =
         EventAliasPunch(
             punch = EventPunch(
@@ -4315,7 +4330,7 @@ object EventProjectEditor {
                 cardNumber = siNumber,
                 siCode = siCode,
                 siTimeSeconds = siTimeSeconds,
-                originalSiTimeSeconds = siTimeSeconds,
+                originalSiTimeSeconds = originalSeconds,
                 punchType = punchType,
                 order = order,
                 punchStatus = punchStatus,

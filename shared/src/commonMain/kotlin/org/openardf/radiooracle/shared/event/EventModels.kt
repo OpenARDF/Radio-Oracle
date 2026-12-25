@@ -86,22 +86,36 @@ data class EventCategory(
     // Older Race Files have only isMan. Omit the new flag unless explicitly Open.
     @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault(EncodeDefault.Mode.NEVER)
-    val isOpen: Boolean = false
+    val isOpen: Boolean = false,
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val format: CourseFormat? = null,
+    // IOF control values belong to a course. Two courses can price the same station differently.
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val scoreValues: Map<Int, Int> = emptyMap(),
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val scoreRules: ScoreRules? = null
 ) {
     val gender: CategoryGender
         get() = CategoryGender.fromFlags(isMan, isOpen)
 
-    /** Returns the event race type; legacy category-specific race type is ignored. */
+    /** Only an explicit course format can override the race family. Legacy overrides stay ignored. */
     fun effectiveRaceType(race: EventRace): RaceType =
-        race.raceType
+        format?.family ?: race.raceType
 
     /** Returns the event frequency band; legacy category-specific band is ignored. */
     fun effectiveRaceBand(race: EventRace): RaceBand =
         race.raceBand
 
-    /** Returns the event time limit; legacy category-specific time limit is ignored. */
+    /** Only an explicit Score-O course can select its own duration. */
     fun effectiveTimeLimitSeconds(race: EventRace): Long =
-        race.timeLimitSeconds
+        if (format == CourseFormat.SCORE_O) scoreRules?.limitSeconds ?: race.timeLimitSeconds else race.timeLimitSeconds
+
+    fun scoringStart(race: EventRace, recorded: Long?): Long? =
+        if (format == CourseFormat.SCORE_O && scoreRules?.massStart == true)
+            raceStartSecondsOfDay(race.startDateTimeIso) else recorded
 }
 
 /**
@@ -332,8 +346,19 @@ data class EventResult(
     val sent: Boolean,
     val cardName: String? = null,
     val place: Int = 0,
-    val categoryId: String? = null
-)
+    val categoryId: String? = null,
+    // Preserve score components separately from the integer ranking key.
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val score: ScoreBreakdown? = null,
+    // Zero is an unplaced external result. Null selects local placement.
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val sourcePosition: Int? = null
+) {
+    // The local ranking key is always numeric, but a ResultList may omit the net entirely.
+    val reportedPoints: Int? get() = if (score == null) points else score.net
+}
 
 /** Portable punch plus optional alias resolved for display. */
 @Serializable

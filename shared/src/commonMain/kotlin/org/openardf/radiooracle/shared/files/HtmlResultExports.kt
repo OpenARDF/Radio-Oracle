@@ -48,11 +48,21 @@ object HtmlResultExports {
         val report = SplitResultExports.model(raceData, awardDisplayMode, publicationStatus, routeLengths)
         val awards = EventAwardDetails.from(raceData, awardDisplayMode)
 
+        return results(report, awards, appVersion, protectedCourseInfoByCategoryId)
+    }
+
+    /** Public sites reuse the exact split report prepared for the other two downloads. */
+    internal fun results(
+        report: SplitResultReport,
+        awards: EventAwardDetails,
+        appVersion: String,
+        protectedCourseInfoByCategoryId: Map<String, ProtectedCourseInfo>?
+    ): String {
         return buildString {
             append("<!doctype html>\n")
             append("<html><head><meta charset=\"utf-8\">")
             append("<title>")
-            appendHtml("${raceData.race.name} results")
+            appendHtml("${report.raceName} results")
             append("</title>")
             append("<style>")
             append("body{font-family:Arial,sans-serif;margin:24px;color:#111}")
@@ -63,12 +73,12 @@ object HtmlResultExports {
             append(".meta{margin-bottom:18px;color:#444}.notice{margin:12px 0 18px;padding:10px 12px;background:#fff4d6;border:1px solid #e4b64d;font-weight:bold}.generated{margin-top:24px;color:#666;font-size:12px}")
             append("</style></head><body>")
             append("<h1>")
-            appendHtml(raceData.race.name)
+            appendHtml(report.raceName)
             append("</h1>")
             append("<div class=\"meta\">Start: ")
-            appendHtml(raceData.race.startDateTimeIso)
+            appendHtml(report.startDateTimeIso)
             append(" | Level: ")
-            appendHtml(raceData.race.raceLevel.name)
+            appendHtml(report.raceLevel)
             append("</div>")
             report.publicationNotice?.let { notice ->
                 append("<div class=\"notice\">")
@@ -78,17 +88,18 @@ object HtmlResultExports {
             report.categories.forEach { category ->
                 appendCategoryResults(
                     category = category,
+                    includeId = report.includePersonalIdentifiers,
                     effectiveLengthMeters = protectedCourseInfoByCategoryId
                         ?.get(category.id)
                         ?.effectiveLengthMeters()
                 )
-                }
+            }
             report.routeAnalysisNotice?.let {
                 append("<p class=\"meta\">")
                 appendHtml(it)
                 append("</p>")
             }
-            appendAwards(awards)
+            appendAwards(awards, report.includePersonalIdentifiers)
             append("<div class=\"generated\">Generated with Radio-Oracle ")
             appendHtml(appVersion)
             append("</div>")
@@ -98,6 +109,7 @@ object HtmlResultExports {
 
     private fun StringBuilder.appendCategoryResults(
         category: SplitResultCategory,
+        includeId: Boolean,
         effectiveLengthMeters: Int?
     ) {
         if (category.results.isEmpty()) return
@@ -111,20 +123,22 @@ object HtmlResultExports {
             append("</p>")
         }
         append("<table><thead><tr>")
-        listOf("Place", "Bib #", "Name", "Club", "Person ID", "Status", "Points", "Run time", "Transmitters").forEach { heading ->
+        val columns = listOfNotNull("Place", "Bib #", "Name", "Club", "Person ID".takeIf { includeId },
+            "Status", "Points", "Run time", if (category.results.any { it.score != null }) "Punch order" else "Transmitters")
+        columns.forEach { heading ->
             append("<th>")
             appendHtml(heading)
             append("</th>")
         }
         append("</tr></thead><tbody>")
         category.results.forEach { result ->
-            appendCompetitorResult(result)
+            appendCompetitorResult(result, includeId, columns.size)
         }
         append("</tbody></table>")
     }
 
     private fun StringBuilder.appendCompetitorResult(
-        result: SplitResultCompetitor
+        result: SplitResultCompetitor, includeId: Boolean, columnCount: Int
     ) {
         append("<tr><td class=\"num\">")
         appendHtml(result.placeText)
@@ -134,24 +148,26 @@ object HtmlResultExports {
         appendHtml(result.name)
         append("</td><td>")
         appendHtml(result.club)
-        append("</td><td>")
-        appendHtml(result.personId)
+        if (includeId) {
+            append("</td><td>")
+            appendHtml(result.personId)
+        }
         append("</td><td>")
         appendHtml(result.statusText)
         append("</td><td class=\"num\">")
-        appendHtml(result.pointsText)
+        appendHtml(result.score?.display() ?: result.pointsText)
         append("</td><td>")
         appendHtml(result.runTimeText)
         append("</td><td>")
         appendHtml(result.transmittersText)
         append("</td></tr>")
         result.routeLength?.let {
-            append("<tr><td colspan=\"9\">")
+            append("<tr><td colspan=\"$columnCount\">")
             appendHtml("${ResultRouteLength.LABEL}: ${it.text}")
             append("</td></tr>")
         }
         if (result.splits.isNotEmpty()) {
-            append("<tr><td colspan=\"9\" class=\"splits\">")
+            append("<tr><td colspan=\"$columnCount\" class=\"splits\">")
             append("<table><thead><tr>")
             listOf("From", "Control", "Punch", "Leg", "Total", "Leg place").forEach { heading ->
                 append("<th>")
@@ -178,7 +194,7 @@ object HtmlResultExports {
         }
     }
 
-    private fun StringBuilder.appendAwards(awards: EventAwardDetails) {
+    private fun StringBuilder.appendAwards(awards: EventAwardDetails, includeId: Boolean) {
         if (!awards.hasAwards) {
             return
         }
@@ -188,14 +204,15 @@ object HtmlResultExports {
             appendHtml(category.categoryName)
             append("</h3>")
             awards.awardScopes.forEach { scope ->
-                appendAwardTable(scope.displayLabel, category.awardsForScope(scope))
+                appendAwardTable(scope.displayLabel, category.awardsForScope(scope), includeId)
             }
         }
     }
 
     private fun StringBuilder.appendAwardTable(
         heading: String,
-        winners: List<EventAwardWinnerDetails>
+        winners: List<EventAwardWinnerDetails>,
+        includeId: Boolean
     ) {
         if (winners.isEmpty()) {
             return
@@ -204,7 +221,8 @@ object HtmlResultExports {
         appendHtml(heading)
         append("</h4>")
         append("<table><thead><tr>")
-        listOf("Award", "Award place", "Overall place", "Name", "Club", "Person ID", "Points", "Run time").forEach { column ->
+        listOfNotNull("Award", "Award place", "Overall place", "Name", "Club", "Person ID".takeIf { includeId },
+            "Points", "Run time").forEach { column ->
             append("<th>")
             appendHtml(column)
             append("</th>")
@@ -221,8 +239,10 @@ object HtmlResultExports {
             appendHtml(winner.competitorName)
             append("</td><td>")
             appendHtml(winner.club)
-            append("</td><td>")
-            appendHtml(winner.personId)
+            if (includeId) {
+                append("</td><td>")
+                appendHtml(winner.personId)
+            }
             append("</td><td class=\"num\">")
             appendHtml(winner.pointsText)
             append("</td><td>")

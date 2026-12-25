@@ -39,8 +39,9 @@ system printing for finish-ticket text, sends ROBIS live results, provides local
 and public result-site workflows, packages through jDeploy, and includes Course
 Analyzer, Race Validator, Race Series, and testing tools.
 
-Android and desktop now share the public-results generation and Cloudflare
-publishing behavior, including split reports and award exports. SPORTident
+Android and desktop share the Cloudflare publishing engine, split reports
+and award exports. See [Cloudflare results display](#cloudflare-results-display)
+for the shared website and privacy work. SPORTident
 station tools on both platforms include clock inspection/synchronization and
 read-only field-station Punch History; the Race Series workflow also includes
 explicit competitor matching and reconciliation overrides.
@@ -479,6 +480,105 @@ desktop still need evidence. [Release and Play Console verification](release-ver
   in the release verification document. Hardware checks remain explicit manual
   evidence rather than simulated CI passes.
 
+### Cloudflare Results Display
+
+Use [IOF XML Results 1.3.0](https://github.com/mibanescu/iofxmlresults/tree/7028c19d9a91f0f1e193bda2c0e55768b6d54234)
+Searchable results as the visual and interaction reference inside each event.
+Keep Cloudflare Pages static. Preserve the event index, series navigation,
+existing links, publication identity, preliminary and official checks, and
+coming-soon pages. Track later plugin changes deliberately. Implement the
+presentation independently unless compatible reuse terms are established.
+
+1. **Shared website and privacy.** Generate the same event and series HTML,
+   CSS, browser behavior and plugin-compatible `data/public-results.json`
+   from shared Kotlin on desktop and Android. Match the header, counts,
+   panels, typography, categories, filtering, keyboard-accessible expandable
+   splits, awards and phone layout. Keep printable reports separate. Use the
+   published list for every file, including JSON, IOF XML, HTML, PDF and CSV.
+   Omit contact details, birth years, personal identifiers and SI card numbers
+   from public files. Keep organizer exports intact. Only include course
+   diagrams when selected and unlocked. Check every file with synthetic
+   private values. Preserve unrelated archived events and plan a separate
+   review and republication of older files that may contain private data.
+2. **Format-specific standings and comparisons.** Keep the organizer's
+   places, statuses, awards and ties even while filtering. For **Orienteering
+   Classic** and **Orienteering Sprint**, show time behind, prescribed visits,
+   repeated controls, cumulative-time toggle and ideal time from the best
+   comparable legs including the finish. For **Orienteering Score-O**, show
+   points, penalties, net score and actual visit order. For **Radio-O Classic**
+   and **Radio-O Foxoring**, show foxes scored and route order. For **Radio-O
+   Sprint**, distinguish slow and fast loops, spectator and beacon, including
+   a shared transition station and wrong-loop punches. Match the plugin's
+   **B** and **Sp** route labels using the actual control roles. Preserve
+   stored station labels such as **M** and **S** in the Race File. Support
+   mixed events, directed-leg searches and leg-place comparisons within
+   each category.
+3. **Course and runner diagrams.** Match course placement, symbols, north
+   orientation, length and climb. Pair each runner's route with their splits.
+   Respect prescribed and free-order sections, radio ideal routes and Score-O
+   point values. Preserve results-only publishing and handle missing positions.
+4. **Foot formats and scored imports.** Complete the ordered-course workflow
+   and distinguish foot Sprint from radio Sprint. Preserve externally scored
+   Score-O ResultList places, gross values, penalties, net values, zero and
+   missing scores. Match CourseData and preserve recorded visits. Never
+   infer missing scores or apply an overtime penalty twice.
+5. **Native Score-O.** Implement the [additional foot formats](#additional-foot-orienteering-formats)
+   plan for control values, time limits, penalties, ties, repeat visits,
+   corrections, printing and both platforms' race-day workflows.
+
+As each format becomes available, compare desktop and Android output with
+the reference at desktop, tablet and phone widths. Use anonymized Eno 2m,
+Eno Score-O and Gray Owl mixed events plus Foxoring and foot Sprint cases. Check
+keyboard and touch behavior, no-script readability, official and preliminary
+results, series with upcoming races, privacy and cross-platform republication.
+Verify generated files before any staging deployment.
+
+**Implementation and local verification**
+
+- **Phase 1** established one static site generator and a public projection
+  for both apps. Review earlier publications separately. Updating one race
+  preserves unrelated archived files, including any older personal data.
+- **Phase 2** adds category-specific standings, directed searches, leg
+  comparisons, repeated visits and radio loop labels. A class filter leaves
+  official places and downloads intact. Without scripts, splits remain open.
+- **Phase 3** adds shared SVG course and runner diagrams. A missing location
+  breaks the adjoining lines. No prescribed line crosses a free-order section.
+  Desktop retains its analyzer PNG download and saved route estimates.
+  A runner diagram connects punches and makes no GPS or route-choice claim.
+- **Phase 4** adds desktop Orienteering creation, foot Sprint categories and
+  scored IOF imports. An any-order course in a mixed Orienteering file needs
+  an explicit radio name or band hint to use radio presentation. Score-O
+  names take precedence. Preserve supplied positions and score components
+  and avoid guessing missing radio roles. Review ambiguous imports manually.
+- **Phase 5** adds shared individual Score-O scoring, corrections, reports,
+  finish tickets, native course editors and Android database migration.
+  Use whole points, credit each assigned station once and charge per started
+  interval up to the gross score. Select mass or individual starts and
+  optionally break points ties by time. See the
+  [race-day settings](race-day-workflow.md#set-up-foot-courses-and-score-o).
+
+Run `just cloudflare-reference-check /path/to/iofxmlresults/tests/fixtures/events`
+to check the three anonymized XML pairs against the pinned reference data.
+The shared tests also generate a six-format local series under
+`shared/build/reports/cloudflare/examples/`. The recipe validates imports,
+expected totals and class formats. Run the PHP plugin and browser checks
+separately when changing either renderer.
+
+Local comparison against 1.3.0 covered 79 results across the six examples
+and the three reference events. The plugin accepted each publication and
+its matching ResultList. Names and places matched at 390, 768 and 1180
+pixels. Checks included touch, keyboard, script-free views, directed-leg
+search and comparison, image loading and label overlap. Eno Score-O
+retained 4,750 gross points, 226 in penalties and 4,524 net. Gray Owl
+retained five ordered classes, three radio Classic classes and one radio
+Sprint. A separate four-race series matched the plugin on radio places,
+names, status, fox counts, runtime and route labels.
+
+**Field acceptance remains open.** Verify staging publication, Android and
+desktop cross-publication of the same live event, real cards, printers and
+on-device interaction before race-day sign-off. A WordPress theme can change
+fonts and spacing. Track visual differences against the pinned plugin.
+
 ### Cloudflare Settings Transfer
 
 - Add an explicit desktop-to-Android transfer for the Cloudflare Pages project,
@@ -629,16 +729,13 @@ this work need not wait for the full visual map editor.
 
 ### Traditional Orienteering Support
 
-Traditional orienteering has an existing race type, ordered-control evaluation,
-and some regression coverage, but it is not yet a validated end-to-end workflow.
-Desktop currently displays existing Orienteering Race Files but does not offer
-the format when creating a new event. Complete and validate this support as a
-mid-term goal on Android and desktop.
+Both apps can set up individual foot events. The shared workflow covers
+ordered Classic and Sprint courses, Score-O scoring and static publication.
+Complete field acceptance before recommending the workflow for race day.
 
-- Start with individual foot-orienteering events on ordered courses. Audit race
-  creation, controls, courses, category assignments, entries, start lists,
-  SPORTident downloads, finish tickets, splits, places, and public results.
-  Enable new-event selection only when this complete workflow is validated.
+- Verify race creation, controls, courses, category assignments, entries,
+  start lists, SPORTident downloads, finish tickets, splits, places and public
+  results on actual devices. Include a race with two Score-O durations.
 - Preserve the required course order, including repeated visits to the same
   control and shared controls across different courses. Validate missing,
   out-of-order, duplicate, and extra punches without applying radio-specific
@@ -663,10 +760,10 @@ mid-term goal on Android and desktop.
 
 #### Additional Foot Orienteering Formats
 
-- Support individual foot Sprint as an ordered course with its own format
+- Verify individual foot Sprint as an ordered course with its own format
   identifier. Keep Sprint A and Sprint B distinct when one participant runs
   both. Never apply radio Sprint loop, band or transmitter rules to foot Sprint.
-- Add Score-O with unordered controls, point values, time limits, configurable
+- Field-test Score-O with unordered controls, point values, time limits, configurable
   overtime penalties and ties. Test two durations in the same event, mass starts,
   repeat punches and invalid controls. Verify scores through readout, corrections,
   results, print and export on both platforms.

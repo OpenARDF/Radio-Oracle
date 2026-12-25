@@ -64,7 +64,8 @@ data class EventCategoryDetails(
                         gender = category.gender,
                         lengthMetersText = category.lengthMeters.toString(),
                         climbMetersText = category.climbMeters.toString(),
-                        raceTypeLabel = raceType.toDisplayLabel(),
+                        // Distinguish foot Sprint and scored categories without changing legacy labels.
+                        raceTypeLabel = category.format?.title ?: raceType.toDisplayLabel(),
                         raceBandLabel = category.effectiveRaceBand(raceData.race).toDisplayLabel(),
                         timeLimitText = DurationFormatter.secondsToFormattedString(
                             category.effectiveTimeLimitSeconds(raceData.race),

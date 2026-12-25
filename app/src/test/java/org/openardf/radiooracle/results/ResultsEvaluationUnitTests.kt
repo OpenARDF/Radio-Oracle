@@ -46,6 +46,12 @@ import org.openardf.radiooracle.backend.sportident.SIConstants
 import org.openardf.radiooracle.backend.sportident.SITime
 import org.openardf.radiooracle.shared.sportident.SportIdentRunTimingStatus
 import org.junit.Assert.assertEquals
+import org.openardf.radiooracle.backend.shared.toEventCategory
+import org.openardf.radiooracle.backend.shared.toEventResult
+import org.openardf.radiooracle.backend.shared.toRoomCategory
+import org.openardf.radiooracle.shared.event.CourseFormat
+import org.openardf.radiooracle.shared.event.ScoreRules
+import org.openardf.radiooracle.shared.event.ScoreBreakdown
 import org.junit.Test
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
@@ -60,6 +66,29 @@ import java.util.UUID
  * TODO: Add more random data
  */
 class ResultsEvaluationUnitTests {
+
+    @Test
+    fun scoreOMassStartUsesCourseDurationOnAndroid() = runTest {
+        val race = Race().copy(raceType = RaceType.ORIENTEERING, startDateTime = LocalDateTime.of(2026, 9, 6, 10, 0),
+            timeLimit = Duration.ofSeconds(600))
+        val course = Category("Score").copy(raceId = race.id).toEventCategory().copy(
+            format = CourseFormat.SCORE_O, scoreValues = mapOf(31 to 40), scoreRules = ScoreRules(600, 5, massStart = true))
+        val category = course.toRoomCategory()
+        val processor = mock<DataProcessor>()
+        whenever(processor.getControlPointsByCategory(category.id)).thenReturn(
+            listOf(ControlPoint(UUID.randomUUID(), category.id, 31, ControlPointType.CONTROL, 1)))
+        whenever(processor.getControlPointAliasesByCategory(category.id)).thenReturn(emptyList())
+        val result = Result().copy(raceId = race.id, startTime = SITime(36010L), finishTime = SITime(36601L))
+        val punches = arrayListOf(Punch().copy(raceId = race.id, siCode = 31, punchType = SIRecordType.CONTROL,
+            siTime = SITime(36300L)))
+        ResultsProcessor.calculateResult(result, category, punches, null, race, processor)
+        // One second late is one started interval, not an over-time disqualification.
+        assertEquals(ResultStatus.OK, result.resultStatus)
+        assertEquals(36010L, punches.first().origSiTime.getSeconds())
+        assertEquals(601L, result.runTime.seconds)
+        assertEquals(ScoreBreakdown(40, 5, 35), result.toEventResult().score)
+        assertEquals(course.scoreRules, category.toEventCategory().scoreRules)
+    }
 
     @Test
     fun rejectsReadoutTimingWithFinishBeforeStart() {

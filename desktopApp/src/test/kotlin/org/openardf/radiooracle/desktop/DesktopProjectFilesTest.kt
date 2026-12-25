@@ -60,6 +60,9 @@ import org.openardf.radiooracle.shared.event.EventSeriesFile
 import org.openardf.radiooracle.shared.event.EventSeriesLink
 import org.openardf.radiooracle.shared.files.IofXmlSchemaResource
 import org.openardf.radiooracle.shared.files.IofXmlValidator
+import org.openardf.radiooracle.shared.publicresults.PublicResultsCourseSelection
+import org.openardf.radiooracle.shared.publicresults.PublicResultsRaceRenderRequest
+import org.openardf.radiooracle.shared.publicresults.PublicResultsSiteRenderer
 import org.openardf.radiooracle.shared.event.PublicResultsPublication
 import java.nio.file.Files
 import java.nio.file.Path
@@ -531,6 +534,24 @@ class DesktopProjectFilesTest {
     }
 
     @Test
+    fun desktopWritesSameFilesAsAndroidRenderer() {
+        val project = EventProjectFile(raceData = raceDataWithAwardReadout())
+        val instant = java.time.Instant.parse("2026-05-31T10:00:00Z")
+        val rendered = PublicResultsSiteRenderer.renderRace(PublicResultsRaceRenderRequest(project), instant.toString(), "test")
+        val paths = DesktopPublicResultSiteExports.export(
+            Files.createTempDirectory("public-results-parity"), project, appVersion = "test", generatedAt = instant
+        )
+        // Include every download and script so desktop cannot silently add an organizer-only export.
+        val files = Files.walk(paths.eventDirectory).use { entries ->
+            entries.filter { Files.isRegularFile(it) }.map { paths.eventDirectory.relativize(it).toFile().invariantSeparatorsPath }.toList()
+        }
+        assertEquals(rendered.files.keys, files.toSet())
+        rendered.files.forEach { (path, expected) ->
+            assertTrue(path, Files.readAllBytes(paths.eventDirectory.resolve(path)).contentEquals(expected))
+        }
+    }
+
+    @Test
     fun exportsPublicResultsSiteDirectory() {
         val directory = Files.createTempDirectory("rom-desktop-public-results-site")
 
@@ -561,22 +582,20 @@ class DesktopProjectFilesTest {
         assertTrue(rootIndex.contains("OpenARDF Results"))
         assertTrue(rootIndex.contains("""href="2026-05-31-desktop-file-race/""""))
         assertTrue(index.contains("Desktop File Race"))
-        assertTrue(index.contains("""href="../">All published preliminary results</a>"""))
+        assertTrue(index.contains("""href="../">All published results</a>"""))
         assertFalse(index.contains("Unofficial"))
         assertFalse(rootIndex.contains("unofficial"))
         assertTrue(index.contains("downloads/final-results.json"))
         assertTrue(index.contains("downloads/split-results.pdf"))
         assertTrue(index.contains("downloads/split-results.csv"))
         val siteJs = Files.readString(paths.eventDirectory.resolve("assets").resolve("site.js"))
-        assertTrue(siteJs.contains("data/public-results.json"))
-        assertTrue(siteJs.contains("data-split-target"))
-        assertTrue(siteJs.contains("Tap for splits"))
-        assertTrue(siteJs.contains("<small class=\"route-length\">"))
-        assertTrue(siteJs.indexOf("<small class=\"route-length\">") < siteJs.indexOf("<small class=\"expand-hint\">"))
+        // Standings and details remain readable before the script enhances the page.
+        assertTrue(index.contains("RUNNER Alice") && index.contains("aria-controls="))
+        assertTrue(siteJs.contains("aria-expanded") && siteJs.contains("input"))
         val routeCss = Files.readString(paths.eventDirectory.resolve("assets/site.css"))
-        assertTrue(routeCss.contains(".route-length{display:block;"))
-        assertTrue(siteJs.contains("<th>From</th><th>Control</th>"))
-        assertTrue(siteJs.contains("result.bib"))
+        assertTrue(routeCss.contains(".route-length{display:block;white-space:normal}"))
+        assertTrue(index.contains("From</th>") && index.contains("Control</th>"))
+        assertTrue(index.contains("Bib 1"))
         assertTrue(publicJson.contains("\"name\": \"Desktop File Race\""))
         assertTrue(publicJson.contains("\"competitor\": \"RUNNER Alice\""))
         assertTrue(publicJson.contains("\"runtime\": \"00:20:00\""))
@@ -618,13 +637,10 @@ class DesktopProjectFilesTest {
         val index = Files.readString(paths.indexHtml)
         val publicJson = Files.readString(paths.publicResultsJson)
         val finalJson = Files.readString(paths.finalResultsJson)
-        val siteJs = Files.readString(paths.eventDirectory.resolve("assets").resolve("site.js"))
-
         assertTrue(index.contains("awards-panel"))
-        assertTrue(index.contains("Radio-Oracle preliminary results"))
-        assertTrue(index.contains("""href="../">All published preliminary results</a>"""))
-        assertTrue(index.contains("<h2>Preliminary Results</h2>"))
-        assertTrue(siteJs.contains("renderAwards"))
+        assertTrue(index.contains("Preliminary Results"))
+        assertTrue(index.contains("""href="../">All published results</a>"""))
+        assertTrue(index.contains("National awards") && index.contains("Award place"))
         assertTrue(publicJson.contains("\"publicationNotice\": \"$PRELIMINARY_RESULT_NOTICE\""))
         assertTrue(publicJson.contains("\"usaAwards\":"))
         assertTrue(publicJson.contains("\"medal\": \"Gold\""))
@@ -665,9 +681,9 @@ class DesktopProjectFilesTest {
         val index = Files.readString(paths.indexHtml)
         val manifest = Files.readString(paths.publicResultsJson)
         val siteJs = Files.readString(paths.eventDirectory.resolve("assets").resolve("series-site.js"))
-        assertTrue(siteJs.contains("<small class=\"route-length\">"))
-        assertTrue(siteJs.indexOf("<small class=\"route-length\">") < siteJs.indexOf("<small class=\"expand-hint\">"))
-        assertTrue(Files.readString(paths.eventDirectory.resolve("assets/site.css")).contains(".route-length{display:block;"))
+        assertTrue(siteJs.contains("aria-expanded"))
+        assertTrue(Files.readString(paths.eventDirectory.resolve("assets/site.css"))
+            .contains(".route-length{display:block;white-space:normal}"))
         assertEquals("2026-05-31-summer-series-series", paths.eventPath)
         assertTrue(index.contains("Summer Series"))
         assertTrue(index.contains("series-races"))
@@ -677,11 +693,10 @@ class DesktopProjectFilesTest {
         assertTrue(manifest.contains("\"resultCount\":0"))
         assertTrue(manifest.contains("\"unofficialResults\":true"))
         assertTrue(index.contains("Preliminary Results"))
-        assertTrue(siteJs.contains("resultsLabel} Coming Soon"))
-        assertTrue(siteJs.contains("Return after this race begins for"))
-        assertTrue(siteJs.contains("courseGraphicsHtml(race)"))
-        assertTrue(siteJs.indexOf("courseGraphicsHtml(race)") < siteJs.indexOf("race-results"))
-        assertTrue(siteJs.contains("Promise.all(manifest.races"))
+        assertTrue(index.contains("Preliminary Results Coming Soon"))
+        assertTrue(index.contains("Return after this race begins for"))
+        assertTrue(index.contains("Desktop File Race") && index.contains("Second Series Race"))
+        assertTrue(index.contains("RUNNER Alice") && index.contains("Filter results"))
         val siteCss = Files.readString(paths.eventDirectory.resolve("assets").resolve("site.css"))
         assertTrue(siteCss.contains("max-width:700px"))
         assertTrue(Files.readString(paths.rootIndexHtml).contains("Summer Series"))
@@ -721,10 +736,10 @@ class DesktopProjectFilesTest {
         assertTrue(manifest.contains("\"unofficialResults\":true"))
         assertTrue(eventData.contains("\"resultCount\": 0"))
         assertTrue(seriesIndex.contains("Championship Week"))
-        assertTrue(seriesIndex.contains("Radio-Oracle Race Series preliminary results"))
-        assertTrue(seriesIndex.contains("All published preliminary results"))
+        assertTrue(seriesIndex.contains("Race Series") && seriesIndex.contains("Preliminary Results"))
+        assertTrue(seriesIndex.contains("All published results"))
         assertTrue(eventIndex.contains("<h2>Preliminary Results Coming Soon</h2>"))
-        assertTrue(eventIndex.contains("All published preliminary results"))
+        assertTrue(eventIndex.contains("All published results"))
         assertTrue(rootIndex.contains("Preliminary Results Coming Soon"))
         assertFalse(
             Files.exists(
@@ -857,13 +872,10 @@ class DesktopProjectFilesTest {
             )
         )
 
-        val courses = publicResultCoursesForGraphics(
-            DesktopPublicResultSeriesRace(
-                projectFile = projectFile,
-                protectedCourseInfoByCategoryId = mapOf(
-                    firstCategoryData.category.id to ProtectedCourseInfo(sourceName = "course-one.kml", route = listOf(ProtectedCourseRoutePoint(40.0, -75.0), ProtectedCourseRoutePoint(40.01, -75.0))),
-                    secondCategory.id to ProtectedCourseInfo(sourceName = "course-two.kml", route = listOf(ProtectedCourseRoutePoint(40.0, -75.0), ProtectedCourseRoutePoint(40.02, -75.0)))
-                )
+        val courses = PublicResultsCourseSelection.resolve(
+            projectFile.raceData, mapOf(
+                firstCategoryData.category.id to ProtectedCourseInfo(sourceName = "course-one.kml", route = listOf(ProtectedCourseRoutePoint(40.0, -75.0), ProtectedCourseRoutePoint(40.01, -75.0))),
+                secondCategory.id to ProtectedCourseInfo(sourceName = "course-two.kml", route = listOf(ProtectedCourseRoutePoint(40.0, -75.0), ProtectedCourseRoutePoint(40.02, -75.0)))
             )
         )
 
@@ -957,7 +969,8 @@ class DesktopProjectFilesTest {
         val raceData = raceDataWithReadout()
         val activeCategory = raceData.categories.single()
         val mappingCategoryId = "course-mapping-m21"
-        val protectedInfo = ProtectedCourseInfo(sourceName = "mapped-m21.kml")
+        val protectedInfo = ProtectedCourseInfo(sourceName = "mapped-m21.kml",
+            route = listOf(ProtectedCourseRoutePoint(40.0, -75.0), ProtectedCourseRoutePoint(40.01, -75.0)))
         val password = "mapping-password"
         val projectFile = EventProjectFile(
             raceData = raceData.copy(
@@ -982,12 +995,8 @@ class DesktopProjectFilesTest {
         assertEquals(protectedInfo, decryptedCourseInfo.getValue(mappingCategoryId))
         assertEquals(
             protectedInfo,
-            protectedCourseInfoForResultCategory(
-                projectFile = projectFile,
-                protectedCourseInfoByCategoryId = decryptedCourseInfo,
-                resultCategoryId = activeCategory.category.id,
-                resultCategoryName = activeCategory.category.name
-            )
+            PublicResultsCourseSelection.resolve(projectFile.raceData, decryptedCourseInfo)
+                .single { it.categoryId == activeCategory.category.id }.courseInfo
         )
     }
 

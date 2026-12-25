@@ -954,4 +954,11 @@
     <string name="results_omit_mispunches">Omit mispunches (controls outside every course in this race)</string>
     <string name="results_export_race_missing">The selected race no longer exists.</string>
     <string name="results_omit_mispunches_for_race">Omit mispunches for %1$s (controls outside every course in that race)</string>
+    <string name="foot_format">Course format</string>
+    <string name="score_values">Station points (31=10 32=20)</string>
+    <string name="score_duration">Time limit (minutes or mm:ss)</string>
+    <string name="score_deduction">Points deducted per started interval</string>
+    <string name="score_interval">Overtime interval (seconds)</string>
+    <string name="score_mass">Use scheduled event start for everyone</string>
+    <string name="score_ties">Break points ties by elapsed time</string>
 </resources>

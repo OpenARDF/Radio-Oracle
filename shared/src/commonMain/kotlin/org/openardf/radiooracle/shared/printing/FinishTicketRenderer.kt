@@ -60,7 +60,8 @@ object FinishTicketRenderer {
         val categoryName = competitor?.category?.name ?: "?"
         val siNumber = "SI: ${result.siNumber ?: "?"}"
         val bibNumber = competitor?.competitor?.bibNumber?.takeIf { it.isNotBlank() }
-        val score = "Score: ${result.points}"
+        // Score-O shows the deduction and net separately, including a net of zero.
+        val score = result.score?.display()?.replace(" · ", "\n[R]") ?: "Score: ${result.points}"
         val status = "Status: ${result.resultStatus.toResultStatusCode()}"
         val protectedCourseInfo = competitor?.category?.id?.let { categoryId ->
             protectedCourseInfoByCategoryId?.get(categoryId)

@@ -31,8 +31,13 @@ import org.openardf.radiooracle.shared.event.EventCategoryCompetitorSync
 import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
 import org.openardf.radiooracle.shared.event.StandardCategoryRules
 
+import org.openardf.radiooracle.shared.event.FootCourseForm
+
 internal sealed interface DesktopCategoryListEdit {
     data class Add(val name: String) : DesktopCategoryListEdit
+
+    // Use the normal category edit transaction so undo and unsaved status remain consistent.
+    data class Scoring(val categoryId: String, val form: FootCourseForm) : DesktopCategoryListEdit
 
     data class Sync(
         val missingCategoryIds: Set<String>,
@@ -121,6 +126,11 @@ object DesktopCategoryActions {
         categoryIdFactory: () -> String,
         controlPointIdFactory: (Int) -> String
     ): DesktopCategoryListEditResult = when (edit) {
+        is DesktopCategoryListEdit.Scoring -> DesktopCategoryListEditResult(
+            EventProjectEditor.configureFootCourse(projectFile, edit.categoryId, edit.form),
+            protectedCourseInfoByCategoryId, protectedIdealOrderByCategoryId,
+            "Unsaved scoring changes. Recalculate existing local results before publication."
+        )
         is DesktopCategoryListEdit.Add -> addCategory(
             projectFile = projectFile,
             categoryId = categoryIdFactory(),

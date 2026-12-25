@@ -24,6 +24,14 @@
 
 package org.openardf.radiooracle.shared.publicresults
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.openardf.radiooracle.shared.files.FinalResultJsonExports
+import org.openardf.radiooracle.shared.files.HtmlResultExports
+import org.openardf.radiooracle.shared.files.SplitResultExports
+import org.openardf.radiooracle.shared.files.SplitResultPdfExports
 import org.openardf.radiooracle.shared.domain.PunchStatus
 import org.openardf.radiooracle.shared.domain.RaceBand
 import org.openardf.radiooracle.shared.domain.RaceLevel
@@ -46,6 +54,16 @@ import org.openardf.radiooracle.shared.event.ProtectedCourseControlPoint
 import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
 import org.openardf.radiooracle.shared.event.ProtectedCourseRoutePoint
 import org.openardf.radiooracle.shared.event.PublicResultsPublicationStatus
+import org.openardf.radiooracle.shared.domain.ControlPointType
+import org.openardf.radiooracle.shared.event.EventControl
+import org.openardf.radiooracle.shared.event.EventControlPoint
+import org.openardf.radiooracle.shared.event.ProtectedCourseObjectPoint
+import org.openardf.radiooracle.shared.event.ProtectedCourseObjectType
+import org.openardf.radiooracle.shared.event.CourseFormat
+import org.openardf.radiooracle.shared.event.EventProjectEditor
+import org.openardf.radiooracle.shared.event.ScoreBreakdown
+import org.openardf.radiooracle.shared.files.IofXmlImports
+import org.openardf.radiooracle.shared.files.IofXmlSchemaResource
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -54,6 +72,359 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class PublicResultsSupportTest {
+    @Test
+    fun publicFilesExcludePrivateFieldsAndRegistrationsWithoutResults() {
+        val base = raceData(RaceLevel.NATIONAL, true)
+        val row = base.competitorData.single()
+        val entrant = row.competitorCategory.competitor.copy(
+            index = "privatePerson", birthYear = 1983, email = "private@example.org",
+            cellPhone = "555-0109", callSign = "PRIVATE99", usaChampEligible = true
+        )
+        val waiting = entrant.copy(id = "waiting", firstName = "PendingName", bibNumber = "102")
+        val race = base.copy(
+            competitorData = listOf(
+                row.copy(competitorCategory = row.competitorCategory.copy(competitor = entrant)),
+                row.copy(competitorCategory = row.competitorCategory.copy(competitor = waiting), readoutData = null)
+            ),
+            categories = listOf(base.categories.single().copy(competitors = listOf(entrant, waiting)))
+        )
+        val files = renderForWeb(race).files
+        // Check every copy, including downloads with no link in the visible standings.
+        val privateValues = listOf("privatePerson", "1983", "private@example.org", "555-0109",
+            "PRIVATE99", "123456", "pendingname", "si_number", "competitor_id", "person_id", "usa_champ_eligible")
+        files.forEach { (path, bytes) ->
+            val text = bytes.decodeToString()
+            privateValues.forEach { value -> assertFalse(text.contains(value, ignoreCase = true), "$path exposed $value") }
+        }
+        assertTrue(files.getValue("downloads/iof-result-list.xml").decodeToString().contains("Alice"))
+        assertTrue(FinalResultJsonExports.results(race).contains(entrant.email))
+        assertTrue(FinalResultJsonExports.results(race).contains("PendingName"))
+        assertFalse(PublicResultsPublicationRules.review(race, PublicResultsPublicationStatus.OFFICIAL).isReady)
+        val empty = renderForWeb(raceData(RaceLevel.PRACTICE, false)).files
+        assertFalse(empty.values.any { it.decodeToString().contains("Alice") })
+        assertFalse(empty.keys.any { it.startsWith("downloads/") })
+    }
+
+    @Test
+    fun unknownNetNeverBecomesZeroInAwardsOrLegacyPublicDownloads() {
+        val event = raceData(RaceLevel.NATIONAL, true)
+        val row = event.competitorData.single()
+        val entry = row.competitorCategory
+        val readout = requireNotNull(row.readoutData)
+        fun render(net: Int?) = renderForWeb(event.copy(competitorData = listOf(row.copy(
+            competitorCategory = entry.copy(competitor = entry.competitor.copy(usaChampEligible = true)),
+            readoutData = readout.copy(result = readout.result.copy(points = 0, score = ScoreBreakdown(10, null, net),
+                sourcePosition = 1))))))
+        val unknown = render(null)
+        val zero = render(0)
+        assertEquals("", unknown.publication.awards.usaAwards.single().winners.single().points)
+        assertEquals("0", zero.publication.awards.usaAwards.single().winners.single().points)
+        for (file in listOf("downloads/live-results.json", "downloads/final-results.json")) {
+            assertFalse("punch_count" in unknown.files.getValue(file).decodeToString())
+            assertTrue("\"punch_count\": 0" in zero.files.getValue(file).decodeToString())
+        }
+    }
+
+    @Test
+    fun publicReportsOmitPrivateColumnsButOrganizerCopiesRetainThem() {
+        val race = raceData(RaceLevel.NATIONAL, true)
+        val files = renderForWeb(race).files
+        val csv = files.getValue("downloads/split-results.csv").decodeToString()
+        assertFalse(csv.contains("Person ID") || csv.contains(",SI,"))
+        assertTrue(csv.contains("SI Code")) // Station codes are public, personal chip numbers are not.
+        assertFalse(files.getValue("downloads/printable-results.html").decodeToString().contains("Person ID"))
+        assertFalse(files.getValue("downloads/split-results.pdf").decodeToString().contains("(SI)"))
+        assertTrue(HtmlResultExports.results(race).contains("Person ID"))
+        assertTrue(SplitResultExports.csv(race).contains("123456"))
+        assertTrue(SplitResultPdfExports.pdf(race).decodeToString().contains("123456"))
+    }
+
+    @Test
+    fun expandedRadioSplitsUseCompactTimesAndPreserveDownloadPrecision() {
+        val race = raceData(RaceLevel.PRACTICE, true)
+        val files = renderForWeb(race).files
+        val page = files.getValue("index.html").decodeToString()
+        assertTrue(page.contains("<caption>Splits for RUNNER Alice</caption>"))
+        assertTrue(page.contains("Leg time</th>") && page.contains(">10:00</td>"))
+        assertTrue(files.getValue("data/public-results.json").decodeToString().contains("\"legTime\": \"00:10:00\""))
+    }
+
+    @Test
+    fun searchablePagesIncludeReadableStandingsAndPluginPublication() {
+        val race = raceData(RaceLevel.PRACTICE, true)
+        val rendered = renderForWeb(race.copy(race = race.race.copy(name = "<Test & Race>")))
+        val files = rendered.files
+        val page = files.getValue("index.html").decodeToString()
+        assertTrue(page.contains("Filter results") && page.contains("Clear filter"))
+        assertTrue(page.contains("&lt;Test &amp; Race&gt;"))
+        assertTrue(page.contains("RUNNER Alice") && page.contains("Leg place"))
+        assertTrue(page.contains("aria-controls=") && page.contains("Published results"))
+        assertTrue(files.containsKey("assets/site.js") && files.containsKey("assets/site.css"))
+        val publication = Json.parseToJsonElement(files.getValue("data/public-results.json").decodeToString()).jsonObject
+        assertEquals("<Test & Race>", publication.getValue("event").jsonObject.getValue("name").jsonPrimitive.content)
+        val category = publication.getValue("categories").jsonArray.single().jsonObject
+        val result = category.getValue("results").jsonArray.single().jsonObject
+        assertEquals("RUNNER Alice", result.getValue("competitor").jsonPrimitive.content)
+        assertEquals("Start", result.getValue("splits").jsonArray.first().jsonObject.getValue("from").jsonPrimitive.content)
+        val series = PublicResultsSiteRenderer.renderSeries("id", "Weekend", listOf(rendered), "2026-07-27T12:00:00Z")
+        val seriesPage = series.files.getValue("index.html").decodeToString()
+        assertTrue(seriesPage.contains("RUNNER Alice") && seriesPage.contains("Clear filter"))
+        assertTrue(seriesPage.contains("../${rendered.path}/downloads/split-results.pdf"))
+    }
+
+    private fun visits(type: RaceType, codes: List<Int>, vararg times: List<Long>): EventRaceData {
+        val base = raceData(RaceLevel.PRACTICE, true)
+        val controls = codes.distinct().map { code ->
+            val beacon = code == 99
+            EventControl("c$code", "race", if (beacon) "M" else "$code", code,
+                if (beacon) ControlPointType.BEACON else ControlPointType.CONTROL)
+        }
+        val category = base.categories.single().copy(controlPoints = codes.mapIndexed { i, code ->
+            EventControlPoint("v$i", "category", code, controls.single { it.siCode == code }.type, i + 1, "c$code")
+        })
+        val rows = times.mapIndexed { i, legs ->
+            val row = base.competitorData.single()
+            val person = row.competitorCategory.competitor.copy(id = "p$i", firstName = "Test$i", bibNumber = "$i")
+            val result = readout().result.copy(id = "r$i", competitorId = person.id, runTimeSeconds = legs.sum(),
+                finishTimeSeconds = 36000 + legs.sum(), points = codes.size)
+            val punches = legs.mapIndexed { j, seconds ->
+                val pu = readout().punches.single().punch
+                EventAliasPunch(pu.copy(id = "p$i-$j", order = j + 1, resultId = result.id, splitSeconds = seconds,
+                    siCode = codes.getOrNull(j) ?: 0, siTimeSeconds = 36000 + legs.take(j + 1).sum(),
+                    punchType = if (j == codes.size) SIRecordType.FINISH else SIRecordType.CONTROL), null)
+            }
+            EventCompetitorData(EventCompetitorCategory(person, category.category), EventReadoutData(result, punches))
+        }
+        return base.copy(race = base.race.copy(raceType = type), controls = controls,
+            categories = listOf(category.copy(competitors = rows.map { it.competitorCategory.competitor })), competitorData = rows)
+    }
+
+    @Test
+    fun fixedVisitsCompareByOccurrenceAndIncludeFinish() {
+        val race = visits(RaceType.ORIENTEERING, listOf(31, 32, 31, 32),
+            listOf(20, 30, 30, 10, 20), listOf(25, 10, 35, 30, 15))
+        val site = renderForWeb(race)
+        // Keep a synthetic browser fixture for exercising the exact published assets.
+        writeFixture(site, "ordered")
+        val page = site.files.getValue("index.html").decodeToString()
+        assertTrue(">Behind<" in page && "+0:05" in page)
+        assertTrue("Ideal time" in page && "1:25" in page && "Hide cumulative times" in page)
+        assertTrue("4 (32)" in page && "data-leg=" in page && "data-order=\"31,32,31,32\"" in page)
+        assertTrue("Compare leg times" in site.files.getValue("assets/site.js").decodeToString())
+    }
+
+    @Test
+    fun repeatedVisitsAreIndividualControlsInPublicXml() {
+        val race = visits(RaceType.ORIENTEERING, listOf(31, 32, 31, 32), listOf(20, 30, 30, 10, 20))
+        val xml = renderForWeb(race).files.getValue("downloads/iof-result-list.xml").decodeToString()
+        assertFalse("Additional" in xml || "Missing" in xml)
+        assertEquals(4, xml.split("<SplitTime").size - 1)
+    }
+
+    @Test
+    fun sharedSprintStationUsesOccurrenceAndKeepsTheStoredLabels() {
+        val race = visits(RaceType.SPRINT, listOf(31, 99, 41, 99), listOf(20, 30, 30, 10, 20))
+        val runner = renderForWeb(race).publication.categories.single().results.single()
+        assertEquals("31, Sp, 41, B", runner.punches)
+        assertEquals(listOf("Sp", "B"), listOf(runner.splits[1].control, runner.splits[3].control))
+        assertEquals("Sp", runner.splits[2].from)
+        assertEquals("M", race.controls.single { it.siCode == 99 }.label)
+    }
+
+    @Test
+    fun radioRouteOmitsExtraFoxesButTheExpandedSplitsRetainThem() {
+        val race = visits(RaceType.CLASSIC, listOf(31, 32, 32, 999, 99), listOf(20, 30, 5, 10, 10, 20))
+        val row = race.competitorData.single()
+        val data = requireNotNull(row.readoutData)
+        val statuses = listOf(PunchStatus.VALID, PunchStatus.VALID, PunchStatus.DUPLICATE,
+            PunchStatus.UNKNOWN, PunchStatus.VALID, PunchStatus.VALID)
+        val punches = data.punches.mapIndexed { i, entry -> entry.copy(punch = entry.punch.copy(punchStatus = statuses[i])) }
+        val site = renderForWeb(race.copy(competitorData = listOf(row.copy(readoutData = data.copy(punches = punches)))))
+        val runner = site.publication.categories.single().results.single()
+        assertEquals("31, 32, B", runner.punches)
+        assertEquals(listOf("OK", "OK", "DP", "AP", "OK", "OK"), runner.splits.map { it.status })
+    }
+
+    @Test
+    fun wrongLoopPunchRemainsInRouteWithoutAComparison() {
+        val race = visits(RaceType.SPRINT, listOf(31, 41, 99, 41, 99), listOf(20, 5, 30, 30, 10, 20))
+        val runner = renderForWeb(race).publication.categories.single().results.single()
+        assertEquals("31, 41, Sp, 41, B", runner.punches)
+        assertEquals("Wrong loop", runner.splits[1].status)
+        assertEquals("", runner.splits[1].legPlace)
+        assertEquals("Fast", runner.splits[3].loop)
+    }
+
+    @Test
+    fun mixedCourseHeadingsAndScoresStayWithTheirOwnCategory() {
+        val base = visits(RaceType.ORIENTEERING, listOf(31, 32), listOf(10, 20, 30))
+        // Read the optional interchange fields exactly as a Race File would supply them.
+        val json = Json { ignoreUnknownKeys = true }
+        val courses = listOf("FOOT_SPRINT", "SCORE_O").mapIndexed { i, format ->
+            val cat = base.categories.single()
+            val copy = cat.category.copy(id = "c$i", name = "Course $i")
+            val text = json.encodeToString(EventCategory.serializer(), copy)
+            cat.copy(category = json.decodeFromString<EventCategory>(text.dropLast(1) + ""","format":"$format"}"""))
+        }
+        val rows = courses.mapIndexed { i, course ->
+            val row = base.competitorData.single()
+            val person = row.competitorCategory.competitor.copy(id = "person$i", categoryId = course.category.id)
+            val data = requireNotNull(row.readoutData)
+            val copy = data.result.copy(id = "result$i", competitorId = person.id, categoryId = course.category.id)
+            val text = json.encodeToString(EventResult.serializer(), copy)
+            val result = if (i == 0) copy else json.decodeFromString<EventResult>(text.dropLast(1) +
+                ""","score":{"gross":70,"penalty":10,"net":60}}""")
+            EventCompetitorData(EventCompetitorCategory(person, course.category), data.copy(result = result))
+        }
+        val page = renderForWeb(base.copy(categories = courses, competitorData = rows)).files.getValue("index.html").decodeToString()
+        assertTrue("Orienteering Sprint" in page && "Orienteering Score-O" in page)
+        assertTrue("Net 60" in page && "Points 70" in page && "Penalty 10" in page && ">31, 32<" in page)
+    }
+
+    // A compact, entirely synthetic course keeps the preview usable without reference files.
+    private fun exampleGeometry(race: EventRaceData): ProtectedCourseInfo {
+        val start = ProtectedCourseObjectPoint("start", "Start", ProtectedCourseObjectType.START, 35.750, -78.703)
+        val finish = ProtectedCourseObjectPoint("finish", "Finish", ProtectedCourseObjectType.FINISH, 35.752, -78.695)
+        val controls = race.controls.map { control ->
+            val (lat, lon) = when (control.siCode) {
+                31 -> 35.757 to -78.702
+                99 -> 35.754 to -78.696
+                else -> 35.756 to -78.691
+            }
+            ProtectedCourseControlPoint(control.id, control.label, lat, lon, control.type)
+        }
+        val objects = listOf(start) + controls.map { point ->
+            val type = if (point.type == ControlPointType.BEACON) ProtectedCourseObjectType.BEACON else ProtectedCourseObjectType.CONTROL
+            ProtectedCourseObjectPoint(point.controlId, point.label, type, point.latitude, point.longitude)
+        } + finish
+        val route = race.categories.single().controlPoints.map { visit -> objects.single { it.id == visit.controlId } }
+        return ProtectedCourseInfo(sourceName = "Example", courseObjects = objects, controlPoints = controls,
+            route = (listOf(start) + route + finish).map { ProtectedCourseRoutePoint(it.latitude, it.longitude) })
+    }
+
+    @Test
+    fun crowdedControlsRetainTheirValuesAndSeparateLabels() {
+        val course = protectedCourse().copy(controlPoints = (31..45).map {
+            ProtectedCourseControlPoint("c$it", "$it (10)", 35.755, -78.695 + (it - 38) * 0.00007)
+        })
+        val svg = CourseDiagramSvg.render("Cluster", course)
+        val labels = Regex("""class="course-label" x="([0-9.]+)" y="([0-9.]+)" """).findAll(svg).map {
+            it.groupValues[1].toDouble() to it.groupValues[2].toDouble()
+        }.toList()
+        assertEquals(15, labels.size)
+        labels.forEachIndexed { i, (x, y) ->
+            assertTrue(">${31+i} (10)<" in svg)
+            assertFalse(labels.take(i).any { (otherX, otherY) ->
+                kotlin.math.abs(x - otherX) < 60 && kotlin.math.abs(y - otherY) < 20
+            })
+        }
+    }
+
+    @Test
+    fun publishSixFormatsAndCheckOptionalAnonymizedReferenceEvents() {
+        val formats = listOf(CourseFormat.FOOT_CLASSIC, CourseFormat.FOOT_SPRINT, CourseFormat.SCORE_O,
+            CourseFormat.RADIO_CLASSIC, CourseFormat.FOXORING, CourseFormat.RADIO_SPRINT)
+        val at = "2026-07-27T12:00:00Z"
+        val events = formats.map { format ->
+            val codes = when {
+                format.ordered -> listOf(31, 32, 31)
+                format == CourseFormat.RADIO_SPRINT -> listOf(31, 99, 41, 99)
+                format.radio -> listOf(31, 32, 99)
+                else -> listOf(32, 31)
+            }
+            val base = visits(format.family, codes, List(codes.size + 1) { 100L }, List(codes.size + 1) { 110L })
+            val course = base.categories.single()
+            val category = course.category.copy(name = "Open", format = format,
+                scoreValues = if (format == CourseFormat.SCORE_O) mapOf(31 to 20, 32 to 50) else emptyMap())
+            val rows = base.competitorData.mapIndexed { index, row ->
+                val data = requireNotNull(row.readoutData)
+                val score = if (format == CourseFormat.SCORE_O) ScoreBreakdown(70, 5 * index, 70 - 5 * index) else null
+                row.copy(competitorCategory = row.competitorCategory.copy(category = category),
+                    readoutData = data.copy(result = data.result.copy(score = score, points = score?.net ?: 2)))
+            }
+            val race = base.copy(race = base.race.copy(name = format.title, id = format.name),
+                categories = listOf(course.copy(category = category)), competitorData = rows)
+            val request = PublicResultsRaceRenderRequest(EventProjectFile(raceData = race), mapOf("category" to exampleGeometry(race)))
+            PublicResultsSiteRenderer.renderRace(request, at, "test").also { event ->
+                assertEquals(format, event.publication.categories.single().format)
+                val route = event.files.getValue("course-graphics/route-1-1.svg").decodeToString()
+                if (format == CourseFormat.RADIO_SPRINT) {
+                    assertTrue("Sp, B" in route)
+                    assertTrue("stroke-dasharray" in route && "Fast loop" in route)
+                }
+                if (format.radio) {
+                    val map = event.files.getValue("course-graphics/course-category.svg").decodeToString()
+                    assertTrue(">B<" in map && ">M<" !in map)
+                }
+                val xml = event.files.getValue("downloads/iof-result-list.xml").decodeToString()
+                IofXmlImports.validatedResultList(xml, IofXmlSchemaResource.loadBundledSchema())
+            }
+        }
+        val series = PublicResultsSiteRenderer.renderSeries("sample", "Six event formats", events, at)
+        val folder = java.io.File("build/reports/cloudflare/examples")
+        PublicResultsSiteWriter(folder) { }.writeSeries(series, at)
+        val html = series.files.getValue("index.html").decodeToString()
+        formats.forEach { assertTrue(it.title in html) }
+
+        // The plugin's public synthetic event pairs live outside Radio-Oracle. Never bundle them.
+        val source = System.getenv("RADIO_ORACLE_PLUGIN_FIXTURES") ?: return
+        for (name in listOf("eno-2m", "eno-score", "gray-owl")) checkReference(source, name)
+    }
+
+    private fun checkReference(source: String, name: String) {
+        val type = if (name == "eno-2m") RaceType.CLASSIC else RaceType.ORIENTEERING
+        val base = raceData(RaceLevel.PRACTICE, false)
+        val schema = IofXmlSchemaResource.loadBundledSchema()
+        val preview = IofXmlImports.validatedResultList(java.io.File(source, "$name-results.xml").readText(), schema).parsedData
+        val event = base.race.copy(raceType = type, name = requireNotNull(preview.eventName))
+        val courses = IofXmlImports.validatedCourseData(java.io.File(source, "$name-courses.xml").readText(), schema, event).parsedData
+        val people = preview.entries.mapIndexed { i, row ->
+            val course = courses.categories.single { it.category.name == row.className }
+            val runner = base.competitorData.single().competitorCategory.competitor.copy(id = "test$i", index = "",
+                categoryId = course.category.id, firstName = row.person.givenName, lastName = row.person.familyName,
+                bibNumber = "$i", siNumber = null)
+            EventCompetitorData(EventCompetitorCategory(runner, course.category), null)
+        }
+        val project = EventProjectFile(raceData = base.copy(race = event, categories = courses.categories,
+            controls = courses.controls, competitorData = people))
+        val imported = EventProjectEditor.importIofResultList(project, preview, { "r$it" }, { id, i, _ -> "$id-$i" })
+        val info = courses.categories.associate { it.category.id to requireNotNull(it.category.courseInfo) }
+        val site = PublicResultsSiteRenderer.renderRace(PublicResultsRaceRenderRequest(imported.projectFile, info),
+            "2026-12-12T15:00:00Z", "test")
+        writeFixture(site, name)
+        val groups = site.publication.categories
+        val rows = groups.flatMap { it.results }
+        assertEquals(preview.entries.size, rows.size)
+        assertTrue(rows.flatMap { it.splits }.none { it.legTime.contains("-") }, name)
+        when (name) {
+            "eno-2m" -> assertEquals(8, rows.size)
+            "eno-score" -> {
+                assertEquals(4750, rows.sumOf { requireNotNull(it.score?.gross) })
+                assertEquals(226, rows.sumOf { requireNotNull(it.score?.penalty) })
+                assertEquals(4524, rows.sumOf { requireNotNull(it.score?.net) })
+            }
+            else -> {
+                assertEquals(5, groups.count { it.format.ordered })
+                assertEquals(3, groups.count { it.format == CourseFormat.RADIO_CLASSIC })
+                assertEquals(1, groups.count { it.format == CourseFormat.RADIO_SPRINT })
+                assertEquals(listOf(3,4,4,5,10,10,10,10), groups.filter { it.format.radio }
+                    .flatMap { it.results }.map { it.points.toInt() }.sorted())
+            }
+        }
+    }
+
+    private fun writeFixture(site: RenderedPublicResultsRace, name: String) {
+        site.files.forEach { (path, bytes) ->
+            val file = java.io.File("build/reports/cloudflare/$name", path)
+            requireNotNull(file.parentFile).mkdirs()
+            file.writeBytes(bytes)
+        }
+    }
+
+    private fun renderForWeb(race: EventRaceData) = PublicResultsSiteRenderer.renderRace(
+        PublicResultsRaceRenderRequest(EventProjectFile(raceData = race)), "2026-07-27T12:00:00Z", "test"
+    )
+
     @Test
     fun protectedCourseCipherRoundTripsSharedDesktopAndroidFormat() {
         val course = protectedCourse()
@@ -123,6 +494,49 @@ class PublicResultsSupportTest {
 
         assertTrue(html.contains(">Preliminary Results Coming Soon<"))
         assertFalse(html.contains("Unofficial"))
+    }
+
+    @Test
+    fun diagramsUseRealVisitsWithoutConnectingAcrossMissingLocations() {
+        val race = visits(RaceType.ORIENTEERING, listOf(31, 32, 31, 32),
+            listOf(20, 30, 30, 10, 20), listOf(25, 10, 35, 30, 15))
+        val course = protectedCourse().copy(lengthMeters = 5000, climbMeters = 100,
+            controlPoints = listOf(ProtectedCourseControlPoint("c31", "31", 35.754, -78.696),
+                ProtectedCourseControlPoint("c32", "32", 35.756, -78.693)),
+            courseObjects = listOf(
+                ProtectedCourseObjectPoint("s", "Start", ProtectedCourseObjectType.START, 35.75, -78.70),
+                ProtectedCourseObjectPoint("f", "Finish", ProtectedCourseObjectType.FINISH, 35.76, -78.69)))
+        fun render(info: ProtectedCourseInfo) = PublicResultsSiteRenderer.renderRace(
+            PublicResultsRaceRenderRequest(EventProjectFile(raceData = race), mapOf("category" to info)),
+            "2026-07-27T12:00:00Z", "test")
+        val site = render(course)
+        val html = site.files.getValue("index.html").decodeToString()
+        assertTrue("runner-route" in html && html.indexOf("course-diagram") > html.indexOf("M21"))
+        val route = site.files.getValue("course-graphics/route-1-1.svg").decodeToString()
+        assertTrue("True north" in route && "1, 3" in route && "2, 4" in route)
+        assertEquals(5, route.split("<polyline").size - 1)
+        val partial = render(course.copy(controlPoints = course.controlPoints.take(1)))
+        assertEquals(1, partial.files.getValue("course-graphics/route-1-1.svg").decodeToString().split("<polyline").size - 1)
+        assertTrue(renderForWeb(race).files.keys.none { it.startsWith("course-graphics/") })
+        val series = PublicResultsSiteRenderer.renderSeries("s", "Series", listOf(site), "2026-07-27T12:00:00Z")
+        assertTrue("../${site.path}/course-graphics/route-1-1.svg" in series.files.getValue("index.html").decodeToString())
+        writeFixture(site, "diagrams")
+    }
+
+    @Test
+    fun freeOrderCourseShowsValuesWithoutAnInventedRoute() {
+        val race = visits(RaceType.ORIENTEERING, listOf(31, 32), listOf(20, 30, 10))
+        val cat = race.categories.single()
+        val category = cat.category.copy(format = CourseFormat.SCORE_O, scoreValues = mapOf(31 to 20, 32 to 30))
+        val course = protectedCourse().copy(controlPoints = listOf(
+            ProtectedCourseControlPoint("c31", "31", 35.754, -78.696),
+            ProtectedCourseControlPoint("c32", "32", 35.756, -78.693)))
+        val score = race.copy(categories = listOf(cat.copy(category = category)))
+        val site = PublicResultsSiteRenderer.renderRace(
+            PublicResultsRaceRenderRequest(EventProjectFile(raceData = score), mapOf("category" to course)),
+            "2026-07-27T12:00:00Z", "test")
+        val svg = site.files.getValue("course-graphics/course-category.svg").decodeToString()
+        assertTrue("31 (20)" in svg && "32 (30)" in svg && "<polyline" !in svg)
     }
 
     @Test
@@ -265,6 +679,25 @@ class PublicResultsSupportTest {
                 PublicResultsPublicationStatus.PRELIMINARY
             ).isReady
         )
+    }
+
+    @Test
+    fun storedCourseMappingHasTheSameCoverageOnBothPublishers() {
+        val base = raceData(RaceLevel.PRACTICE, true)
+        val active = base.categories.single()
+        val mapped = active.copy(category = active.category.copy(id = "legacy"), competitors = emptyList())
+        val race = base.copy(courseMappings = listOf(mapped))
+        val course = protectedCourse()
+        val selected = PublicResultsCourseSelection.resolve(race, mapOf("legacy" to course)).single()
+        assertEquals("category", selected.categoryId)
+        assertEquals(course, selected.courseInfo)
+        // A name is not sufficient when two saved mappings disagree.
+        val other = mapped.copy(category = mapped.category.copy(id = "other"))
+        val failure = assertFailsWith<IllegalArgumentException> {
+            PublicResultsCourseSelection.resolve(race.copy(courseMappings = listOf(mapped, other)),
+                mapOf("legacy" to course, "other" to course.copy(sourceName = "different.kml")))
+        }
+        assertTrue(failure.message.orEmpty().contains("Multiple different stored courses"))
     }
 
     @Test

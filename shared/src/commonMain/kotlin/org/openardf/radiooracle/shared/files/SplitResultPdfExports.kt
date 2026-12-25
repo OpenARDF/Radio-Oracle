@@ -73,6 +73,18 @@ object SplitResultPdfExports {
         SimpleSplitPdf.bytes(pageContents(report), PageWidth, PageHeight)
 
     private fun pageContents(report: SplitResultReport): List<String> {
+        // Give the unused card column's space to runner names on the public PDF.
+        val identityColumns = if (report.includePersonalIdentifiers) SummaryColumns else SummaryColumns
+            .filterNot { it.title == "SI" }
+            .map { if (it.title == "Competitor") it.copy(width = it.width + 60.0) else it }
+        // Preserve the page width by sharing the route column with the Score-O breakdown.
+        val columns = if (report.hasScores) identityColumns.flatMap { column ->
+            when (column.title) {
+                "Pts" -> listOf(PdfColumn("Gross", 40.0), PdfColumn("Penalty", 44.0), PdfColumn("Net", 36.0))
+                "Transmitters" -> listOf(PdfColumn("Punch order", 95.0))
+                else -> listOf(column)
+            }
+        } else identityColumns
         val pages = mutableListOf<StringBuilder>()
         var page = StringBuilder()
         var y = Top
@@ -101,7 +113,7 @@ object SplitResultPdfExports {
             categoryName?.let { name ->
                 page.appendPdfText(Left, y, 13, name + if (continued) " (continued)" else "", bold = true)
                 y -= 18.0
-                page.appendTableHeader(Left, y, SummaryColumns)
+                page.appendTableHeader(Left, y, columns)
                 y -= SummaryHeaderHeight
             }
         }
@@ -117,15 +129,16 @@ object SplitResultPdfExports {
                 x = Left,
                 y = y,
                 height = SummaryRowHeight,
-                columns = SummaryColumns,
+                columns = columns,
                 values = listOf(
                     result.placeText,
                     result.bibNumber,
                     result.name + if (continued) " (continued)" else "",
                     result.club,
-                    result.siNumber,
+                    *if (report.includePersonalIdentifiers) arrayOf(result.siNumber) else emptyArray(),
                     result.statusText,
-                    result.pointsText,
+                    *if (report.hasScores) arrayOf(result.score?.gross?.toString().orEmpty(),
+                        result.score?.penalty?.toString().orEmpty(), result.pointsText) else arrayOf(result.pointsText),
                     result.runTimeText,
                     result.transmittersText
                 ),
@@ -202,7 +215,7 @@ object SplitResultPdfExports {
     }
 
     private fun StringBuilder.appendTableHeader(x: Double, y: Double, columns: List<PdfColumn>) {
-        val height = if (columns === SummaryColumns) SummaryHeaderHeight else SplitHeaderHeight
+        val height = if (columns === SplitColumns) SplitHeaderHeight else SummaryHeaderHeight
         val width = columns.sumOf(PdfColumn::width)
         val bottom = y - height
         appendLine("0.90 0.92 0.95 rg")
