@@ -1,7 +1,9 @@
 /* MIT License - Copyright (c) 2026 OpenARDF contributors */
 package org.openardf.radiooracle.shared.publicresults
 
+import org.openardf.radiooracle.shared.domain.ControlPointType
 import org.openardf.radiooracle.shared.event.CourseControlResolver
+import org.openardf.radiooracle.shared.event.EventControlCatalog
 import org.openardf.radiooracle.shared.event.EventRaceData
 import org.openardf.radiooracle.shared.event.PrescribedCourseGeometry
 import org.openardf.radiooracle.shared.event.ProtectedCourseObjectPoint
@@ -17,6 +19,10 @@ internal class PublicResultsDiagrams(private val data: EventRaceData) {
         png: ((PublicResultsCourse, String) -> ByteArray)?
     ): PublicResultsDocument {
         if (courses.isEmpty()) return document
+        // Map labels can be numeric or reflect a draft renumbering. Keep the original geometry
+        // for route resolution and use the same field names as the split table for display.
+        val foxNames = data.controls.filter { it.type == ControlPointType.CONTROL }
+            .associate { it.id to EventControlCatalog.displayLabel(it) }
         val groups = courses.groupBy { it.courseInfo to it.prescribed }
         val categories = document.categories.toMutableList()
         for (group in groups.values) {
@@ -26,7 +32,9 @@ internal class PublicResultsDiagrams(private val data: EventRaceData) {
             require("$base.svg" !in files) { "Course diagram names collide. Review category identifiers." }
             val info = course.courseInfo
             val svg = "$base.svg"
-            files[svg] = CourseDiagramSvg.render(title, info, course.prescribed).encodeToByteArray()
+            val radio = categories.any { it.id == course.categoryId && it.format.radio }
+            files[svg] = CourseDiagramSvg.render(title, info, course.prescribed,
+                controlLabels = if (radio && course.prescribed == null) foxNames else emptyMap()).encodeToByteArray()
             // Keep the existing desktop analyzer download while both platforms display the same SVG.
             val print = png?.let { "$base.png".also { path -> files[path] = it(course, title) } }
             courseFiles += print ?: svg

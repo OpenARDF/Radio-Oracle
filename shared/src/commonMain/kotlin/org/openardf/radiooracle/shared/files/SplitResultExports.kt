@@ -34,6 +34,7 @@ import org.openardf.radiooracle.shared.event.EventAliasPunch
 import org.openardf.radiooracle.shared.event.EventAwardDisplayMode
 import org.openardf.radiooracle.shared.event.EventAwardDetails
 import org.openardf.radiooracle.shared.event.EventCompetitorData
+import org.openardf.radiooracle.shared.event.EventControlCatalog
 import org.openardf.radiooracle.shared.event.EventRaceData
 import org.openardf.radiooracle.shared.event.EventResultDetails
 import org.openardf.radiooracle.shared.event.PublicResultsPublicationStatus
@@ -284,9 +285,8 @@ object SplitResultExports {
             SplitResultPoint(SplitResultPointType.FINISH, "Finish")
         } else {
             val label = if (useControlLabels) {
-                controlsByCode[punch.siCode]?.let { control ->
-                    control.publicLabel?.takeIf(String::isNotBlank) ?: control.label
-                } ?: alias?.name ?: punch.siCode.toString()
+                // Legacy punches may have only an alias, before the race had a control catalog.
+                controlsByCode[punch.siCode]?.let(EventControlCatalog::displayLabel) ?: alias?.name ?: punch.siCode.toString()
             } else {
                 prescribedPunchLabel(visitNumber, punch.siCode)
             }
