@@ -654,6 +654,24 @@ estimate. It minimizes horizontal distance for loops of up to 14 foxes
 and uses nearest neighbors for larger loops. An estimate never changes
 the Race File, scoring or the saved elevation profile.
 
+**Phase 8 complete — privacy, replacement and recovery.** Both apps check upload
+content for publishing credentials and legacy organizer fields. They
+compare the previous deployment's file list with the candidate and check
+removed URLs as well as current downloads. The [staging rehearsal and
+recovery procedure](cloudflare-phase8-recovery.md) covers interrupted
+uploads, replacing a mixed event, removing all graphics, rejecting stale
+public bytes and verifying all 134 files after a manual restoration.
+
+The cleanup of nine live archive races preserved all 147 standings and
+all 147 public paths. On December 26, 2026, the site owner authorized
+deletion of the 44 affected historical deployments. The
+[post-deletion checks](cloudflare-phase8-recovery.md#historical-deployment-removal)
+confirmed that all 4,231 historical URLs returned HTTP 404 with both
+ordinary and cache-bypassing requests. The
+same sanitized deployment remained active and all 147 files still matched
+their verified hashes. Phase 9 physical-device and race-day checks and
+Phase 10 supervised rollout remain open.
+
 ### Cloudflare Settings Transfer
 
 Both platforms use a shared versioned payload for the project, branch,

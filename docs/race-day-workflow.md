@@ -337,7 +337,15 @@ remove other events from the selected branch.
 After publishing, use the verified link returned by the app. A preview
 branch has its own URL. Treat the preview as public. If Cloudflare accepts a
 deployment but verification fails, inspect the published site before retrying.
-The previous local copy does not automatically restore the public site.
+Record the new and previous deployment IDs. Check removed downloads by
+their old URLs, including diagrams and elevation profiles. The previous
+local copy does not automatically restore the public site. Follow the
+[recovery procedure](cloudflare-phase8-recovery.md#recover-a-publication)
+before another device publishes.
+
+If a privacy check stops publication, inspect retained races as well as
+the new one. Regenerate affected files privately and verify standings
+and links. Replacing an archive does not revoke its older deployment URLs.
 
 **What visitors can see.** On desktop and Android the Cloudflare website
 includes names, clubs, bibs, results, splits and awards. Choose results-only

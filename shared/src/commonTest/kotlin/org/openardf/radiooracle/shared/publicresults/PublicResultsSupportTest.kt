@@ -470,7 +470,9 @@ class PublicResultsSupportTest {
     // The same two SI stations serve different purposes for the foot and radio classes.
     private fun mixedExample(
         format: CourseFormat, at: String, first: CourseFormat = CourseFormat.FOOT_CLASSIC
-    ): RenderedPublicResultsRace {
+    ) = PublicResultsSiteRenderer.renderRace(mixedRequest(format, first), at, "test")
+
+    private fun mixedRequest(format: CourseFormat, first: CourseFormat): PublicResultsRaceRenderRequest {
         val base = visits(first.family, listOf(31, 32), listOf(10, 20, 30), listOf(20, 30, 40))
         val original = base.categories.single()
         val courses = listOf(first, format).mapIndexed { i, kind ->
@@ -489,8 +491,40 @@ class PublicResultsSupportTest {
         val race = base.copy(race = base.race.copy(name = "Mixed courses", id = "mixed"),
             controls = base.controls.mapIndexed { i, control -> control.copy(publicLabel = "Fox${i + 1}") }, categories = courses, competitorData = rows)
         val geometry = exampleGeometry(base)
-        val request = PublicResultsRaceRenderRequest(EventProjectFile(raceData = race), courses.associate { it.category.id to geometry })
-        return PublicResultsSiteRenderer.renderRace(request, at, "test")
+        return PublicResultsRaceRenderRequest(EventProjectFile(raceData = race), courses.associate { it.category.id to geometry })
+    }
+
+    @Test
+    fun replacingMixedRaceDropsRemovedCategoryThenAllCourseGraphics() {
+        val root = java.nio.file.Files.createTempDirectory("replace-results").toFile()
+        try {
+            val writer = PublicResultsSiteWriter(root) { root.resolve(it).deleteRecursively() }
+            val at = "2026-07-27T12:00:00Z"
+            // Compare disk contents as well as links. A forgotten split or route can remain
+            // reachable even when the replacement page no longer advertises it.
+            fun publish(input: PublicResultsRaceRenderRequest): Set<String> {
+                val race = PublicResultsSiteRenderer.renderRace(input, at, "test")
+                writer.writeRace(race, at)
+                val dir = root.resolve(race.path)
+                val files = dir.walkTopDown().filter { it.isFile }.map { it.relativeTo(dir).invariantSeparatorsPath }.toSet()
+                assertEquals(race.files.keys, files)
+                if (input.projectFile.raceData.categories.size == 1) {
+                    race.files.forEach { (name, bytes) -> assertFalse("Radio-O Classic" in bytes.decodeToString(), name) }
+                }
+                return files.filter { it.startsWith("course-graphics/") }.toSet()
+            }
+            val both = mixedRequest(CourseFormat.RADIO_CLASSIC, CourseFormat.FOOT_CLASSIC)
+            assertTrue("course-graphics/course-class1.svg" in publish(both))
+            val data = both.projectFile.raceData
+            val single = both.copy(projectFile = both.projectFile.copy(raceData = data.copy(
+                categories = data.categories.take(1), competitorData = data.competitorData.take(1))))
+            val remaining = publish(single)
+            assertTrue(remaining.none { "class1" in it || "route-2-" in it })
+            assertTrue("course-graphics/course-class0-elevation.svg" in remaining)
+            assertTrue(publish(single.copy(includeCourseDiagrams = false)).isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     @Test
@@ -785,6 +819,12 @@ class PublicResultsSupportTest {
         fun files(root: java.io.File) = root.walkTopDown().filter { it.isFile && it.name != "_headers" }
             .associateBy { it.relativeTo(root).invariantSeparatorsPath }
         val source = files(folder)
+        val site = CloudflarePagesSite(source.map { (path, file) ->
+            CloudflarePagesAsset(path, file.readBytes(), CloudflarePagesProtocol.contentType(path))
+        }, headersFile = folder.resolve("_headers").readBytes())
+        PublicResultsPrivacy.requireSafeUpload(site, CloudflarePagesPublishRequest(
+            "fixture", "main", "synthetic-account-id", "private-canary-42"))
+        PublicResultsArtifactVerification.manifest(site)
         val destination = java.nio.file.Files.createTempDirectory("remote-results").toFile()
         try {
             val reader = PublicResultsRemoteSynchronizer { request ->

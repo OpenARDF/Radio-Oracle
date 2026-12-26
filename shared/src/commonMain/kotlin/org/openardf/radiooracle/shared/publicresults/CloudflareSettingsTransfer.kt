@@ -38,6 +38,7 @@ object CloudflareSettingsTransfer {
     const val REQUEST_SIZE = 65
     const val LIFETIME_MS = 120_000L
     private const val VERSION = "ROCF1"
+    internal const val QR_PREFIX = "$VERSION|"
     private val random = SecureRandom()
     private fun bytes(size: Int) = ByteArray(size).also(random::nextBytes)
     private fun encode(data: ByteArray) = Base64.getUrlEncoder().withoutPadding().encodeToString(data)
@@ -63,7 +64,7 @@ object CloudflareSettingsTransfer {
         private val id = encode(bytes(24))
         private val key = bytes(32)
         val expiresAt = now() + LIFETIME_MS
-        private val header = "$VERSION|$host|$port|$expiresAt|$id"
+        private val header = "$QR_PREFIX$host|$port|$expiresAt|$id"
         init { require(localHost(host) && port in 1024..65535) }
 
         val qr: String get() = synchronized(this) {
