@@ -25,6 +25,7 @@
 package org.openardf.radiooracle.backend.publicresults
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.preference.PreferenceManager
 import java.security.MessageDigest
@@ -42,6 +43,9 @@ data class AndroidCloudflarePagesPublishSettings(
     val retentionMode: AndroidPublicResultsRetentionMode =
         AndroidPublicResultsRetentionMode.RETAIN_PREVIOUS
 ) {
+    // Settings can reach diagnostic interpolation, particularly during transfer failures.
+    override fun toString(): String = "AndroidCloudflarePagesPublishSettings(redacted)"
+
     fun normalized(): AndroidCloudflarePagesPublishSettings =
         copy(
             projectName = projectName.trim().ifBlank { DEFAULT_PROJECT },
@@ -72,8 +76,29 @@ object AndroidCloudflarePagesSettingsStore {
     const val RETENTION_MODE_KEY = "cloudflarePagesRetentionMode"
     private const val REJECTION_FINGERPRINT_KEY = "cloudflarePagesRejectedSettingsFingerprint"
 
+    internal const val FILE_NAME = "cloudflare_pages"
+
+    // This file is excluded from both backup and device migration. Move just our keys,
+    // committing the destination first so an interrupted upgrade can resume safely.
+    @Synchronized
+    internal fun preferences(context: Context): SharedPreferences {
+        val app = context.applicationContext
+        val current = app.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
+        val old = PreferenceManager.getDefaultSharedPreferences(app)
+        val keys = listOf(PROJECT_NAME_KEY, BRANCH_KEY, ACCOUNT_ID_KEY, API_TOKEN_KEY,
+            RETENTION_MODE_KEY, REJECTION_FINGERPRINT_KEY).filter(old::contains)
+        if (keys.isNotEmpty()) {
+            val edit = current.edit()
+            for (key in keys) {
+                if (!current.contains(key)) edit.putString(key, old.getString(key, null))
+            }
+            if (edit.commit()) old.edit { keys.forEach { remove(it) } }
+        }
+        return current
+    }
+
     fun read(context: Context): AndroidCloudflarePagesPublishSettings {
-        val preferences = PreferenceManager.getDefaultSharedPreferences(context.applicationContext)
+        val preferences = preferences(context)
         return AndroidCloudflarePagesPublishSettings(
             projectName = preferences.getString(
                 PROJECT_NAME_KEY,
@@ -98,7 +123,7 @@ object AndroidCloudflarePagesSettingsStore {
 
     fun write(context: Context, settings: AndroidCloudflarePagesPublishSettings) {
         val value = settings.normalized()
-        PreferenceManager.getDefaultSharedPreferences(context.applicationContext).edit {
+        preferences(context).edit {
             putString(PROJECT_NAME_KEY, value.projectName)
             putString(BRANCH_KEY, value.branch)
             putString(ACCOUNT_ID_KEY, value.accountId)
@@ -111,20 +136,19 @@ object AndroidCloudflarePagesSettingsStore {
         context: Context,
         settings: AndroidCloudflarePagesPublishSettings = read(context)
     ): Boolean {
-        val rejectedFingerprint = PreferenceManager
-            .getDefaultSharedPreferences(context.applicationContext)
+        val rejectedFingerprint = preferences(context)
             .getString(REJECTION_FINGERPRINT_KEY, null)
         return rejectedFingerprint != null && rejectedFingerprint == settings.rejectionFingerprint()
     }
 
     fun recordRejection(context: Context, settings: AndroidCloudflarePagesPublishSettings) {
-        PreferenceManager.getDefaultSharedPreferences(context.applicationContext).edit {
+        preferences(context).edit {
             putString(REJECTION_FINGERPRINT_KEY, settings.rejectionFingerprint())
         }
     }
 
     fun clearRejection(context: Context) {
-        PreferenceManager.getDefaultSharedPreferences(context.applicationContext).edit {
+        preferences(context).edit {
             remove(REJECTION_FINGERPRINT_KEY)
         }
     }

@@ -35,6 +35,7 @@ import org.openardf.radiooracle.shared.event.EventResultDetails
 import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
 import org.openardf.radiooracle.shared.event.PublicResultsPublicationStatus
 import org.openardf.radiooracle.shared.publicresults.CloudflarePagesPublisher
+import org.openardf.radiooracle.shared.publicresults.withPublicationOrder
 import org.openardf.radiooracle.shared.publicresults.ProtectedCourseCipher
 import org.openardf.radiooracle.shared.publicresults.PublicResultsRaceRenderRequest
 import java.time.Instant
@@ -280,7 +281,12 @@ internal fun RaceData.unlockedPublicResultsCourseInfo(password: String?): Map<St
             ?: category.courseInfo
                 ?.takeIf(String::isNotBlank)
                 ?.let(ProtectedCourseCipher::decodeCourseInfo)
-        courseInfo?.let { category.id.toString() to it }
+        // A separate encrypted ideal order is subject to the same explicit unlock as the map.
+        courseInfo?.let {
+            val order = category.encryptedIdealOrder?.takeIf(String::isNotBlank)
+                ?.let { encrypted -> ProtectedCourseCipher.decrypt(encrypted, value) } ?: category.idealOrder
+            category.id.toString() to it.withPublicationOrder(order)
+        }
     }.toMap()
 }
 
@@ -290,7 +296,8 @@ private fun RaceData.categoriesWithResults() = EventResultDetails.from(toEventRa
     }
 
 internal fun RaceData.needsPasswordForCourseDiagrams(): Boolean = categoriesWithResults().any {
-    !it.category.encryptedCourseInfo.isNullOrBlank()
+    !it.category.encryptedCourseInfo.isNullOrBlank() ||
+        (!it.category.courseInfo.isNullOrBlank() && !it.category.encryptedIdealOrder.isNullOrBlank())
 }
 
 private fun RaceData.hasCourseDiagrams(): Boolean = categoriesWithResults().any {

@@ -30,7 +30,8 @@ data class PublicResultsDocument(
     @Serializable
     data class Category(val id: String, val name: String, val results: List<Row>, val heading: String? = null,
         val format: CourseFormat, val ideal: String? = null, val course: String? = null,
-        val diagram: String? = null, val printDiagram: String? = null)
+        val diagram: String? = null, val printDiagram: String? = null,
+        val elevationProfile: String? = null)
 
     @Serializable
     data class Row(

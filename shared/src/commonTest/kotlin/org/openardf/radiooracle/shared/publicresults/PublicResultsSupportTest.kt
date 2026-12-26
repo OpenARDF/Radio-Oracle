@@ -62,8 +62,13 @@ import org.openardf.radiooracle.shared.event.ProtectedCourseObjectType
 import org.openardf.radiooracle.shared.event.CourseFormat
 import org.openardf.radiooracle.shared.event.EventProjectEditor
 import org.openardf.radiooracle.shared.event.ScoreBreakdown
+import org.openardf.radiooracle.shared.files.IOF_COURSE_DATA_SOURCE_PREFIX
 import org.openardf.radiooracle.shared.files.IofXmlImports
+import org.openardf.radiooracle.shared.files.ResultReportExports
 import org.openardf.radiooracle.shared.files.IofXmlSchemaResource
+import org.openardf.radiooracle.shared.event.courseDistanceMeters
+import org.openardf.radiooracle.shared.event.effectiveLengthMeters
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -153,6 +158,37 @@ class PublicResultsSupportTest {
         assertTrue(HtmlResultExports.results(race).contains("Person ID"))
         assertTrue(SplitResultExports.csv(race).contains("123456"))
         assertTrue(SplitResultPdfExports.pdf(race).decodeToString().contains("123456"))
+    }
+
+    @Test
+    fun elevationFollowsTheUnlockedCourseOnlyAndNeverInventsMissingHeights() {
+        val race = raceData(RaceLevel.PRACTICE, true)
+        val points = listOf(0.0, 0.001, 0.002, 0.003).mapIndexed { i, lon ->
+            ProtectedCourseRoutePoint(0.0, lon, listOf(10.0, 30.0, 20.0, 25.0)[i])
+        }
+        fun render(route: List<ProtectedCourseRoutePoint>, include: Boolean = true) =
+            PublicResultsSiteRenderer.renderRace(PublicResultsRaceRenderRequest(EventProjectFile(raceData = race),
+                mapOf("category" to ProtectedCourseInfo(route = route, sourceName = "private_dem.tif")),
+                includeCourseDiagrams = include), "2026-07-27T12:00:00Z", "test").files
+        val files = render(points)
+        val chart = files.filterKeys { it.endsWith("-elevation.svg") }
+        assertEquals(1, chart.size)
+        val svg = chart.values.single().decodeToString()
+        assertTrue("Elevation (m)" in svg && "Distance (m)" in svg && "334" in svg && "30" in svg)
+        assertFalse("private_dem" in svg || "0.001" in svg)
+        assertTrue(chart.keys.single() in files.getValue("index.html").decodeToString())
+        assertTrue(chart.keys.single() in files.getValue("data/public-results.json").decodeToString())
+        assertTrue("<svg" in files.getValue("downloads/printable-results.html").decodeToString())
+        assertTrue("Elevation profile" in files.getValue("downloads/split-results.pdf").decodeToString())
+        val hidden = render(points, false)
+        assertTrue(hidden.keys.none { "elevation" in it })
+        assertTrue(hidden.values.none { "Elevation profile" in it.decodeToString() })
+        for (missing in listOf(null, Double.NaN, Double.POSITIVE_INFINITY, Double.MAX_VALUE)) {
+            val incomplete = render(points.mapIndexed { i, pt -> if (i == 2) pt.copy(elevationMeters = missing) else pt })
+            assertTrue("Elevation profile unavailable" in incomplete.getValue("index.html").decodeToString())
+            assertTrue(incomplete.keys.none { "elevation" in it })
+        }
+        assertTrue(render(points.map { it.copy(elevationMeters = 0.0) }).keys.any { "elevation" in it })
     }
 
     @Test
@@ -376,7 +412,11 @@ class PublicResultsSupportTest {
         } + finish
         val route = race.categories.single().controlPoints.map { visit -> objects.single { it.id == visit.controlId } }
         return ProtectedCourseInfo(sourceName = "Example", courseObjects = objects, controlPoints = controls,
-            route = (listOf(start) + route + finish).map { ProtectedCourseRoutePoint(it.latitude, it.longitude) })
+            // Only the synthetic staging fixtures supply invented heights.
+            route = (listOf(start) + route + finish).mapIndexed { i, point ->
+                ProtectedCourseRoutePoint(point.latitude, point.longitude,
+                    115.0 + 12 * kotlin.math.sin(1.7 * i) + 2 * i)
+            })
     }
 
     @Test
@@ -463,7 +503,115 @@ class PublicResultsSupportTest {
             val prefix = if (format == CourseFormat.RADIO_SPRINT) "" else "Fox"
             assertTrue(">${prefix}1<" in radio && ">${prefix}2<" in radio, "Missing fox names for $format in mixed overview")
             assertFalse(">31<" in radio || ">32<" in radio)
+            // Free punch order does not suppress the organizer's saved ideal route.
+            assertTrue("<polyline" in radio && "Ideal route" in radio, "Missing ideal route for $format")
         }
+    }
+
+    @Test
+    fun radioIdealOrderConnectsTheCourseIndependentlyOfRunnerPunchesAndAssignmentOrder() {
+        for (format in listOf(CourseFormat.RADIO_CLASSIC, CourseFormat.FOXORING, CourseFormat.RADIO_SPRINT)) {
+            val base = visits(format.family, listOf(31, 32, 99), listOf(10, 20, 30, 40))
+            val race = base.copy(controls = namedFoxes(base))
+            val info = exampleGeometry(race).copy(route = emptyList(), idealOrder = "32 31")
+            val selected = PublicResultsCourseSelection.resolve(race, mapOf("category" to info)).single()
+            // The terminal beacon can be implicit in a stored order.
+            assertEquals(listOf("start", "c32", "c31", "c99", "finish"),
+                selected.prescribed?.stops?.map { it?.id }, "Ideal order for $format")
+            val request = PublicResultsRaceRenderRequest(EventProjectFile(raceData = race), mapOf("category" to info))
+            val event = PublicResultsSiteRenderer.renderRace(request, "2026-07-27T12:00:00Z", "test")
+            val map = event.files.getValue("course-graphics/course-category.svg").decodeToString()
+            assertEquals(4, map.split("<polyline").size - 1)
+            assertTrue("Ideal route" in map && ">B<" in map)
+            val runner = event.files.getValue("course-graphics/route-1-1.svg").decodeToString()
+            assertTrue("Ideal route" !in runner && "Route order" in runner)
+        }
+    }
+
+    @Test
+    fun radioCoordinatesWithoutAnIdealOrderUseDistanceAndRespectSprintRoles() {
+        val base = visits(RaceType.SPRINT, listOf(31, 32, 99, 41, 42, 99), List(7) { 10L })
+        val race = base.copy(controls = namedFoxes(base))
+        // The shorter first loop reverses the assigned list. Either direction on the return
+        // loop has the same distance because the spectator and beacon share one station.
+        val positions = mapOf("start" to 0, "c31" to 2, "c32" to 1, "c99" to 3, "c41" to 5, "c42" to 4, "finish" to 6)
+        val info = exampleGeometry(race).let { course -> course.copy(route = emptyList(), controlPoints = emptyList(),
+            courseObjects = course.courseObjects.map { it.copy(latitude = 0.0, longitude = positions.getValue(it.id) / 1000.0) }) }
+        val geometry = PublicResultsCourseSelection.resolve(race, mapOf("category" to info)).single().prescribed
+        val ids = requireNotNull(geometry).stops.map { it?.id }
+        assertEquals(listOf("start", "c32", "c31", "c99"), ids.take(4))
+        assertEquals(listOf("c41", "c42"), ids.slice(4..5).filterNotNull().sorted())
+        assertEquals(listOf("c99", "finish"), ids.drop(6))
+        val svg = PublicResultsSiteRenderer.renderRace(PublicResultsRaceRenderRequest(EventProjectFile(raceData = race),
+            mapOf("category" to info)), "2026-07-27T12:00:00Z", "test").files.getValue("course-graphics/course-category.svg").decodeToString()
+        assertTrue("Sp, B" in svg && "Fast loop" in svg && "Estimated" in svg)
+    }
+
+    @Test
+    fun sampledSprintRetainsBendsAndFastLegsBetweenTheTwoBeaconVisits() {
+        val race = visits(RaceType.SPRINT, listOf(31, 99, 41, 99), List(5) { 10L })
+        val info = exampleGeometry(race)
+        val sample = ProtectedCourseRoutePoint(35.760, -78.689, 140.0)
+        val route = info.route.toMutableList().apply { add(3, sample) }
+        val course = info.copy(idealOrder = "31 99 41 99", route = route, sampledPointCount = route.size,
+            sourceName = "$IOF_COURSE_DATA_SOURCE_PREFIX Sprint")
+        val files = PublicResultsSiteRenderer.renderRace(PublicResultsRaceRenderRequest(EventProjectFile(raceData = race),
+            mapOf("category" to course)), "2026-07-27T12:00:00Z", "test").files
+        val svg = files.getValue("course-graphics/course-category.svg").decodeToString()
+        val lines = Regex("<polyline [^>]+>").findAll(svg).map { it.value }.toList()
+        assertTrue("Fast loop" in svg && ">Sp, B<" in svg)
+        assertEquals(listOf(false, false, true, true, false), lines.map { "stroke-dasharray" in it })
+        // The off-axis terrain sample belongs to the first fast leg, never to the marker list.
+        assertEquals(3, lines[2].substringAfter("points=\"").substringBefore('"').split(' ').size)
+        assertTrue(files.keys.any { it.endsWith("-elevation.svg") })
+    }
+
+    @Test
+    fun unorderedIofLocationsWithHeightsAreNotASavedElevationProfile() {
+        val base = visits(RaceType.ORIENTEERING, listOf(31, 32), listOf(10, 20, 30))
+        val info = exampleGeometry(base).copy(sourceName = "$IOF_COURSE_DATA_SOURCE_PREFIX Free")
+        val original = base.categories.single()
+        for (format in listOf(CourseFormat.SCORE_O, CourseFormat.RADIO_CLASSIC, CourseFormat.FOOT_CLASSIC)) {
+            val category = original.copy(category = original.category.copy(format = format),
+                controlPoints = original.controlPoints.map { it.copy(randomOrder = true) })
+            val race = base.copy(categories = listOf(category))
+            val courses = mapOf("category" to info)
+            val files = PublicResultsSiteRenderer.renderRace(PublicResultsRaceRenderRequest(
+                EventProjectFile(raceData = race), courses), "2026-07-27T12:00:00Z", "test").files
+            assertFalse(files.keys.any { it.endsWith("-elevation.svg") }, format.name)
+            for (file in listOf("index.html", "downloads/printable-results.html", "downloads/split-results.pdf")) {
+                assertTrue("Elevation profile unavailable" in files.getValue(file).decodeToString(), file)
+            }
+            assertTrue("Elevation profile unavailable" in HtmlResultExports.results(race, protectedCourseInfoByCategoryId = courses))
+            assertTrue("Elevation profile unavailable" in ResultReportExports.html(race, protectedCourseInfoByCategoryId = courses))
+        }
+        // The very same IOF positions describe a route when the visits are prescribed.
+        assertTrue("Elevation (m)" in HtmlResultExports.results(base, protectedCourseInfoByCategoryId = mapOf("category" to info)))
+    }
+
+    @Test
+    fun sprintOrderWithOneBeaconBetweenLoopsStillReturnsToTheBeacon() {
+        val base = visits(RaceType.SPRINT, listOf(31, 99, 41, 99), List(5) { 10L })
+        val info = exampleGeometry(base).copy(route = emptyList(), idealOrder = "31 99 41")
+        val course = PublicResultsCourseSelection.resolve(base, mapOf("category" to info)).single()
+        assertEquals(listOf("start", "c31", "c99", "c41", "c99", "finish"), course.prescribed?.stops?.map { it?.id })
+        assertEquals("Sp, B", course.prescribed?.markers?.single { it.id == "c99" }?.label)
+    }
+
+    @Test
+    fun savedRadioRoutesRespectTheirDirectionAndBreakAtMissingLocations() {
+        val race = visits(RaceType.CLASSIC, listOf(31, 32, 99), listOf(10, 20, 30, 40))
+        val info = exampleGeometry(race)
+        fun resolve(course: ProtectedCourseInfo) =
+            PublicResultsCourseSelection.resolve(race, mapOf("category" to course)).single().prescribed
+        val route = info.route.toMutableList().apply { add(1, removeAt(2)) }
+        val saved = requireNotNull(resolve(info.copy(route = route)))
+        assertEquals(listOf("start", "c32", "c31", "c99", "finish"), saved.stops.map { it?.id })
+        val missing = info.copy(route = emptyList(), idealOrder = "32 31",
+            controlPoints = info.controlPoints.filterNot { it.controlId == "c31" },
+            courseObjects = info.courseObjects.filterNot { it.id == "c31" })
+        assertEquals(listOf("start" to "c32", "c99" to "finish"),
+            requireNotNull(resolve(missing)).legs.map { (a, b) -> a.id to b.id })
     }
 
     @Test
@@ -475,6 +623,82 @@ class PublicResultsSupportTest {
             val map = event.files.getValue(requireNotNull(group.diagram)).decodeToString()
             assertTrue(">$first<" in map, "Wrong label on shared $format overview")
             assertEquals(first, group.results.single().splits.first().control)
+        }
+    }
+
+    // The same fixtures drive the downloadable six-format site and the publication regressions.
+    // Only the turns have high terrain, so a shortcut changes both horizontal distance and climb.
+    private fun steeredExample(race: EventRaceData, format: CourseFormat): ProtectedCourseInfo {
+        val base = exampleGeometry(race)
+        fun turn(name: String, lat: Double, lon: Double, height: Double) =
+            ProtectedCourseObjectPoint(name, name, ProtectedCourseObjectType.WAYPOINT, lat, lon, height)
+        val (before, turns) = when (format) {
+            CourseFormat.RADIO_CLASSIC -> "c32" to listOf(turn("Private detour", 35.7589, -78.7032, 145.0))
+            CourseFormat.FOXORING -> "c33" to listOf(turn("Private trail entry", 35.7602, -78.6991, 130.0),
+                turn("Private trail exit", 35.7601, -78.6945, 122.0))
+            CourseFormat.RADIO_SPRINT -> "c42" to listOf(turn("Private fast bend", 35.7542, -78.6926, 128.0))
+            else -> return base
+        }
+        val visits = race.categories.single().controlPoints.map { it.controlId }
+        val stations = base.courseObjects.associateBy { it.id }
+        val objects = (listOf("start") + visits + "finish").flatMap { id ->
+            (if (id == before) turns else emptyList()) + stations.getValue(id).copy(elevationMeters = 110.0)
+        }
+        val route = objects.map { ProtectedCourseRoutePoint(it.latitude, it.longitude, it.elevationMeters) }
+        val length = route.zipWithNext().sumOf { (a, b) -> courseDistanceMeters(a.latitude, a.longitude, b.latitude, b.longitude) }
+        return base.copy(courseObjects = objects, controlPoints = base.controlPoints.map { it.copy(elevationMeters = 110.0) },
+            idealOrder = visits.joinToString(" ") { stations.getValue(it).label },
+            route = route, sampledPointCount = route.size, lengthMeters = length.roundToInt(),
+            climbMeters = (turns.first().elevationMeters!! - 110).roundToInt())
+    }
+
+    @Test
+    fun runnerDiagramsFollowOnlyMatchingMandatoryLegsInTravelOrder() {
+        val race = visits(RaceType.FOXORING, listOf(31, 32, 33, 99), List(5) { 30L })
+        val course = steeredExample(race, CourseFormat.FOXORING)
+        fun paths(codes: List<Int>): List<List<String>> {
+            val row = race.competitorData.single()
+            val data = requireNotNull(row.readoutData)
+            val punches = data.punches.mapIndexed { i, p -> p.copy(punch = p.punch.copy(siCode = codes.getOrNull(i) ?: 0)) }
+            val event = race.copy(competitorData = listOf(row.copy(readoutData = data.copy(punches = punches))))
+            val rendered = PublicResultsSiteRenderer.renderRace(PublicResultsRaceRenderRequest(
+                EventProjectFile(raceData = event), mapOf("category" to course)), "2026-07-27T12:00:00Z", "test")
+            val image = rendered.files.getValue("course-graphics/route-1-1.svg").decodeToString()
+            return Regex("<polyline points=\"([^\"]+)").findAll(image).map { it.groupValues[1].split(' ') }.toList()
+        }
+        val forward = paths(listOf(31, 32, 33, 99))
+        val reverse = paths(listOf(31, 33, 32, 99))
+        assertEquals(4, forward[2].size)
+        assertEquals(forward[2].asReversed(), reverse[2])
+        assertTrue(paths(listOf(32, 31, 33, 99)).all { it.size == 2 })
+    }
+
+    private fun checkSteeredExample(event: RenderedPublicResultsRace, format: CourseFormat, course: ProtectedCourseInfo) {
+        // Independent reference lengths include every bend. The direct alternatives are
+        // 1973 m, 5033 m and 5047 m respectively.
+        val (distance, ascent, leg) = when (format) {
+            CourseFormat.RADIO_CLASSIC -> Triple(2213, 35, 1)
+            CourseFormat.FOXORING -> Triple(5497, 20, 2)
+            CourseFormat.RADIO_SPRINT -> Triple(5136, 18, 7)
+            else -> return
+        }
+        assertEquals(distance, course.lengthMeters)
+        assertEquals(distance + 10 * ascent, course.effectiveLengthMeters())
+        val chart = event.files.getValue("course-graphics/course-category-elevation.svg").decodeToString()
+        assertTrue("over $distance m, scale 110 to ${110 + ascent} m" in chart)
+        for (file in listOf("downloads/printable-results.html", "downloads/split-results.pdf")) {
+            assertTrue(distance.toString() in event.files.getValue(file).decodeToString())
+        }
+        val group = event.publication.categories.single()
+        for (image in listOf(group.diagram) + group.results.map { it.route }) {
+            val svg = event.files.getValue(requireNotNull(image)).decodeToString()
+            val paths = Regex("<polyline [^>]+>").findAll(svg).map { it.value }.toList()
+            val vertices = paths.map { it.substringAfter("points=\"").substringBefore('"').split(' ').size }
+            assertEquals(if (format == CourseFormat.FOXORING) 4 else 3, vertices[leg], "$format $image")
+            assertEquals(course.route.size, 1 + vertices.sumOf { it - 1 })
+            assertEquals(format == CourseFormat.RADIO_SPRINT, "stroke-dasharray" in paths[leg])
+            assertTrue("Private" !in svg && "width=\"28\"" !in svg)
+            assertEquals(group.results.first().splits.size, paths.size)
         }
     }
 
@@ -505,9 +729,12 @@ class PublicResultsSupportTest {
             val race = base.copy(race = base.race.copy(name = format.title, id = format.name),
                 controls = if (format.radio) namedFoxes(base) else base.controls,
                 categories = listOf(course.copy(category = category)), competitorData = rows)
-            val request = PublicResultsRaceRenderRequest(EventProjectFile(raceData = race), mapOf("category" to exampleGeometry(race)))
+            val geometry = steeredExample(race, format)
+            val request = PublicResultsRaceRenderRequest(EventProjectFile(raceData = race), mapOf("category" to geometry))
             PublicResultsSiteRenderer.renderRace(request, at, "test").also { event ->
+                checkSteeredExample(event, format, geometry)
                 assertEquals(format, event.publication.categories.single().format)
+                assertTrue(event.publication.categories.single().elevationProfile in event.files.keys, "Missing profile for $format")
                 val route = event.files.getValue("course-graphics/route-1-1.svg").decodeToString()
                 if (format == CourseFormat.RADIO_SPRINT) {
                     assertTrue("Sp, B" in route)
@@ -521,7 +748,11 @@ class PublicResultsSupportTest {
                 }
                 if (format.radio) {
                     val map = event.files.getValue("course-graphics/course-category.svg").decodeToString()
-                    assertTrue(">B<" in map && ">M<" !in map)
+                    assertTrue("Ideal route" in map && "<polyline" in map && ">M<" !in map)
+                    if (format == CourseFormat.RADIO_SPRINT) {
+                        // Both loops use the same physical station in the saved route.
+                        assertTrue(">Sp, B<" in map && "Fast loop" in map && "stroke-dasharray" in map)
+                    } else assertTrue(">B<" in map)
                     val splits = event.publication.categories.single().results.first().splits
                     for (control in race.controls.filter { it.type == ControlPointType.CONTROL }) {
                         val label = ">${requireNotNull(control.publicLabel)}<"

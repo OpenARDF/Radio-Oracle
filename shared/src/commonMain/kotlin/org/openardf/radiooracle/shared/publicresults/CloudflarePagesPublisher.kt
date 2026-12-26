@@ -83,6 +83,9 @@ data class CloudflarePagesPublishRequest(
     val apiToken: String,
     val userAgent: String = "Radio-Oracle"
 ) {
+    // Settings can reach diagnostic interpolation, particularly during transfer failures.
+    override fun toString(): String = "CloudflarePagesPublishRequest(redacted)"
+
     fun normalized(): CloudflarePagesPublishRequest =
         copy(
             projectName = projectName.trim(),
@@ -105,13 +108,19 @@ data class CloudflarePagesHttpRequest(
     val url: String,
     val headers: Map<String, String>,
     val body: ByteArray? = null
-)
+) {
+    // API URLs, headers and response bodies may contain account IDs or temporary upload tokens.
+    override fun toString(): String = "CloudflarePagesHttpRequest(redacted)"
+}
 
 data class CloudflarePagesHttpResponse(
     val statusCode: Int,
     val body: String,
     val bodyBytes: ByteArray = body.toByteArray(Charsets.UTF_8)
-)
+) {
+    // API URLs, headers and response bodies may contain account IDs or temporary upload tokens.
+    override fun toString(): String = "CloudflarePagesHttpResponse(redacted)"
+}
 
 class CloudflarePagesApiException(
     val operation: String,
@@ -401,17 +410,14 @@ class CloudflarePagesPublisher(
         response: CloudflarePagesHttpResponse,
         document: JsonObject?
     ): String {
-        val errors = (document?.get("errors") as? JsonArray)
-            ?.mapNotNull { error ->
-                val value = error as? JsonObject ?: return@mapNotNull null
-                val message = value.string("message") ?: return@mapNotNull null
-                value.string("code")?.let { "$message (code $it)" } ?: message
-            }
-            .orEmpty()
-        val detail = errors.joinToString("; ").ifBlank {
-            response.body.trim().take(500).ifBlank { "HTTP ${response.statusCode}" }
+        // An upstream message or HTML error can echo the entire request. Keep only numeric
+        // Cloudflare error codes and local explanations in status text and diagnostics.
+        val codes = (document?.get("errors") as? JsonArray).orEmpty().mapNotNull {
+            (it as? JsonObject)?.string("code")?.toIntOrNull()
         }
-        return detail
+        return codes.joinToString(", ") { code ->
+            if (code == 9109) "Invalid access token (code 9109)" else "Cloudflare error $code"
+        }.ifEmpty { "HTTP ${response.statusCode}" }
     }
 
     private fun httpRequest(
@@ -577,6 +583,7 @@ object CloudflarePagesProtocol {
             "js", "mjs" -> "application/javascript"
             "json" -> "application/json"
             "kml" -> "application/vnd.google-earth.kml+xml"
+            "pdf" -> "application/pdf"
             "png" -> "image/png"
             "svg" -> "image/svg+xml"
             "txt" -> "text/plain"

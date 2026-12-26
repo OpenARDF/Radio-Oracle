@@ -58,6 +58,7 @@ import org.openardf.radiooracle.shared.event.EventResult
 import org.openardf.radiooracle.shared.event.EventSeriesEvent
 import org.openardf.radiooracle.shared.event.EventSeriesFile
 import org.openardf.radiooracle.shared.event.EventSeriesLink
+import org.openardf.radiooracle.shared.files.IOF_COURSE_DATA_SOURCE_PREFIX
 import org.openardf.radiooracle.shared.files.IofXmlSchemaResource
 import org.openardf.radiooracle.shared.files.IofXmlValidator
 import org.openardf.radiooracle.shared.publicresults.PublicResultsCourseSelection
@@ -512,6 +513,35 @@ class DesktopProjectFilesTest {
         assertTrue(exported.contains("<h2>M21</h2>"))
         assertTrue(exported.contains("<td>RUNNER Alice</td>"))
         assertTrue(exported.contains("<td>00:20:00</td>"))
+    }
+
+    @Test
+    fun standaloneCourseReportsUseOnlyTheSelectedUnlockedRoute() {
+        val project = EventProjectFile(raceData = raceDataWithReadout())
+        val id = project.raceData.categories.single().category.id
+        val info = ProtectedCourseInfo(route = listOf(
+            ProtectedCourseRoutePoint(35.0, -78.0, 80.0), ProtectedCourseRoutePoint(35.01, -78.0, 92.0)
+        ))
+        val directory = Files.createTempDirectory("course-report")
+        val html = directory.resolve("report.html")
+        val pdf = directory.resolve("report.pdf")
+        val split = directory.resolve("split.pdf")
+        // Native radio CourseData lacks randomOrder flags. Only a measured route establishes
+        // a traversal, even if every imported control already has an elevation.
+        val inventory = info.copy(sourceName = "$IOF_COURSE_DATA_SOURCE_PREFIX Classic")
+        for ((course, unavailable) in listOf(info to false, info.copy(route = emptyList()) to true,
+            inventory to true, inventory.copy(sampledPointCount = 2) to false, null to false)) {
+            val courses = course?.let { mapOf(id to it) }.orEmpty()
+            DesktopProjectFiles.exportResultReportHtml(html, project, courses)
+            DesktopProjectFiles.exportResultReportPdf(pdf, project, courses)
+            DesktopProjectFiles.exportSplitResultsPdf(split, project, courses = courses)
+            listOf(html, pdf, split).forEach { file ->
+                val content = Files.readAllBytes(file).decodeToString()
+                assertEquals(courses.isNotEmpty(), "Elevation profile" in content)
+                assertEquals(unavailable, "Elevation profile unavailable" in content)
+                assertFalse("-78.0" in content)
+            }
+        }
     }
 
     @Test

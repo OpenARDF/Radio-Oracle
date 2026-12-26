@@ -81,6 +81,9 @@ data class DesktopCloudflarePagesPublishSettings(
     val publicationStatus: PublicResultsPublicationStatus =
         PublicResultsPublicationStatus.PRELIMINARY
 ) {
+    // Settings can reach diagnostic interpolation, particularly during transfer failures.
+    override fun toString(): String = "DesktopCloudflarePagesPublishSettings(redacted)"
+
     fun normalized(): DesktopCloudflarePagesPublishSettings =
         copy(
             projectName = projectName.trim().ifBlank { "openardf-results" },

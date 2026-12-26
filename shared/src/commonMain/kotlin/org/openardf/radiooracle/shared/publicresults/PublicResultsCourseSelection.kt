@@ -15,7 +15,8 @@ object PublicResultsCourseSelection {
                 "Course data for $name is missing or locked. Load the course or choose results-only publishing."
             }
         }
-        val resolved = ResolvedCourseProjection.courseInfos(race, selected)
+        // All public downloads and the web profile share the same route eligibility check.
+        val resolved = race.resultCourses(ResolvedCourseProjection.courseInfos(race, selected))
         return categories.map { (id, name) ->
             val info = resolved.getValue(id)
             require(info.route.size >= 2 || info.controlPoints.size >= 2 || info.courseObjects.size >= 2) {
@@ -40,3 +41,7 @@ object PublicResultsCourseSelection {
         return matches.singleOrNull()
     }
 }
+
+/** Prefer the order bound to the geometry when both storage generations are present. */
+fun ProtectedCourseInfo.withPublicationOrder(order: String?): ProtectedCourseInfo =
+    if (idealOrder.isBlank() && !order.isNullOrBlank()) copy(idealOrder = order) else this

@@ -146,7 +146,9 @@ object DesktopPublicResultSiteExports {
             )
             requireNotNull(summary.routeMaps.firstOrNull()) { "No course diagram was produced for $name." }
         }
-        return DesktopCourseGraphic.webPng(map.copy(title = title), project.raceData.race.raceType == RaceType.FOXORING)
+        // A projected map already has ordered legs. Simplifying it again can reorder foxes or bridge gaps.
+        val simplify = geometry == null && project.raceData.race.raceType == RaceType.FOXORING
+        return DesktopCourseGraphic.webPng(map.copy(title = title), simplify)
     }
 
     private fun stagedExport(directory: Path, generate: (Path) -> DesktopPublicResultSiteExportPaths): DesktopPublicResultSiteExportPaths {

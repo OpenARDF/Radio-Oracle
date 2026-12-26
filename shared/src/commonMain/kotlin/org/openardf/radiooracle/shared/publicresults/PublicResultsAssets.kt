@@ -233,6 +233,8 @@ internal object PublicResultsAssets {
         figure{margin:12px 0}
         figcaption{font-size:13px;color:var(--muted)}
         .course-diagram{max-width:640px}
+        .course-diagram figcaption{margin:10px 0 4px}
+        .course-diagram img.elevation{aspect-ratio:640/198}
         .split-body{display:grid;align-items:start;gap:12px;grid-template-columns:minmax(0,1fr)}
         @container (min-width:900px){
           .split-body:has(.runner-route){grid-template-columns:minmax(0,3fr) minmax(0,2fr)}

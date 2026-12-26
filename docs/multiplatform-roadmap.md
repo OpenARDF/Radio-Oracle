@@ -542,8 +542,9 @@ Verify generated files before any staging deployment.
   comparisons, repeated visits and radio loop labels. A class filter leaves
   official places and downloads intact. Without scripts, splits remain open.
 - **Phase 3** adds shared SVG course and runner diagrams. A missing location
-  breaks the adjoining lines. No prescribed line crosses a free-order section.
-  Desktop retains its analyzer PNG download and saved route estimates.
+  breaks the adjoining lines. Score-O and free-order foot sections omit
+  prescribed lines. Radio-O Classic, Foxoring and Sprint show ideal routes
+  even in mixed events. Desktop also offers a PNG download.
   A runner diagram connects punches and makes no GPS or route-choice claim.
 - **Phase 4** adds desktop Orienteering creation, foot Sprint categories and
   scored IOF imports. An any-order course in a mixed Orienteering file needs
@@ -574,10 +575,10 @@ retained five ordered classes, three radio Classic classes and one radio
 Sprint. A separate four-race series matched the plugin on radio places,
 names, status, fox counts, runtime and route labels.
 
-**Production acceptance remains open.** The six-format and mixed-event
-static preview matched all 119 generated files, including the public
-downloads. Uploading a generated preview separately leaves the two apps'
-publishing workflows and physical race-day equipment to be verified.
+**Production acceptance remains open.** The original static preview matched
+all 119 generated files. Phase 7 extends this to authenticated staging
+publication, elevation profiles and device handoff. Physical-device and
+race-day acceptance are still required.
 
 #### Phases 6 through 10
 
@@ -633,38 +634,52 @@ collisions, incomplete archives, a deployment in progress, a changed
 deployment and a fresh retry.
 
 Use one publisher at a time. The final check and deployment are separate
-requests. A second device could still submit between them. Phase 7 must
-verify authenticated publication, returned links and device handoff in
-both apps before production acceptance. See the [race-day publishing guidance](race-day-workflow.md).
+requests. A second device could still submit between them. See the
+[race-day publishing guidance](race-day-workflow.md).
+
+**Phase 7 implementation and staging verification.** The packaged macOS
+publisher and an Android API 37 emulator alternated publication to the
+[isolated staging project](https://openardf-results-staging.pages.dev/).
+The six-format series and a separate mixed event passed fresh download
+checks. The [rehearsal record](cloudflare-phase7-staging.md) covers
+eligibility, correction, retention, exports and comparison with the
+pinned WordPress renderer. Keep physical Android camera, LAN and
+operator-interface verification open before production acceptance.
+
+Radio course diagrams use applied course geometry, the unlocked ideal
+order or the saved route. The publishers keep these separate from runner
+punches and preserve the spectator and beacon visits in Sprint. With
+complete coordinates alone, the shared renderer labels its route as an
+estimate. It minimizes horizontal distance for loops of up to 14 foxes
+and uses nearest neighbors for larger loops. An estimate never changes
+the Race File, scoring or the saved elevation profile.
 
 ### Cloudflare Settings Transfer
 
-Required in Phase 7 before production acceptance.
-
-- Add an explicit desktop-to-Android transfer for the Cloudflare Pages project,
-  branch, account ID, API token, and retained-results publishing mode. Keep these
-  app-level credentials out of Race Files and Race Series archives.
-- Reuse the established local desktop-to-Android transfer experience, but use a
-  versioned settings payload with authenticated encryption rather than sending
-  the API token through the current plaintext Race File download endpoint.
-- Make every transfer short-lived and single-use. Require confirmation on the
-  Android device before replacing existing settings, keep the API token masked,
-  and never include credential values in logs, status text, or diagnostics.
-- Put payload validation and normalization in shared code so desktop and Android
-  accept the same fields and defaults. Cover expiry, replay, tampering,
-  incomplete settings, cancellation, and explicit overwrite behavior in tests.
+Both platforms use a shared versioned payload for the project, branch,
+account ID, API token and retained-results setting. Desktop reuses the Race
+Password check for token access, interface selection and QR generation.
+A separate listener serves one encrypted response. A random key in the
+private QR code and a fresh receiver challenge authenticate the response.
+The token stays masked and Android requires explicit confirmation within
+two minutes. Race Files and series archives carry no transfer settings.
+Android migrates the preferences to an app-private file excluded from
+cloud backup and automatic device transfer. Previously created backups
+are outside this change. Tests cover rejected, incomplete, tampered,
+replayed, expired and canceled transfers and confirmed replacement.
 
 ### Elevation Profiles In Results Exports
 
-Required in Phase 7 before production acceptance. Include profiles only
-when course publication is selected and the relevant data is unlocked.
-Test both available and missing elevation samples on each platform.
-
-- Add course elevation profile diagrams to all results exports, with particular
-  priority on the Cloudflare public-results export.
-- Reuse course route geometry and elevation data consistently across Android
-  and desktop exports. Show distance and elevation units clearly, handle missing
-  elevation data explicitly, and honor existing protected course-data rules.
+Course-inclusive results use the unlocked saved route. The shared renderer
+plots distance and elevation in meters on event and series pages, printable
+HTML and split PDFs. Desktop HTML and PDF reports use the same projection.
+Missing or invalid samples produce an unavailable notice. Free-order
+IOF control lists also show that notice until a route is established.
+Sampled Sprint routes preserve bends and fast-loop styling in SVG and
+PNG diagrams. Results-only
+publication omits both profiles and diagrams. CSV, XML and JSON keep their
+data formats. The public display document can link to a profile SVG
+without disclosing route coordinates or terrain filenames.
 
 ### Import And Export Format Guidance
 

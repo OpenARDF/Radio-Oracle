@@ -30,6 +30,7 @@ import org.openardf.radiooracle.shared.event.EventAwardDetails
 import org.openardf.radiooracle.shared.event.EventAwardWinnerDetails
 import org.openardf.radiooracle.shared.event.EventRaceData
 import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
+import org.openardf.radiooracle.shared.event.resultCourses
 import org.openardf.radiooracle.shared.event.PublicResultsPublicationStatus
 import org.openardf.radiooracle.shared.event.ResultRouteLength
 import org.openardf.radiooracle.shared.event.awardsForScope
@@ -48,7 +49,7 @@ object HtmlResultExports {
         val report = SplitResultExports.model(raceData, awardDisplayMode, publicationStatus, routeLengths)
         val awards = EventAwardDetails.from(raceData, awardDisplayMode)
 
-        return results(report, awards, appVersion, protectedCourseInfoByCategoryId)
+        return results(report, awards, appVersion, protectedCourseInfoByCategoryId?.let(raceData::resultCourses))
     }
 
     /** Public sites reuse the exact split report prepared for the other two downloads. */
@@ -89,9 +90,7 @@ object HtmlResultExports {
                 appendCategoryResults(
                     category = category,
                     includeId = report.includePersonalIdentifiers,
-                    effectiveLengthMeters = protectedCourseInfoByCategoryId
-                        ?.get(category.id)
-                        ?.effectiveLengthMeters()
+                    course = protectedCourseInfoByCategoryId?.get(category.id)
                 )
             }
             report.routeAnalysisNotice?.let {
@@ -110,13 +109,15 @@ object HtmlResultExports {
     private fun StringBuilder.appendCategoryResults(
         category: SplitResultCategory,
         includeId: Boolean,
-        effectiveLengthMeters: Int?
+        course: ProtectedCourseInfo?
     ) {
         if (category.results.isEmpty()) return
 
         append("<h2>")
         appendHtml(category.displayName)
         append("</h2>")
+        appendElevationProfile(course)
+        val effectiveLengthMeters = course?.effectiveLengthMeters()
         if (effectiveLengthMeters != null) {
             append("<p class=\"meta\">Effective length: ")
             appendHtml("${effectiveLengthMeters / 1000.0} km")

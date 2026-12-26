@@ -36,6 +36,7 @@ import org.openardf.radiooracle.shared.event.EventCompetitorData
 import org.openardf.radiooracle.shared.event.EventControlCatalog
 import org.openardf.radiooracle.shared.event.EventRaceData
 import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
+import org.openardf.radiooracle.shared.event.resultCourses
 import org.openardf.radiooracle.shared.event.ResultRouteLength
 import org.openardf.radiooracle.shared.event.awardsForScope
 import org.openardf.radiooracle.shared.event.effectiveLengthMeters
@@ -88,7 +89,8 @@ object ResultReportExports {
         awardDisplayMode: EventAwardDisplayMode = EventAwardDisplayMode.FIRST_TO_THIRD,
         routeLengths: Map<String, ResultRouteLength> = emptyMap()
     ): String =
-        html(model(raceData, protectedCourseInfoByCategoryId, awardDisplayMode, routeLengths), appVersion)
+        html(model(raceData, protectedCourseInfoByCategoryId, awardDisplayMode, routeLengths), appVersion,
+            raceData.resultCourses(protectedCourseInfoByCategoryId.orEmpty()))
 
     fun xml(
         raceData: EventRaceData,
@@ -99,7 +101,10 @@ object ResultReportExports {
     ): String =
         xml(model(raceData, protectedCourseInfoByCategoryId, awardDisplayMode, routeLengths), appVersion)
 
-    fun html(report: ResultReport, appVersion: String = "Desktop"): String =
+    // Keep protected geometry out of the report model used for machine-readable exports.
+    fun html(
+        report: ResultReport, appVersion: String = "Desktop", courses: Map<String, ProtectedCourseInfo> = emptyMap()
+    ): String =
         buildString {
             append("<!doctype html>\n")
             append("<html><head><meta charset=\"utf-8\">")
@@ -129,7 +134,7 @@ object ResultReportExports {
             }
             report.routeLengthCoverage?.let { append("<p>"); appendHtml(it); append("</p>") }
             report.categories.forEach { category ->
-                appendCategoryHtml(category)
+                appendCategoryHtml(category, courses[category.id])
             }
             appendAwardHtml(report.awardCategories)
             append("<div class=\"generated\">Generated with Radio-Oracle ")
@@ -254,13 +259,14 @@ object ResultReportExports {
             }
         }
 
-    private fun StringBuilder.appendCategoryHtml(category: ResultReportCategory) {
+    private fun StringBuilder.appendCategoryHtml(category: ResultReportCategory, course: ProtectedCourseInfo?) {
         append("<h2>")
         appendHtml(category.displayName)
         append("</h2>")
         append("<div class=\"meta\">")
         appendHtml(category.metaText())
         append("</div>")
+        appendElevationProfile(course)
         append("<table><thead><tr>")
         listOf("Place", "Name", "Club", "Person ID", "Bib #", "SI #", "Status", "Points", "Run time", "Controls", "Splits").forEach { heading ->
             append("<th>")

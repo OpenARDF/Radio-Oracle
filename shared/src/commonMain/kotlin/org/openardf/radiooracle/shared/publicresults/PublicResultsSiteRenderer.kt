@@ -151,7 +151,7 @@ object PublicResultsSiteRenderer {
                 put("downloads/iof-result-list.xml", xml.encodeToByteArray())
                 put("downloads/printable-results.html", printable.encodeToByteArray())
                 put("downloads/split-results.csv", SplitResultExports.csv(report).encodeToByteArray())
-                put("downloads/split-results.pdf", SplitResultPdfExports.pdf(report))
+                put("downloads/split-results.pdf", SplitResultPdfExports.pdf(report, info.orEmpty()))
             }
         }
         return RenderedPublicResultsRace(

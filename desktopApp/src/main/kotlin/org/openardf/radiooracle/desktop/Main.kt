@@ -220,6 +220,7 @@ import org.openardf.radiooracle.shared.event.EventValidationIssue
 import org.openardf.radiooracle.shared.event.EventValidationIssueSeverity
 import org.openardf.radiooracle.shared.event.EventValidationRules
 import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
+import org.openardf.radiooracle.shared.publicresults.withPublicationOrder
 import org.openardf.radiooracle.shared.event.ProtectedIdealOrderRules
 import org.openardf.radiooracle.shared.event.PublicResultsPublication
 import org.openardf.radiooracle.shared.event.PublicResultsPublicationStatus
@@ -458,6 +459,19 @@ internal fun decryptedProtectedCourseState(
     )
 }
 
+// Legacy files store the order separately. Join it only in the unlocked publication copy.
+private fun EventProjectFile.publicationCourses(password: String): Map<String, ProtectedCourseInfo> {
+    val state = decryptedProtectedCourseState(this, password)
+    return state.protectedCourseInfoByCategoryId.mapValues { (id, info) ->
+        info.withPublicationOrder(state.protectedIdealOrderByCategoryId[id])
+    }
+}
+
+private fun EventProjectFile.hasAppliedResultCourses(): Boolean =
+    (raceData.categories + raceData.courseMappings).any {
+        it.category.courseInfo != null || !it.category.encryptedCourseInfo.isNullOrBlank()
+    }
+
 internal fun publicResultsNeedCourseUnlock(
     projectFiles: List<EventProjectFile>,
     isProtectedCourseOrderUnlocked: Boolean
@@ -508,13 +522,11 @@ internal fun loadPublicResultSeriesRaces(
         } else {
             DesktopEventSeriesFiles.readEvent(eventPath)
         }
-        val hasAppliedCourses = (project.raceData.categories + project.raceData.courseMappings).any {
-            it.category.courseInfo != null || !it.category.encryptedCourseInfo.isNullOrBlank()
-        }
+        val hasAppliedCourses = project.hasAppliedResultCourses()
         val wantsCourses = includeCourseDiagrams == true && hasAppliedCourses
         val courseInfo = when {
             includeCourseDiagrams == false -> emptyMap()
-            wantsCourses -> decryptedProtectedCourseState(project, protectedCoursePassword.orEmpty()).protectedCourseInfoByCategoryId
+            wantsCourses -> project.publicationCourses(protectedCoursePassword.orEmpty())
             isCurrentEvent && currentProtectedCourseInfoByCategoryId.isNotEmpty() ->
                 currentProtectedCourseInfoByCategoryId
             project.hasUnencryptedCategoryData() && !project.hasEncryptedCategoryData() ->
@@ -1735,11 +1747,9 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                 DesktopProjectFiles.exportPublicResultsSite(
                     directory,
                     currentProject,
-                    if (publishResultsOnly) emptyMap() else decryptedProtectedCourseState(currentProject, protectedCoursePassword.orEmpty()).protectedCourseInfoByCategoryId,
+                    if (publishResultsOnly) emptyMap() else currentProject.publicationCourses(protectedCoursePassword.orEmpty()),
                     currentDesktopAwardDisplayMode(),
-                    includeCourseDiagrams = !publishResultsOnly && (currentProject.raceData.categories + currentProject.raceData.courseMappings).any {
-                        it.category.courseInfo != null || !it.category.encryptedCourseInfo.isNullOrBlank()
-                    }
+                    includeCourseDiagrams = !publishResultsOnly && currentProject.hasAppliedResultCourses()
                 )
             } else {
                 val seriesId = currentSeriesManifestPath()
@@ -4438,14 +4448,24 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
             }
         }
 
+        fun selectedReportCourses(): Map<String, ProtectedCourseInfo>? {
+            if (!isProtectedCourseStateAvailable() || protectedCourseInfoByCategoryId.isEmpty()) return emptyMap()
+            return when (DesktopFileDialogs.chooseResultCourseGraphics(website = false)) {
+                true -> protectedCourseInfoByCategoryId
+                false -> emptyMap()
+                null -> null
+            }
+        }
+
         fun exportResultsHtml() {
             val currentProject = classicRouteAnalysis.exportSnapshot ?: projectSession.currentProject ?: return
+            val courses = selectedReportCourses() ?: return
             DesktopFileDialogs.chooseExportHtml("Export Results HTML")?.let { path ->
                 runCatching {
                     DesktopProjectFiles.exportResultsHtml(
                         path,
                         currentProject,
-                        protectedCourseInfoByCategoryId.takeIf { isProtectedCourseStateAvailable() } ?: emptyMap(),
+                        courses,
                         currentDesktopAwardDisplayMode()
                     )
                     syncProjectState()
@@ -4458,12 +4478,13 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
 
         fun exportResultReportHtml() {
             val currentProject = classicRouteAnalysis.exportSnapshot ?: projectSession.currentProject ?: return
+            val courses = selectedReportCourses() ?: return
             DesktopFileDialogs.chooseExportHtml("Export Results Report HTML")?.let { path ->
                 runCatching {
                     DesktopProjectFiles.exportResultReportHtml(
                         path,
                         currentProject,
-                        protectedCourseInfoByCategoryId.takeIf { isProtectedCourseStateAvailable() } ?: emptyMap(),
+                        courses,
                         currentDesktopAwardDisplayMode()
                     )
                     syncProjectState()
@@ -4494,6 +4515,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
 
         fun exportResultReportPdf() {
             val currentProject = classicRouteAnalysis.exportSnapshot ?: projectSession.currentProject ?: return
+            val courses = selectedReportCourses() ?: return
             DesktopFileDialogs.chooseExportResultReportPdf(
                 DesktopResultReportPdf.defaultFileName(currentProject)
             )?.let { path ->
@@ -4501,7 +4523,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                     DesktopProjectFiles.exportResultReportPdf(
                         path,
                         currentProject,
-                        protectedCourseInfoByCategoryId.takeIf { isProtectedCourseStateAvailable() } ?: emptyMap(),
+                        courses,
                         currentDesktopAwardDisplayMode()
                     )
                     syncProjectState()
@@ -4514,6 +4536,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
 
         fun exportSplitResultPdf() {
             val currentProject = classicRouteAnalysis.exportSnapshot ?: projectSession.currentProject ?: return
+            val courses = selectedReportCourses() ?: return
             DesktopFileDialogs.chooseExportSplitResultPdf(
                 DesktopSplitResultReportPdf.defaultFileName(currentProject)
             )?.let { path ->
@@ -4521,7 +4544,8 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                     DesktopProjectFiles.exportSplitResultsPdf(
                         path,
                         currentProject,
-                        currentDesktopAwardDisplayMode()
+                        currentDesktopAwardDisplayMode(),
+                        courses
                     )
                     syncProjectState()
                     projectStatusText = "Exported ${path.fileName}"
@@ -4713,8 +4737,11 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                 DesktopPublicResultsRequestedAction.rememberPublish(publish)
                 pendingCourseKmlKmzUnlockAction = CourseKmlKmzUnlockAction.GeneratePublicResultsSite
                 projectStatusText =
-                    "Unlock course data to include 2D course diagrams, or continue without diagrams."
+                    "Unlock course data to include course diagrams and elevation profiles, or continue with results only."
                 return
+            }
+            if (projects.any { it.hasAppliedResultCourses() && EventResultDetails.from(it.raceData).isNotEmpty() }) {
+                publishResultsOnly = !(DesktopFileDialogs.chooseResultCourseGraphics(website = true) ?: return)
             }
             if (publish) publishPublicResultsSite() else previewPublicResultsSite()
         }
@@ -8507,7 +8534,7 @@ private fun PendingCourseUnlockDialog(
         CourseKmlKmzUnlockAction.ExportOverlays -> "Export course overlays"
         CourseKmlKmzUnlockAction.GenerateStartList -> "Unlock course data for Start List"
         CourseKmlKmzUnlockAction.ActivateCategory -> "Activate stored course mapping"
-        CourseKmlKmzUnlockAction.GeneratePublicResultsSite -> "Include 2D course diagrams"
+        CourseKmlKmzUnlockAction.GeneratePublicResultsSite -> "Include course diagrams and elevation profiles"
     }
     val description = when (action) {
         CourseKmlKmzUnlockAction.Import ->
@@ -8529,7 +8556,7 @@ private fun PendingCourseUnlockDialog(
         CourseKmlKmzUnlockAction.ActivateCategory ->
             "The matching course mapping contains protected route and assigned-control data. Enter the Race Password to activate it as a category."
         CourseKmlKmzUnlockAction.GeneratePublicResultsSite ->
-            "The published results can include 2D diagrams for courses with results. Enter the Race Password to include them, or continue without diagrams."
+            "The published results can include course diagrams and available elevation profiles. Enter the Race Password to include them, or continue with results only."
     }
     val confirmLabel = when (action) {
         CourseKmlKmzUnlockAction.Import,
@@ -15597,6 +15624,8 @@ private fun CloudflarePagesPublishSettingsPanel(
     val revealStateKey = projectFile?.raceData?.race?.id to revealNeedsPassword
     var isApiTokenVisible by remember(revealStateKey, settings.apiToken) { mutableStateOf(false) }
     var isTokenRevealDialogVisible by remember(revealStateKey) { mutableStateOf(false) }
+    var authorizeTransfer by remember(revealStateKey, settings) { mutableStateOf(false) }
+    var transferring by remember(revealStateKey, settings) { mutableStateOf(false) }
     val savedSettings = settings.normalized()
     val rawDraftSettings = DesktopCloudflarePagesPublishSettings(
         projectName = projectNameDraft,
@@ -15788,6 +15817,19 @@ private fun CloudflarePagesPublishSettingsPanel(
                     ButtonLabel("Save Cloudflare Settings")
                 }
             }
+            val transferReason = when {
+                settingsRejection != null -> "Correct the rejected settings before transferring."
+                draftSettings != savedSettings -> "Save the settings before transferring."
+                runCatching { savedSettings.transferSettings() }.isFailure ->
+                    "Check the project, branch, 32-digit hexadecimal account ID and token."
+                else -> null
+            }
+            DisabledReasonTooltip(transferReason) {
+                Button(enabled = transferReason == null, onClick = {
+                    isApiTokenVisible = false
+                    if (revealNeedsPassword) authorizeTransfer = true else transferring = true
+                }) { ButtonLabel("Transfer to Android") }
+            }
             saveConfirmationText?.let { confirmation ->
                 Text(
                     text = confirmation,
@@ -15798,16 +15840,21 @@ private fun CloudflarePagesPublishSettingsPanel(
             }
         }
     }
-    if (isTokenRevealDialogVisible && revealNeedsPassword) {
+    if (transferring) DesktopCloudflareTransferDialog(savedSettings) { transferring = false }
+    // Issuing a QR grants access to the token, so apply the same Race Password gate as reveal.
+    if ((isTokenRevealDialogVisible || authorizeTransfer) && revealNeedsPassword) {
         CloudflareApiTokenRevealDialog(
+            forTransfer = authorizeTransfer,
             onVerify = { password ->
                 projectFile?.racePasswordAuthorizesCloudflareTokenReveal(password) == true
             },
             onReveal = {
-                isApiTokenVisible = true
+                if (authorizeTransfer) transferring = true else isApiTokenVisible = true
+                authorizeTransfer = false
                 isTokenRevealDialogVisible = false
             },
             onCancel = {
+                authorizeTransfer = false
                 isTokenRevealDialogVisible = false
             }
         )
@@ -15816,6 +15863,7 @@ private fun CloudflarePagesPublishSettingsPanel(
 
 @Composable
 private fun CloudflareApiTokenRevealDialog(
+    forTransfer: Boolean,
     onVerify: (String) -> Boolean,
     onReveal: () -> Unit,
     onCancel: () -> Unit
@@ -15837,11 +15885,12 @@ private fun CloudflareApiTokenRevealDialog(
 
     DesktopAlertDialog(
         onDismissRequest = onCancel,
-        title = { Text("Show Cloudflare API Token") },
+        title = { Text(if (forTransfer) "Transfer Cloudflare Settings" else "Show Cloudflare API Token") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "This reveals the locally stored Cloudflare API token on screen. Enter the current Race Password to continue."
+                    if (forTransfer) "Enter the current Race Password to send the saved settings and API token to Android."
+                    else "This reveals the locally stored Cloudflare API token on screen. Enter the current Race Password to continue."
                 )
                 TextField(
                     value = passwordDraft,
@@ -15871,7 +15920,7 @@ private fun CloudflareApiTokenRevealDialog(
                 onClick = ::submitPassword,
                 enabled = passwordDraft.isNotBlank()
             ) {
-                Text("Show Token")
+                Text(if (forTransfer) "Create Code" else "Show Token")
             }
         },
         dismissButton = {

@@ -37,6 +37,16 @@ import java.nio.file.Path
 
 class DesktopCloudflarePagesPublisherTest {
     @Test
+    fun diagnosticTextNeverExposesCloudflareCredentials() {
+        val settings = DesktopCloudflarePagesPublishSettings(accountId = "secret-account", apiToken = "secret-token")
+        assertTrue("secret-" !in settings.toString())
+        val headers = mapOf("Authorization" to "Bearer secret-token")
+        val uri = java.net.URI("https://api.cloudflare.com/client/v4/accounts/secret-account")
+        assertFalse("secret-" in DesktopCloudflarePagesHttpRequest("GET", uri, headers).toString())
+        assertFalse("secret-" in DesktopCloudflarePagesHttpResponse(400, "secret-token").toString())
+    }
+
+    @Test
     fun publishesGeneratedSiteThroughCloudflarePagesApi() {
         val directory = generatedSiteDirectory()
         Files.writeString(directory.resolve("private-race-file.json"), "do-not-upload")
@@ -199,7 +209,7 @@ class DesktopCloudflarePagesPublisherTest {
             DesktopCloudflarePagesHttpTransport {
                 DesktopCloudflarePagesHttpResponse(
                     statusCode = 403,
-                    body = """{"success":false,"errors":[{"code":9109,"message":"Invalid access token"}]}"""
+                    body = """{"success":false,"errors":[{"code":9109,"message":"Invalid access token api-token"}]}"""
                 )
             }
         )
