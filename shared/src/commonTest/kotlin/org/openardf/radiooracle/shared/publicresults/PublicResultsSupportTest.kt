@@ -161,6 +161,27 @@ class PublicResultsSupportTest {
     }
 
     @Test
+    fun pdfPrivacyCheckDistinguishesCardHeadersFromPublicNames() {
+        val source = raceData(RaceLevel.NATIONAL, true)
+        val row = source.competitorData.single()
+        val runner = row.competitorCategory.competitor.copy(club = "SI")
+        val race = source.copy(
+            race = source.race.copy(name = "SI"),
+            categories = listOf(source.categories.single().copy(competitors = listOf(runner))),
+            competitorData = listOf(row.copy(competitorCategory = row.competitorCategory.copy(competitor = runner)))
+        )
+        fun checkPdf(bytes: ByteArray) {
+            val pdf = CloudflarePagesAsset("downloads/split-results.pdf", bytes, "application/pdf")
+            PublicResultsPrivacy.requireSafeUpload(CloudflarePagesSite(listOf(pdf)),
+                CloudflarePagesPublishRequest("fixture", "main", "test-account", "test-token"))
+        }
+        val publicPdf = renderForWeb(race).files.getValue("downloads/split-results.pdf")
+        assertTrue("(SI) Tj" in publicPdf.decodeToString())
+        assertFailsWith<IllegalArgumentException> { checkPdf(SplitResultPdfExports.pdf(race)) }
+        checkPdf(publicPdf)
+    }
+
+    @Test
     fun elevationFollowsTheUnlockedCourseOnlyAndNeverInventsMissingHeights() {
         val race = raceData(RaceLevel.PRACTICE, true)
         val points = listOf(0.0, 0.001, 0.002, 0.003).mapIndexed { i, lon ->

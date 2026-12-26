@@ -40,6 +40,7 @@ object SplitResultPdfExports {
     private const val Top = 576.0
     private const val Bottom = 38.0
     private const val SummaryHeaderHeight = 16.0
+    private const val TableHeaderFontSize = 8
     private const val SummaryRowHeight = 17.0
     private const val SplitHeaderHeight = 15.0
     private const val SplitRowHeight = 14.0
@@ -243,6 +244,15 @@ object SplitResultPdfExports {
         114.0
     }
 
+    private val identifierLabel = Regex("""\((SI|Person ID)\) Tj""")
+
+    // In our uncompressed split reports, the column heading is bold at the table font
+    // size. A title or club can also read "SI". Treat an unscoped label as suspect.
+    internal fun hasPersonalColumn(pdf: String): Boolean = identifierLabel.findAll(pdf).any { label ->
+        val start = pdf.lastIndexOf("BT\n", label.range.first)
+        start < 0 || pdf.startsWith("BT\n${fontCommand(TableHeaderFontSize, bold = true)}\n", start)
+    }
+
     private fun StringBuilder.appendTableHeader(x: Double, y: Double, columns: List<PdfColumn>) {
         val height = if (columns === SplitColumns) SplitHeaderHeight else SummaryHeaderHeight
         val width = columns.sumOf(PdfColumn::width)
@@ -254,7 +264,8 @@ object SplitResultPdfExports {
         appendLine("${pdfNumber(x)} ${pdfNumber(bottom)} ${pdfNumber(width)} ${pdfNumber(height)} re S")
         var columnX = x
         columns.forEach { column ->
-            appendPdfText(columnX + 3.0, y - 11.0, 8, fitText(column.title, column.width, 8), bold = true)
+            appendPdfText(columnX + 3.0, y - 11.0, TableHeaderFontSize,
+                fitText(column.title, column.width, TableHeaderFontSize), bold = true)
             appendLine("${pdfNumber(columnX)} ${pdfNumber(bottom)} m ${pdfNumber(columnX)} ${pdfNumber(y)} l S")
             columnX += column.width
         }
@@ -287,9 +298,11 @@ object SplitResultPdfExports {
         appendLine("${pdfNumber(columnX)} ${pdfNumber(bottom)} m ${pdfNumber(columnX)} ${pdfNumber(y)} l S")
     }
 
+    private fun fontCommand(size: Int, bold: Boolean) = "${if (bold) "/F2" else "/F1"} $size Tf"
+
     private fun StringBuilder.appendPdfText(x: Double, y: Double, size: Int, value: String, bold: Boolean = false) {
         appendLine("BT")
-        appendLine("${if (bold) "/F2" else "/F1"} $size Tf")
+        appendLine(fontCommand(size, bold))
         appendLine("0 0 0 rg")
         appendLine("1 0 0 1 ${pdfNumber(x)} ${pdfNumber(y)} Tm")
         appendLine("(${pdfText(value)}) Tj")

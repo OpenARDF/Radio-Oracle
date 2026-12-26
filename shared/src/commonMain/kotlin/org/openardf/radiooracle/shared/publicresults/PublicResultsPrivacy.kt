@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.openardf.radiooracle.shared.event.EventRaceData
 import org.openardf.radiooracle.shared.files.IofXmlImports
+import org.openardf.radiooracle.shared.files.SplitResultPdfExports
 
 /** Only the public site uses this projection. Never mutate the organizer's file or live feed. */
 internal object PublicResultsPrivacy {
@@ -75,7 +76,7 @@ internal object PublicResultsPrivacy {
             "iof-result-list.xml" -> runCatching { !IofXmlImports.resultListHasPrivateFields(text) }.getOrDefault(false)
             "printable-results.html" -> "<th>Person ID</th>" !in text && "<th>SI</th>" !in text
             "split-results.csv" -> !cardColumn.containsMatchIn(text.lineSequence().first())
-            "split-results.pdf" -> "(SI) Tj" !in text && "(Person ID) Tj" !in text
+            "split-results.pdf" -> !SplitResultPdfExports.hasPersonalColumn(text)
             else -> true
         }
     }
