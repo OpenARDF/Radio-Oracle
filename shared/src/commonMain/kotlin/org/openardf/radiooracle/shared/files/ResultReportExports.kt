@@ -36,6 +36,7 @@ import org.openardf.radiooracle.shared.event.EventCompetitorData
 import org.openardf.radiooracle.shared.event.EventControlCatalog
 import org.openardf.radiooracle.shared.event.EventRaceData
 import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
+import org.openardf.radiooracle.shared.event.resultCourses
 import org.openardf.radiooracle.shared.event.ResultRouteLength
 import org.openardf.radiooracle.shared.event.awardsForScope
 import org.openardf.radiooracle.shared.event.effectiveLengthMeters
@@ -89,7 +90,7 @@ object ResultReportExports {
         routeLengths: Map<String, ResultRouteLength> = emptyMap()
     ): String =
         html(model(raceData, protectedCourseInfoByCategoryId, awardDisplayMode, routeLengths), appVersion,
-            protectedCourseInfoByCategoryId.orEmpty())
+            raceData.resultCourses(protectedCourseInfoByCategoryId.orEmpty()))
 
     fun xml(
         raceData: EventRaceData,

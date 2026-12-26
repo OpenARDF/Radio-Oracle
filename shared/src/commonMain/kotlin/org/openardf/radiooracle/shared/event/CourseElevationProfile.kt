@@ -1,6 +1,8 @@
 /* MIT License - Copyright (c) 2026 OpenARDF contributors */
 package org.openardf.radiooracle.shared.event
 
+import org.openardf.radiooracle.shared.domain.RaceType
+import org.openardf.radiooracle.shared.files.IOF_COURSE_DATA_SOURCE_PREFIX
 import kotlin.math.*
 
 /** Horizontal distance along the saved route, matching Course Analyzer even on steep terrain. */
@@ -9,6 +11,25 @@ fun courseDistanceMeters(lat: Double, lon: Double, nextLat: Double, nextLon: Dou
     val dLon = sin(Math.toRadians(nextLon - lon) / 2)
     val a = dLat * dLat + cos(Math.toRadians(lat)) * cos(Math.toRadians(nextLat)) * dLon * dLon
     return 6_371_000.0 * 2 * asin(sqrt(a.coerceIn(0.0, 1.0)))
+}
+
+/** CourseData records every positioned object in XML order, even when no route is prescribed.
+ * Course Analyzer records a sample count when replacing that inventory with a measured route.
+ * Native radio imports may lack randomOrder flags, so also check the effective discipline. */
+internal fun ProtectedCourseInfo.isIofInventory(category: EventCategoryData, race: EventRace): Boolean =
+    sourceName.startsWith(IOF_COURSE_DATA_SOURCE_PREFIX) && sampledPointCount == 0 && appliedBindings == null &&
+        (category.category.effectiveRaceType(race) != RaceType.ORIENTEERING ||
+            category.category.format == CourseFormat.SCORE_O || category.controlPoints.any { it.randomOrder })
+
+/** Strip only unmeasured inventory paths from the output copy. Keep the locations for maps,
+ * the supplied course statistics and the distinction between excluded and unavailable profiles. */
+fun EventRaceData.resultCourses(courses: Map<String, ProtectedCourseInfo>): Map<String, ProtectedCourseInfo> {
+    if (courses.isEmpty()) return courses
+    val byId = (courseMappings + categories).associateBy { it.category.id }
+    return courses.mapValues { (id, info) ->
+        val category = byId[id]
+        if (category != null && info.isIofInventory(category, race)) info.copy(route = emptyList()) else info
+    }
 }
 
 /** Public projection of explicitly selected geometry. Never send route coordinates or DEM provenance. */

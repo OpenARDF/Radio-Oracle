@@ -62,7 +62,9 @@ import org.openardf.radiooracle.shared.event.ProtectedCourseObjectType
 import org.openardf.radiooracle.shared.event.CourseFormat
 import org.openardf.radiooracle.shared.event.EventProjectEditor
 import org.openardf.radiooracle.shared.event.ScoreBreakdown
+import org.openardf.radiooracle.shared.files.IOF_COURSE_DATA_SOURCE_PREFIX
 import org.openardf.radiooracle.shared.files.IofXmlImports
+import org.openardf.radiooracle.shared.files.ResultReportExports
 import org.openardf.radiooracle.shared.files.IofXmlSchemaResource
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -540,6 +542,48 @@ class PublicResultsSupportTest {
         val svg = PublicResultsSiteRenderer.renderRace(PublicResultsRaceRenderRequest(EventProjectFile(raceData = race),
             mapOf("category" to info)), "2026-07-27T12:00:00Z", "test").files.getValue("course-graphics/course-category.svg").decodeToString()
         assertTrue("Sp, B" in svg && "Fast loop" in svg && "Estimated" in svg)
+    }
+
+    @Test
+    fun sampledSprintRetainsBendsAndFastLegsBetweenTheTwoBeaconVisits() {
+        val race = visits(RaceType.SPRINT, listOf(31, 99, 41, 99), List(5) { 10L })
+        val info = exampleGeometry(race)
+        val sample = ProtectedCourseRoutePoint(35.760, -78.689, 140.0)
+        val route = info.route.toMutableList().apply { add(3, sample) }
+        val course = info.copy(idealOrder = "31 99 41 99", route = route, sampledPointCount = route.size,
+            sourceName = "$IOF_COURSE_DATA_SOURCE_PREFIX Sprint")
+        val files = PublicResultsSiteRenderer.renderRace(PublicResultsRaceRenderRequest(EventProjectFile(raceData = race),
+            mapOf("category" to course)), "2026-07-27T12:00:00Z", "test").files
+        val svg = files.getValue("course-graphics/course-category.svg").decodeToString()
+        val lines = Regex("<polyline [^>]+>").findAll(svg).map { it.value }.toList()
+        assertTrue("Fast loop" in svg && ">Sp, B<" in svg)
+        assertEquals(listOf(false, false, true, true, false), lines.map { "stroke-dasharray" in it })
+        // The off-axis terrain sample belongs to the first fast leg, never to the marker list.
+        assertEquals(3, lines[2].substringAfter("points=\"").substringBefore('"').split(' ').size)
+        assertTrue(files.keys.any { it.endsWith("-elevation.svg") })
+    }
+
+    @Test
+    fun unorderedIofLocationsWithHeightsAreNotASavedElevationProfile() {
+        val base = visits(RaceType.ORIENTEERING, listOf(31, 32), listOf(10, 20, 30))
+        val info = exampleGeometry(base).copy(sourceName = "$IOF_COURSE_DATA_SOURCE_PREFIX Free")
+        val original = base.categories.single()
+        for (format in listOf(CourseFormat.SCORE_O, CourseFormat.RADIO_CLASSIC, CourseFormat.FOOT_CLASSIC)) {
+            val category = original.copy(category = original.category.copy(format = format),
+                controlPoints = original.controlPoints.map { it.copy(randomOrder = true) })
+            val race = base.copy(categories = listOf(category))
+            val courses = mapOf("category" to info)
+            val files = PublicResultsSiteRenderer.renderRace(PublicResultsRaceRenderRequest(
+                EventProjectFile(raceData = race), courses), "2026-07-27T12:00:00Z", "test").files
+            assertFalse(files.keys.any { it.endsWith("-elevation.svg") }, format.name)
+            for (file in listOf("index.html", "downloads/printable-results.html", "downloads/split-results.pdf")) {
+                assertTrue("Elevation profile unavailable" in files.getValue(file).decodeToString(), file)
+            }
+            assertTrue("Elevation profile unavailable" in HtmlResultExports.results(race, protectedCourseInfoByCategoryId = courses))
+            assertTrue("Elevation profile unavailable" in ResultReportExports.html(race, protectedCourseInfoByCategoryId = courses))
+        }
+        // The very same IOF positions describe a route when the visits are prescribed.
+        assertTrue("Elevation (m)" in HtmlResultExports.results(base, protectedCourseInfoByCategoryId = mapOf("category" to info)))
     }
 
     @Test

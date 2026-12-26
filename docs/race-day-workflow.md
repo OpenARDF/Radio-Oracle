@@ -362,8 +362,10 @@ When you include course data, the website, printable HTML and split PDF
 show elevation against distance along the saved course route, both in
 meters. The profile describes the saved course even in free-order formats.
 It does not measure an individual runner’s climb. An unavailable profile
-means the route or its heights are missing or incomplete. A flat line
-represents measured heights. Results-only exports omit the chart and its
+means the route or its heights are missing or incomplete. On a free-order
+IOF course, control heights alone cannot establish a route. Save an
+analyzed route to include its profile. A flat line represents measured
+heights. Results-only exports omit the chart and its
 source data. Check all classes before publishing protected course details.
 
 The website omits contact details, birth years, personal IDs and SI card

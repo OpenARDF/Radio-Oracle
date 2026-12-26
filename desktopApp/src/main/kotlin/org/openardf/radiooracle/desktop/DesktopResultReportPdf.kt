@@ -28,6 +28,7 @@ import org.openardf.radiooracle.shared.files.forResultExport
 import org.openardf.radiooracle.shared.event.EventAwardDisplayMode
 import org.openardf.radiooracle.shared.event.EventProjectFile
 import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
+import org.openardf.radiooracle.shared.event.resultCourses
 import org.openardf.radiooracle.shared.files.SplitResultPdfExports
 import org.openardf.radiooracle.shared.files.ResultReport
 import org.openardf.radiooracle.shared.files.ResultReportExports
@@ -79,7 +80,9 @@ object DesktopResultReportPdf {
             awardDisplayMode,
             routeLengths = DesktopClassicRouteAnalysis.projection(projectFile)
         )
-        return DesktopPdfDocument.bytes(pageContents(report, protectedCourseInfoByCategoryId.orEmpty()))
+        // Use the same course eligibility as the website before drawing a standalone profile.
+        val courses = projectFile.raceData.resultCourses(protectedCourseInfoByCategoryId.orEmpty())
+        return DesktopPdfDocument.bytes(pageContents(report, courses))
     }
 
     private fun pageContents(report: ResultReport, courses: Map<String, ProtectedCourseInfo>): List<String> {

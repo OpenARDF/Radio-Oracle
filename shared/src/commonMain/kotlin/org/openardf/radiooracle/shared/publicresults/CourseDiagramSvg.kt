@@ -48,8 +48,14 @@ object CourseDiagramSvg {
         fastLegs: Set<Int> = emptySet(), controlLabels: Map<String, String> = emptyMap(),
         routeLegend: String = "Route"
     ): String {
-        val lines = prescribed?.legs?.map { (a, b) -> listOf(GeoPoint(a.latitude, a.longitude), GeoPoint(b.latitude, b.longitude)) }
-            ?: listOf(courseInfo.route.map { GeoPoint(it.latitude, it.longitude) })
+        // Keep a single polyline per leg so a bend does not shift the Sprint loop boundary.
+        val lines = when {
+            prescribed == null -> listOf(courseInfo.route.map { GeoPoint(it.latitude, it.longitude) })
+            prescribed.sampledLegs.isNotEmpty() -> prescribed.sampledLegs.map { path ->
+                path.map { GeoPoint(it.latitude, it.longitude) }
+            }
+            else -> prescribed.legs.map { (a, b) -> listOf(GeoPoint(a.latitude, a.longitude), GeoPoint(b.latitude, b.longitude)) }
+        }
         val markers = prescribed?.markers ?: courseInfo.courseObjects
         val controls = if (prescribed == null) courseInfo.controlPoints else emptyList()
         val geoPoints = buildList {

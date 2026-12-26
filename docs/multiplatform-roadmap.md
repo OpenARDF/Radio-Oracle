@@ -673,7 +673,10 @@ replayed, expired and canceled transfers and confirmed replacement.
 Course-inclusive results use the unlocked saved route. The shared renderer
 plots distance and elevation in meters on event and series pages, printable
 HTML and split PDFs. Desktop HTML and PDF reports use the same projection.
-Missing or invalid samples produce an unavailable notice. Results-only
+Missing or invalid samples produce an unavailable notice. Free-order
+IOF control lists also show that notice until a route is established.
+Sampled Sprint routes preserve bends and fast-loop styling in SVG and
+PNG diagrams. Results-only
 publication omits both profiles and diagrams. CSV, XML and JSON keep their
 data formats. The public display document can link to a profile SVG
 without disclosing route coordinates or terrain filenames.

@@ -3,7 +3,6 @@ package org.openardf.radiooracle.shared.event
 
 import org.openardf.radiooracle.shared.domain.ControlPointType
 import org.openardf.radiooracle.shared.domain.RaceType
-import org.openardf.radiooracle.shared.files.IOF_COURSE_DATA_SOURCE_PREFIX
 import org.openardf.radiooracle.shared.results.CourseEvaluator
 import org.openardf.radiooracle.shared.results.evaluationControlPoints
 
@@ -17,11 +16,8 @@ internal object RadioCourseGeometry {
             else category.publicControlIds.map(race.controls.associateBy { it.id }::getValue)
         val controls = assigned.distinctBy { it.id }
         val order = info.idealOrder.ifBlank { category.category.idealOrder.orEmpty() }
-        val saved = info.route.takeIf { it.size >= 2 }
-        // A saved sampled route retains its bends. IOF randomOrder positions alone, however,
-        // describe the control inventory and do not establish the intended visiting order.
-        val unorderedXml = info.sourceName.startsWith(IOF_COURSE_DATA_SOURCE_PREFIX) &&
-            category.controlPoints.any { it.randomOrder }
+        // An IOF inventory cannot establish visit order, even when every fox has a position.
+        val saved = info.route.takeIf { it.size >= 2 && !info.isIofInventory(category, race.race) }
         if (controls.isEmpty()) return null
         val start = info.courseObjects.firstOrNull { it.type == ProtectedCourseObjectType.START }?.copy(label = "S")
         val finish = info.courseObjects.lastOrNull { it.type == ProtectedCourseObjectType.FINISH }?.copy(label = "F")
@@ -46,7 +42,7 @@ internal object RadioCourseGeometry {
         val orderedIds = when {
             bindings != null -> bindings.orderedPlacementIds
             order.isNotBlank() -> runCatching { ProtectedIdealOrderRules.resolveControlIds(order, controls) }.getOrNull()
-            saved != null && !unorderedXml -> savedOrder(saved, start, finish, points.values.filterNotNull() +
+            saved != null -> savedOrder(saved, start, finish, points.values.filterNotNull() +
                 placements.values.filter { it.type == ProtectedCourseObjectType.WAYPOINT })
             else -> null
         }
@@ -86,10 +82,11 @@ internal object RadioCourseGeometry {
                 if (beacon != null && !visitedBeacon) add(terminal())
                 add(finish)
             }
-            if (saved != null && saved.size > stops.size && follows(saved, stops)) return null
-            return PrescribedCourseGeometry(stops, fastControlIds = fastIds)
+            val samples = if (saved != null && saved.size > stops.size)
+                sampledLegs(saved, stops) else emptyList()
+            return PrescribedCourseGeometry(stops, fastControlIds = fastIds, sampledLegs = samples)
         }
-        if (saved != null && !unorderedXml && (saved.size > 2 || start == null || finish == null)) return null
+        if (saved != null && (saved.size > 2 || start == null || finish == null)) return null
         // Estimate only from complete coordinates. Null stops prevent invented links across
         // unresolved positions. No estimated path is written back to the race or the elevation data.
         if (start == null || finish == null || points.isEmpty() || points.values.any { it == null }) {
@@ -108,28 +105,36 @@ internal object RadioCourseGeometry {
         return PrescribedCourseGeometry(stops, estimated = true, fastControlIds = fastIds)
     }
 
-    /** Match a route consisting of course objects only. Preserve sampled paths in the original renderer. */
+    /** Match successive named locations, ignoring terrain samples between them. */
     private fun savedOrder(
         route: List<ProtectedCourseRoutePoint>, start: ProtectedCourseObjectPoint?, finish: ProtectedCourseObjectPoint?,
         interior: List<ProtectedCourseObjectPoint>
     ): List<String>? {
         if (start == null || finish == null || !route.first().matches(start) || !route.last().matches(finish)) return null
         val byPosition = interior.groupBy { it.latitude to it.longitude }
-        return route.drop(1).dropLast(1).map { byPosition[it.latitude to it.longitude]?.singleOrNull()?.id ?: return null }
+        return route.subList(1, route.lastIndex).mapNotNull { byPosition[it.latitude to it.longitude]?.singleOrNull()?.id }
     }
 
     private fun ProtectedCourseRoutePoint.matches(stop: ProtectedCourseObjectPoint) =
         latitude == stop.latitude && longitude == stop.longitude
 
-    private fun follows(route: List<ProtectedCourseRoutePoint>, stops: List<ProtectedCourseObjectPoint?>): Boolean {
-        var next = 0
-        for (stop in stops) {
-            if (stop == null) return false
-            while (next < route.size && !route[next].matches(stop)) next++
-            if (next == route.size) return false
-            next++
+    /** Split in visit order so two visits to the same beacon delimit different legs. Reject
+     * partial matches instead of attaching stale bends to a changed or incomplete course. */
+    private fun sampledLegs(
+        route: List<ProtectedCourseRoutePoint>, stops: List<ProtectedCourseObjectPoint?>
+    ): List<List<ProtectedCourseRoutePoint>> {
+        if (!route.first().matches(stops.first() ?: return emptyList())) return emptyList()
+        val paths = mutableListOf<List<ProtectedCourseRoutePoint>>()
+        var start = 0
+        for (stop in stops.drop(1)) {
+            if (stop == null) return emptyList()
+            var end = start + 1
+            while (end < route.size && !route[end].matches(stop)) end++
+            if (end == route.size) return emptyList()
+            paths.add(route.subList(start, end + 1))
+            start = end
         }
-        return true
+        return if (start == route.lastIndex) paths else emptyList()
     }
 
     /** Shortest horizontal connections for small loops, bounded nearest-neighbor for large Foxoring courses. */

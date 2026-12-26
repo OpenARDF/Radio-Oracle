@@ -8,7 +8,9 @@ import org.openardf.radiooracle.shared.domain.RaceType
 data class PrescribedCourseGeometry(
     val stops: List<ProtectedCourseObjectPoint?>,
     val estimated: Boolean = false,
-    private val fastControlIds: Set<String> = emptySet()
+    private val fastControlIds: Set<String> = emptySet(),
+    // Each sampled path includes both control endpoints. Terrain samples are never markers.
+    val sampledLegs: List<List<ProtectedCourseRoutePoint>> = emptyList()
 ) {
     val markers: List<ProtectedCourseObjectPoint> = stops.filterNotNull()
         .filterNot { it.type == ProtectedCourseObjectType.WAYPOINT }

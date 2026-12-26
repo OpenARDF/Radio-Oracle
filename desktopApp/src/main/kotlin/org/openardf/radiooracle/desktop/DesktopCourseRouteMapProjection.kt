@@ -91,19 +91,25 @@ internal fun PrescribedCourseGeometry.routeMap(title: String, declination: Doubl
         }
         DesktopCourseRouteMapSourcePoint(stop.label, CourseGeoPoint(stop.latitude, stop.longitude), type)
     }
-    val projected = DesktopCourseRouteMapProjection.project(sources, declination)
+    // Project terrain bends and markers together so long detours stay inside the PNG bounds.
+    val samples = sampledLegs.flatten().map {
+        DesktopCourseRouteMapSourcePoint("", CourseGeoPoint(it.latitude, it.longitude), DesktopCourseRouteMapPointType.Waypoint)
+    }
+    val projected = DesktopCourseRouteMapProjection.project(sources + samples, declination)
     val bounds = DesktopCourseRouteMapProjection.bounds(projected)
     val byId = locations.map { it.id }.zip(projected).toMap()
-    fun vertex(id: String): DesktopCourseRouteMapLinePoint = byId.getValue(id).let {
-        DesktopCourseRouteMapLinePoint(bounds.xFraction(it.xMeters), bounds.yFraction(it.yMeters))
-    }
+    fun vertex(p: DesktopCourseProjectedRouteMapPoint) =
+        DesktopCourseRouteMapLinePoint(bounds.xFraction(p.xMeters), bounds.yFraction(p.yMeters))
+    val bends = projected.drop(sources.size).iterator()
     return DesktopCourseRouteMap(title, markers.map { marker ->
-        val point = vertex(marker.id)
+        val point = vertex(byId.getValue(marker.id))
         DesktopCourseRouteMapPoint(marker.label, point.xFraction, point.yFraction, byId.getValue(marker.id).source.type)
     }, routeLabels = if (legs.isEmpty()) emptyList() else locations.filter { it.type != ProtectedCourseObjectType.WAYPOINT }.map { it.label },
         // Use the same Sprint loop boundary as the shared public SVG.
         lineStrings = legs.mapIndexed { i, (from, to) ->
-            DesktopCourseRouteMapLine("", listOf(vertex(from.id), vertex(to.id)), dashed = i in fastLegs)
+            val path = sampledLegs.getOrNull(i)?.map { vertex(bends.next()) }
+                ?: listOf(vertex(byId.getValue(from.id)), vertex(byId.getValue(to.id)))
+            DesktopCourseRouteMapLine("", path, dashed = i in fastLegs)
         },
         xRangeMeters = bounds.xRange, yRangeMeters = bounds.yRange, magneticDeclinationDegrees = declination,
         magneticDeclinationUsesExpiredModel = expiredModel)

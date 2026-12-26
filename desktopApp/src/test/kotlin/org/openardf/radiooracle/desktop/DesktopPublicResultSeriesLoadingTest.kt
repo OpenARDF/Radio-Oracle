@@ -29,6 +29,14 @@ class DesktopPublicResultSeriesLoadingTest {
         val map = requireNotNull(geometry.routeMap("Sprint"))
         assertEquals(listOf(false, false, true, true, false), map.lineStrings.map { it.dashed })
         assertEquals(1, map.points.count { it.label == "Sp, B" })
+        val samples = geometry.stops.filterNotNull().map { ProtectedCourseRoutePoint(it.latitude, it.longitude) }
+            .toMutableList().apply { add(3, ProtectedCourseRoutePoint(40.004, -75.005)) }
+        val sampled = course.copy(route = samples, sampledPointCount = samples.size)
+        val projected = requireNotNull(PrescribedCourseGeometry.forCategory(race, category, sampled, publication = true))
+        val download = requireNotNull(projected.routeMap("Sprint"))
+        assertEquals(map.lineStrings.map { it.dashed }, download.lineStrings.map { it.dashed })
+        assertEquals(3, download.lineStrings[2].points.size)
+        assertEquals(map.points.size, download.points.size)
     }
 
     @Test fun missingMemberNeverProducesAPartialPublication() {
