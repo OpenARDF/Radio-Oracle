@@ -36,6 +36,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.bouncycastle.crypto.digests.Blake3Digest
 import java.io.ByteArrayOutputStream
+import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.nio.file.Path
@@ -202,8 +203,10 @@ class CloudflarePagesPublisher(
         preparedTarget: CloudflarePagesTarget? = null
     ): CloudflarePagesPublishResult {
         val normalized = request.normalized()
+        PublicResultsPrivacy.requireSafeUpload(site, normalized)
         val inventory = PublicResultsArtifactVerification.manifest(site)
         val target = preparedTarget ?: resolveTarget(normalized)
+        val removed = previousPaths(normalized, target) - inventory.artifacts.map { it.path }.toSet()
         val uploadToken = uploadToken(normalized)
         val missingHashes = missingHashes(normalized, uploadToken, site.assets)
         val assetsByHash = site.assets.associateBy(CloudflarePagesAsset::hash)
@@ -225,21 +228,7 @@ class CloudflarePagesPublisher(
         val deploymentUrl = deployment.string("url")
         val deploymentId = deployment.string("id")
         val publicUrl = target.publicUrl
-        var failed = inventory.artifacts.map { it.path }
-        for (attempt in 0 until verificationAttempts) {
-            if (attempt > 0) pauseBeforeVerificationRetry()
-            failed = PublicResultsArtifactVerification.verify(inventory) { path ->
-                val response = transport.send(CloudflarePagesHttpRequest("GET",
-                    java.net.URI("$publicUrl/").resolve(java.net.URI(null, null, path, "roverify=${java.util.UUID.randomUUID()}", null)).toString(),
-                    mapOf("Cache-Control" to "no-cache, no-store", "Pragma" to "no-cache")))
-                require(response.statusCode in 200..299) { "Public artifact is not available." }
-                response.bodyBytes
-            }
-            if (failed.isEmpty()) break
-        }
-        require(failed.isEmpty()) {
-            "Cloudflare accepted deployment ${deploymentId ?: "(identity unavailable)"}, but fresh public verification failed for ${failed.size} of ${inventory.artifacts.size} artifacts. The public site may still be updating; verify it before treating this publication as complete."
-        }
+        verifyDeployment(target, deploymentId, inventory, removed)
 
         val output = buildString {
             append("Uploaded ${missingAssets.size} new content objects for ${site.assets.size} public site files")
@@ -249,6 +238,7 @@ class CloudflarePagesPublisher(
                 append(". Cloudflare did not update its upload cache, so the next publish may re-upload files")
             }
             append(". Fresh public downloads verified ${inventory.artifacts.size} artifacts.")
+            if (removed.isNotEmpty()) append(" Verified removal of ${removed.size} obsolete files.")
         }
         return CloudflarePagesPublishResult(
             projectName = normalized.projectName,
@@ -256,6 +246,64 @@ class CloudflarePagesPublisher(
             url = publicUrl,
             output = output
         )
+    }
+
+    // Unlinked downloads can still be bookmarked. Only the deployment's complete inventory
+    // identifies those URLs, even when the operator explicitly replaces the whole site.
+    private fun previousPaths(request: CloudflarePagesPublishRequest, target: CloudflarePagesTarget): Set<String> {
+        val id = target.deploymentId ?: return emptySet()
+        val path = "/accounts/${pathSegment(request.accountId)}/pages/projects/" +
+            "${pathSegment(request.projectName)}/deployments/${pathSegment(id)}"
+        val previous = apiResult(httpRequest(request, "GET", path, request.apiToken),
+            "Cloudflare Pages deployment inventory") as? JsonObject
+        val files = previous?.get("files") as? JsonObject
+        require(previous?.string("id") == id && !files.isNullOrEmpty()) {
+            "Cloudflare did not return the previous deployment's file inventory."
+        }
+        return files.keys.mapTo(mutableSetOf()) { key ->
+            val relative = key.removePrefix("/")
+            require(key.startsWith('/') && PublicResultsArtifactVerification.safePath(relative)) {
+                "Unsafe path in the previous deployment's inventory."
+            }
+            relative
+        }
+    }
+
+    private fun freshDownload(root: String, path: String): CloudflarePagesHttpResponse {
+        val url = URI("$root/").resolve(URI(null, null, path, "roverify=${UUID.randomUUID()}", null))
+        return transport.send(CloudflarePagesHttpRequest("GET", url.toString(),
+            mapOf("Cache-Control" to "no-cache, no-store", "Pragma" to "no-cache")))
+    }
+
+    private fun verifyDeployment(
+        target: CloudflarePagesTarget,
+        deploymentId: String?,
+        inventory: PublicResultsArtifactManifest,
+        removed: Set<String>
+    ) {
+        val home = inventory.artifacts.single { it.path == "index.html" }
+        repeat(verificationAttempts) { attempt ->
+            if (attempt > 0) pauseBeforeVerificationRetry()
+            val failed = PublicResultsArtifactVerification.verify(inventory) { path ->
+                val response = freshDownload(target.publicUrl, path)
+                require(response.statusCode in 200..299) { "Public artifact is not available." }
+                response.bodyBytes
+            }
+            val remaining = removed.count { path ->
+                !runCatching {
+                    val response = freshDownload(target.publicUrl, path)
+                    // Pages may serve the root document for unknown routes without a 404 page.
+                    response.statusCode in setOf(404, 410) || (response.statusCode == 200 &&
+                        PublicResultsArtifactVerification.matches(home, response.bodyBytes))
+                }.getOrDefault(false)
+            }
+            if (failed.isEmpty() && remaining == 0) return
+            require(attempt + 1 < verificationAttempts) {
+                "Cloudflare accepted deployment ${deploymentId ?: "(identity unavailable)"}, but fresh public verification failed " +
+                    "for ${failed.size} of ${inventory.artifacts.size} artifacts and $remaining removed URLs. " +
+                    "Check the public site before continuing. Previous deployment ${target.deploymentId ?: "(none)"}."
+            }
+        }
     }
 
     private fun uploadToken(request: CloudflarePagesPublishRequest): String {

@@ -554,6 +554,16 @@ object IofXmlImports {
         return value.toInt()
     }
 
+    // A result preview can drop fields the importer doesn't need. Inspect the original
+    // nodes before retaining an old public download, including contacts after a name.
+    internal fun resultListHasPrivateFields(xml: String): Boolean {
+        val root = parseXml(xml)
+        requireRoot(root, "ResultList")
+        return root.descendants("ControlCard").isNotEmpty() || root.descendants("Person").any { person ->
+            person.child("Id") != null || person.child("BirthDate") != null || person.child("Contact") != null
+        }
+    }
+
     /** Parses an IOF ResultList into a preview that can be matched and applied by platform UI code. */
     fun resultList(xml: String): IofResultListImportResult {
         val root = parseXml(xml)

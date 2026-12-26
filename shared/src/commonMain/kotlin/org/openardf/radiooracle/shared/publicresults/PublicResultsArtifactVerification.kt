@@ -55,9 +55,12 @@ object PublicResultsArtifactVerification {
             manifest.artifacts.all { safePath(it.path) && it.size >= 0 && it.sha256.matches(Regex("[0-9a-f]{64}")) }) { "Invalid public artifact inventory." }
         return manifest.artifacts.mapNotNull { expected ->
             val actual = runCatching { fetch(expected.path) }.getOrNull()
-            expected.path.takeIf { actual == null || actual.size != expected.size || digest(actual) != expected.sha256 }
+            expected.path.takeIf { actual == null || !matches(expected, actual) }
         }
     }
+
+    internal fun matches(expected: PublicResultsArtifact, actual: ByteArray): Boolean =
+        actual.size == expected.size && digest(actual) == expected.sha256
 
     // The remote archive reader must reject the same paths as the final upload validator.
     internal fun safePath(path: String): Boolean = path.isNotBlank() && !path.startsWith('/') && '\\' !in path &&

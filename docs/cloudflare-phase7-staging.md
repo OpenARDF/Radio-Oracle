@@ -72,8 +72,9 @@ passed the separate terrain-sampled Sprint and unordered Score-O checks.
   `application/pdf`. Each profile SVG, printable HTML and PDF displayed
   distance and elevation in meters. The mixed course without heights showed
   an unavailable notice. No synthetic private identifiers, transfer codes,
-  or raw elevation fields appeared in the checked files. Phase 8 still
-  covers removals, historical publications and recovery.
+  or raw elevation fields appeared in the checked files. The
+  [Phase 8 rehearsal](cloudflare-phase8-recovery.md) covers removals,
+  historical publications and recovery.
 - The [pinned IOF XML Results 1.3.0 renderer](https://github.com/mibanescu/iofxmlresults/tree/7028c19d9a91f0f1e193bda2c0e55768b6d54234)
   accepted all seven public documents with their IOF ResultLists. A local PHP
   harness used the plugin's own CSS and JavaScript without a WordPress theme.
