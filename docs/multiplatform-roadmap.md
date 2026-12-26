@@ -669,8 +669,21 @@ deletion of the 44 affected historical deployments. The
 confirmed that all 4,231 historical URLs returned HTTP 404 with both
 ordinary and cache-bypassing requests. The
 same sanitized deployment remained active and all 147 files still matched
-their verified hashes. Phase 9 physical-device and race-day checks and
-Phase 10 supervised rollout remain open.
+their verified hashes.
+
+**Phase 9 software rehearsal passed. Physical acceptance remains open.**
+The [field rehearsal record](cloudflare-phase9-field-acceptance.md) covers
+the packaged macOS app and Android API 37 emulator through publication of
+[seven races in six formats](https://phase9-field.openardf-results-staging.pages.dev/2026-07-27-field-acceptance-series/).
+Simulated SI-Card8 readouts included separate foot Sprints A and B, two
+Score-O durations, a corrected penalty and tie, and a radio Sprint
+wrong-loop visit. Finish tickets now use the same category and visit roles
+as the public splits. Long PDF summaries preserve the final beacon, and
+public IOF files identify the build that produced them.
+
+Before Phase 10, complete the [physical field checklist](cloudflare-phase9-field-acceptance.md#physical-field-checklist)
+with a phone, SPORTident cards and reader, both printer paths and the
+race-day operators. Keep production acceptance and supervised rollout open.
 
 ### Cloudflare Settings Transfer
 

@@ -357,6 +357,12 @@ Use a directed pair such as `31,32` to find runners who went from 31 to 32.
 Open a leg place to compare runners in that class. Ordered courses can
 show time behind, ideal time and cumulative splits. Radio Sprint uses
 **Sp** for the spectator and **B** for the beacon when roles are known.
+With aliases enabled, finish tickets use these same labels, including
+**Sp** on the first visit and **B** on return to a shared station. Turning
+aliases off prints the physical station numbers on radio tickets. In split
+PDFs, **See below** means the full order is printed beneath the summary.
+See the [field checklist](cloudflare-phase9-field-acceptance.md#physical-field-checklist)
+for the readout, print and publication checks.
 
 The **2D course** diagram shows the ideal route for Radio-O Classic,
 Foxoring and Sprint, including radio classes in a mixed event. A dashed

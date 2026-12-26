@@ -35,9 +35,12 @@ import com.dantsu.escposprinter.EscPosPrinter
 import com.dantsu.escposprinter.connection.bluetooth.BluetoothConnection
 import org.openardf.radiooracle.R
 import org.openardf.radiooracle.backend.sounds.SoundProcessor
-import org.openardf.radiooracle.backend.helpers.ControlPointsHelper
+import org.openardf.radiooracle.backend.room.entity.embeddeds.CategoryData
+import org.openardf.radiooracle.backend.room.entity.embeddeds.RaceData
+import org.openardf.radiooracle.backend.shared.toEventAliasPunch
+import org.openardf.radiooracle.backend.shared.toEventRaceData
 import org.openardf.radiooracle.backend.shared.toEventResult
-import org.openardf.radiooracle.shared.results.prescribedPunchLabel
+import org.openardf.radiooracle.shared.printing.FinishTicketRenderer
 import org.openardf.radiooracle.backend.DataProcessor
 import org.openardf.radiooracle.backend.helpers.TimeProcessor
 import org.openardf.radiooracle.backend.logging.DebugLog
@@ -47,7 +50,6 @@ import org.openardf.radiooracle.backend.room.entity.embeddeds.AliasPunch
 import org.openardf.radiooracle.backend.room.entity.embeddeds.CompetitorData
 import org.openardf.radiooracle.backend.room.entity.embeddeds.ResultData
 import org.openardf.radiooracle.backend.wrappers.ResultWrapper
-import org.openardf.radiooracle.shared.domain.RaceType
 import org.openardf.radiooracle.shared.domain.ResultStatus
 import org.openardf.radiooracle.shared.domain.SIRecordType
 import org.openardf.radiooracle.shared.domain.toResultStatusCode
@@ -245,14 +247,8 @@ class PrintProcessor(context: Context, private val dataProcessor: DataProcessor)
         } else resultData
         val competitor = resultData.competitorCategory?.competitor
         val category = resultData.competitorCategory?.category?.name ?: "?"
-        // Score-O tickets show actual stations in punch order without prescribed visit numbers.
         val scoreDetails = resultData.result.toEventResult().score
-        val visits = if (race.raceType == RaceType.ORIENTEERING && scoreDetails == null) resultData.competitorCategory?.category?.let {
-            ControlPointsHelper.prescribedVisitNumbers(resultData.punches, dataProcessor.getControlPointsByCategory(it.id))
-        }.orEmpty() else emptyList()
-        val punches = resultData.punches.mapIndexed { index, punch ->
-            getAliasPunchFormatted(punch, race.raceType, visits.getOrNull(index))
-        }.joinToString("\n")
+        val punches = formatTicketPunches(race, resultData)
         val siNumber = "SI: ${resultData.result.siNumber ?: "?"}"
         val bibNumber = competitor?.bibNumber?.takeIf { it.isNotBlank() }
 
@@ -279,6 +275,23 @@ class PrintProcessor(context: Context, private val dataProcessor: DataProcessor)
                 "$status\n"
     }
 
+    private suspend fun formatTicketPunches(race: Race, data: ResultData): String {
+        if (data.punches.isEmpty()) return ""
+        // Load just this course and its race aliases. Fetching a complete standings
+        // snapshot for every finish would also recalculate everyone else's places.
+        val category = data.competitorCategory?.category
+        val courses = category?.let {
+            listOf(CategoryData(it, dataProcessor.getControlPointsByCategory(it.id), emptyList()))
+        }.orEmpty()
+        val punches = data.punches.sortedBy { it.punch.order }
+        val aliases = dataProcessor.getAliasesByRace(race.id)
+        val event = RaceData(race, courses, aliases, emptyList(), emptyList()).toEventRaceData()
+        val labels = FinishTicketRenderer.punchLabels(
+            event, category?.id?.toString(), punches.map { it.toEventAliasPunch() }, shouldUseAliases()
+        )
+        return punches.mapIndexed { index, punch -> getAliasPunchFormatted(punch, labels[index]) }.joinToString("\n")
+    }
+
     private fun getMaxCompetitorName(resultData: ResultData): String {
         val maxLength = getCharactersPerLine()
         val fullName = resultData.competitorCategory?.competitor?.getFullName()
@@ -291,7 +304,7 @@ class PrintProcessor(context: Context, private val dataProcessor: DataProcessor)
         }
     }
 
-    private fun getAliasPunchFormatted(aliasPunch: AliasPunch, raceType: RaceType, visit: Int?): String {
+    private fun getAliasPunchFormatted(aliasPunch: AliasPunch, label: String): String {
         when (aliasPunch.punch.punchType) {
             SIRecordType.START -> {
                 return "[L]${
@@ -318,7 +331,7 @@ class PrintProcessor(context: Context, private val dataProcessor: DataProcessor)
             SIRecordType.CONTROL -> {
                 return "[L]${
                     formatTimeRow(
-                        formatCodeString(aliasPunch, raceType, visit),
+                        label,
                         aliasPunch.punch.siTime.getTimeString(),
                             TimeProcessor.durationToFormattedString(
                                 aliasPunch.punch.split, dataProcessor.useMinuteTimeFormat()
@@ -331,16 +344,6 @@ class PrintProcessor(context: Context, private val dataProcessor: DataProcessor)
                 return ""
             }
         }
-    }
-
-    private fun formatCodeString(aliasPunch: AliasPunch, raceType: RaceType, visit: Int?): String {
-        val symbol = FinishTicketTimeRowFormatter.statusSuffix(aliasPunch.punch.punchStatus)
-        val code = if (raceType == RaceType.ORIENTEERING) prescribedPunchLabel(visit, aliasPunch.punch.siCode) else if (shouldUseAliases()) {
-            "${aliasPunch.punch.order} (${aliasPunch.alias?.name ?: aliasPunch.punch.siCode})"
-        } else {
-            aliasPunch.punch.siCode.toString()
-        }
-        return "$code$symbol"
     }
 
     private fun formatTimeRow(label: String, time: String, split: String?): String {

@@ -129,7 +129,7 @@ object SplitResultPdfExports {
             }
         }
 
-        fun drawSummary(result: SplitResultCompetitor, continued: Boolean = false) {
+        fun drawSummary(result: SplitResultCompetitor, order: String, continued: Boolean = false) {
             page.appendTableRow(
                 x = Left,
                 y = y,
@@ -145,7 +145,7 @@ object SplitResultPdfExports {
                     *if (report.hasScores) arrayOf(result.score?.gross?.toString().orEmpty(),
                         result.score?.penalty?.toString().orEmpty(), result.pointsText) else arrayOf(result.pointsText),
                     result.runTimeText,
-                    result.transmittersText
+                    order
                 ),
                 shaded = true
             )
@@ -165,11 +165,24 @@ object SplitResultPdfExports {
         report.categories.forEach { category ->
             newPage(category.displayName, course = courses[category.id])
             category.results.forEach { result ->
-                ensureCategorySpace(
-                    categoryName = category.displayName,
-                    space = SummaryRowHeight + SplitHeaderHeight + SplitRowHeight + 8.0 + if (result.routeLength != null) 15.0 else 0.0
-                )
-                drawSummary(result)
+                // A clipped route can hide the finish beacon. Move longer orders to full-width
+                // lines, keeping the final line with the split header and at least one split.
+                val order = result.transmittersText
+                val overflow = fitText(order, columns.last().width, 8) != order
+                val splitSpace = SplitHeaderHeight + SplitRowHeight + 8.0
+                val summarySpace = SummaryRowHeight + if (result.routeLength != null) 15.0 else 0.0
+                ensureCategorySpace(category.displayName, summarySpace + splitSpace + if (overflow) SplitRowHeight else 0.0)
+                drawSummary(result, if (overflow) "See below" else order)
+                if (overflow) {
+                    for (line in routeLines(order)) {
+                        if (y - SplitRowHeight - splitSpace < Bottom) {
+                            newPage(category.displayName, continued = true)
+                            drawSummary(result, "See below", continued = true)
+                        }
+                        page.appendPdfText(Left + 4.0, y - 10.0, 8, line)
+                        y -= SplitRowHeight
+                    }
+                }
                 val splitX = Left + 30.0
                 page.appendTableHeader(splitX, y, SplitColumns)
                 y -= SplitHeaderHeight
@@ -187,25 +200,14 @@ object SplitResultPdfExports {
                     result.splits.forEachIndexed { index, split ->
                         if (y - SplitRowHeight < Bottom) {
                             newPage(category.displayName, continued = true)
-                            drawSummary(result, continued = true)
+                            drawSummary(result, if (overflow) "See splits" else order, continued = true)
                             page.appendTableHeader(splitX, y, SplitColumns)
                             y -= SplitHeaderHeight
                         }
-                        page.appendTableRow(
-                            x = splitX,
-                            y = y,
-                            height = SplitRowHeight,
-                            columns = SplitColumns,
-                            values = listOf(
-                                (index + 1).toString(),
-                                split.from.label,
-                                split.control.label,
-                                split.punchStatusText,
-                                split.legTime,
-                                split.cumulativeTime,
-                                split.legPlaceText
-                            )
-                        )
+                        page.appendTableRow(splitX, y, SplitRowHeight, SplitColumns, listOf(
+                            (index + 1).toString(), split.from.label, split.control.label,
+                            split.punchStatusText, split.legTime, split.cumulativeTime, split.legPlaceText
+                        ))
                         y -= SplitRowHeight
                     }
                 }
@@ -307,6 +309,20 @@ object SplitResultPdfExports {
         appendLine("1 0 0 1 ${pdfNumber(x)} ${pdfNumber(y)} Tm")
         appendLine("(${pdfText(value)}) Tj")
         appendLine("ET")
+    }
+
+    // Allow one em per character even for wide fox names. Prefer breaks between visits,
+    // but advance through an exceptionally long label without dropping any characters.
+    private fun routeLines(order: String): Sequence<String> = sequence {
+        val limit = ((PageWidth - Left - Right - 8.0) / 8).toInt()
+        var start = 0
+        while (order.length - start > limit) {
+            val separator = order.substring(start, start + limit).lastIndexOf(", ")
+            val end = start + if (separator >= 0) separator + 1 else limit
+            yield(order.substring(start, end))
+            start = if (separator >= 0) end + 1 else end
+        }
+        yield(order.substring(start))
     }
 
     private fun fitText(text: String, width: Double, fontSize: Int): String {

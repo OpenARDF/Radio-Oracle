@@ -146,7 +146,8 @@ object PublicResultsSiteRenderer {
                     put("data/$name-results.json", publicBytes)
                     put("downloads/$name-results.json", publicBytes)
                 }
-                val xml = IofXmlExports.resultList(raceData, publicationStatus = status)
+                // A retained site can alternate publishers. Identify the build that wrote this race.
+                val xml = IofXmlExports.resultList(raceData, creator = "Radio-Oracle $appVersion", publicationStatus = status)
                 val printable = HtmlResultExports.results(report, awards, appVersion, info)
                 put("downloads/iof-result-list.xml", xml.encodeToByteArray())
                 put("downloads/printable-results.html", printable.encodeToByteArray())
