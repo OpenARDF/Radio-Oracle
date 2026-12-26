@@ -94,6 +94,11 @@ internal object PublicResultsPage {
             append("""<figure class="course-diagram" aria-label="2D Course Diagrams"><a href="$url">""")
             append("""<img loading="lazy" src="$url" alt="${html(group.name)} course"></a>""")
             group.printDiagram?.let { append("""<a href="$base${html(it)}">Download PNG</a>""") }
+            // Keep map and profile together as filters move a shared course between categories.
+            group.elevationProfile?.let { profile ->
+                val image = base + html(profile)
+                append("""<figure><figcaption>Elevation profile · Saved course route</figcaption><a href="$image"><img class="elevation" loading="lazy" src="$image" alt="Elevation profile for ${html(group.name)}"></a></figure>""")
+            } ?: append("<figcaption>Elevation profile unavailable · Incomplete route elevations</figcaption>")
             append("</figure>")
         }
         table("standings", group.name, listOf("Place", "Competitor") + fields)

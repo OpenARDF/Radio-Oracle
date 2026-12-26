@@ -303,6 +303,25 @@ requires a unique, nonblank bib and a result or DNS for each competitor, no
 Error statuses and no unmatched readouts. Keep the site preliminary while
 resolving discrepancies. Republish after corrections.
 
+**Transfer Cloudflare settings to Android**
+
+1. Connect both devices to the same private network and check their clocks.
+   Save the project, branch, account ID, API token and publishing mode in
+   **Cloudflare Settings** on desktop. Choose **Transfer to Android**.
+   Enter the current Race Password if prompted. If several interfaces are
+   shown, choose the one that reaches the phone.
+2. Keep the QR code private. It authorizes one encrypted download for two
+   minutes. Anyone who sees the code could receive the token. Close the
+   dialog to stop an unused transfer. Closing cannot recall a download.
+3. In Android **Global Settings → Cloudflare Website**, choose **Scan desktop QR
+   code**. Read the project, branch and previous-event warning. Choose
+   **Replace settings** before expiry, or cancel to keep the existing
+   settings. If the transfer fails or expires, create a new code.
+4. Verify the destination and retention choice before publishing. This
+   operation does not publish a race. Choose preliminary or official status
+   separately. Neither the credentials nor the QR code belongs in a Race
+   File or Race Series archive.
+
 **When changing publishing devices**, transfer the latest Race File or series
 and confirm the Pages project and branch on both devices. Choose **Retain
 previous events** on desktop or **Retain previously published events** on
@@ -322,7 +341,7 @@ The previous local copy does not automatically restore the public site.
 
 **What visitors can see.** On desktop and Android the Cloudflare website
 includes names, clubs, bibs, results, splits and awards. Choose results-only
-publishing to leave out course diagrams. Visitors can open a name to see
+publishing to leave out course diagrams and elevation profiles. Visitors can open a name to see
 splits and use **Downloads** for public copies. Filtering the table leaves
 the complete published list in those files.
 
@@ -330,8 +349,22 @@ Use a directed pair such as `31,32` to find runners who went from 31 to 32.
 Open a leg place to compare runners in that class. Ordered courses can
 show time behind, ideal time and cumulative splits. Radio Sprint uses
 **Sp** for the spectator and **B** for the beacon when roles are known.
-Course-inclusive pages show straight connections between recorded visits
-with known positions. These lines do not describe GPS tracks.
+
+The **2D course** diagram shows the ideal route for Radio-O Classic,
+Foxoring and Sprint, including radio classes in a mixed event. A dashed
+line marks the Sprint fast loop. When only complete station positions are
+available, **Estimated ideal route** uses horizontal distances and ignores
+terrain. Score-O has no prescribed route. On a runner's diagram, lines
+connect recorded visits in punch order. A missing location breaks the
+adjoining lines. Neither diagram represents a GPS track.
+
+When you include course data, the website, printable HTML and split PDF
+show elevation against distance along the saved course route, both in
+meters. The profile describes the saved course even in free-order formats.
+It does not measure an individual runner’s climb. An unavailable profile
+means the route or its heights are missing or incomplete. A flat line
+represents measured heights. Results-only exports omit the chart and its
+source data. Check all classes before publishing protected course details.
 
 The website omits contact details, birth years, personal IDs and SI card
 numbers. Station codes still identify the controls. Use the separate

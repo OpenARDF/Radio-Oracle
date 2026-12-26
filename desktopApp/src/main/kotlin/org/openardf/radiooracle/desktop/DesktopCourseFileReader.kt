@@ -33,11 +33,8 @@ import java.nio.file.Path
 import java.util.zip.ZipInputStream
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
-import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
-import kotlin.math.sqrt
 
 object DesktopCourseFileReader {
     private const val CIRCULAR_LINESTRING_MIN_POINT_COUNT = 20
@@ -318,16 +315,9 @@ data class CourseGeoPoint(
     val longitude: Double,
     val elevationMeters: Double? = null
 ) {
-    fun distanceMetersTo(other: CourseGeoPoint): Double {
-        val earthRadiusMeters = 6_371_000.0
-        val lat1 = Math.toRadians(latitude)
-        val lat2 = Math.toRadians(other.latitude)
-        val deltaLat = Math.toRadians(other.latitude - latitude)
-        val deltaLon = Math.toRadians(other.longitude - longitude)
-        val a = sin(deltaLat / 2) * sin(deltaLat / 2) +
-            cos(lat1) * cos(lat2) * sin(deltaLon / 2) * sin(deltaLon / 2)
-        return earthRadiusMeters * 2 * asin(sqrt(a))
-    }
+    // Keep the analyzer and exported elevation charts on one horizontal distance scale.
+    fun distanceMetersTo(other: CourseGeoPoint): Double =
+        org.openardf.radiooracle.shared.event.courseDistanceMeters(latitude, longitude, other.latitude, other.longitude)
 
     fun interpolate(other: CourseGeoPoint, fraction: Double): CourseGeoPoint {
         val bounded = fraction.coerceIn(0.0, 1.0)

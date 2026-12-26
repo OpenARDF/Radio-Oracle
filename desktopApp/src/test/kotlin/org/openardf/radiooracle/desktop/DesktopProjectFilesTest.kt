@@ -515,6 +515,30 @@ class DesktopProjectFilesTest {
     }
 
     @Test
+    fun standaloneCourseReportsUseOnlyTheSelectedUnlockedRoute() {
+        val project = EventProjectFile(raceData = raceDataWithReadout())
+        val id = project.raceData.categories.single().category.id
+        val info = ProtectedCourseInfo(route = listOf(
+            ProtectedCourseRoutePoint(35.0, -78.0, 80.0), ProtectedCourseRoutePoint(35.01, -78.0, 92.0)
+        ))
+        val directory = Files.createTempDirectory("course-report")
+        val html = directory.resolve("report.html")
+        val pdf = directory.resolve("report.pdf")
+        val split = directory.resolve("split.pdf")
+        for (courses in listOf(mapOf(id to info), mapOf(id to info.copy(route = emptyList())), emptyMap())) {
+            DesktopProjectFiles.exportResultReportHtml(html, project, courses)
+            DesktopProjectFiles.exportResultReportPdf(pdf, project, courses)
+            DesktopProjectFiles.exportSplitResultsPdf(split, project, courses = courses)
+            listOf(html, pdf, split).forEach { file ->
+                val content = Files.readAllBytes(file).decodeToString()
+                assertEquals(courses.isNotEmpty(), "Elevation profile" in content)
+                assertEquals(courses[id]?.route?.isEmpty() == true, "Elevation profile unavailable" in content)
+                assertFalse("-78.0" in content)
+            }
+        }
+    }
+
+    @Test
     fun exportsResultsPostingReportFiles() {
         val directory = Files.createTempDirectory("rom-desktop-report-results")
         val projectFile = EventProjectFile(raceData = raceDataWithReadout())

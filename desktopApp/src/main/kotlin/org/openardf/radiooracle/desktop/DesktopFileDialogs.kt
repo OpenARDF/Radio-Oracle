@@ -432,6 +432,18 @@ object DesktopFileDialogs {
         return checkbox.isSelected.takeIf { choice == JOptionPane.OK_OPTION }
     }
 
+    // An unlocked course is available to the operator, but still requires a publication choice.
+    fun chooseResultCourseGraphics(website: Boolean): Boolean? {
+        val subject = if (website) "course diagrams and available elevation profiles" else "available elevation profiles"
+        val choices = arrayOf("Results only", "Include course data", "Cancel")
+        return when (JOptionPane.showOptionDialog(null, "Include $subject in this export?", "Course data",
+            JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, choices, choices.first())) {
+            0 -> false
+            1 -> true
+            else -> null
+        }
+    }
+
     fun confirmReplacePublicResultsSite(retainedEntryCount: Int): Boolean =
         JOptionPane.showConfirmDialog(
             null,

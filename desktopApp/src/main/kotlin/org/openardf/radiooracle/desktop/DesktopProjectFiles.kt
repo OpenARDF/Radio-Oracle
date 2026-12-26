@@ -137,9 +137,10 @@ object DesktopProjectFiles : ProjectFileStore {
     fun exportSplitResultsPdf(
         path: Path,
         projectFile: EventProjectFile,
-        awardDisplayMode: EventAwardDisplayMode = EventAwardDisplayMode.FIRST_TO_THIRD
+        awardDisplayMode: EventAwardDisplayMode = EventAwardDisplayMode.FIRST_TO_THIRD,
+        courses: Map<String, ProtectedCourseInfo> = emptyMap()
     ) {
-        DesktopSplitResultReportPdf.exportPdf(path, projectFile, awardDisplayMode)
+        DesktopSplitResultReportPdf.exportPdf(path, projectFile, awardDisplayMode, courses)
     }
 
     fun exportArdfEventResultsCsv(path: Path, projectFile: EventProjectFile) {

@@ -101,7 +101,10 @@ internal fun PrescribedCourseGeometry.routeMap(title: String, declination: Doubl
         val point = vertex(marker.id)
         DesktopCourseRouteMapPoint(marker.label, point.xFraction, point.yFraction, byId.getValue(marker.id).source.type)
     }, routeLabels = if (legs.isEmpty()) emptyList() else locations.filter { it.type != ProtectedCourseObjectType.WAYPOINT }.map { it.label },
-        lineStrings = legs.map { (from, to) -> DesktopCourseRouteMapLine("", listOf(vertex(from.id), vertex(to.id)), dashed = false) },
+        // Use the same Sprint loop boundary as the shared public SVG.
+        lineStrings = legs.mapIndexed { i, (from, to) ->
+            DesktopCourseRouteMapLine("", listOf(vertex(from.id), vertex(to.id)), dashed = i in fastLegs)
+        },
         xRangeMeters = bounds.xRange, yRangeMeters = bounds.yRange, magneticDeclinationDegrees = declination,
         magneticDeclinationUsesExpiredModel = expiredModel)
 }

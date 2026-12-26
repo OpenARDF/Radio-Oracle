@@ -5,6 +5,12 @@ import java.net.URI
 import kotlin.test.*
 
 class CloudflarePagesBranchTest {
+    @Test fun courseDownloadsHaveExplicitMediaTypes() {
+        // The public site sends nosniff on every file, including the PDF with the profile.
+        assertEquals("application/pdf", CloudflarePagesProtocol.contentType("downloads/split-results.pdf"))
+        assertEquals("image/svg+xml", CloudflarePagesProtocol.contentType("course-graphics/course-a-elevation.svg"))
+    }
+
     private val request = CloudflarePagesPublishRequest("fixture", "Fix/Print", "account", "test-token")
     private val site = CloudflarePagesSite(listOf(
         CloudflarePagesAsset("index.html", "results".toByteArray(), "text/html"),

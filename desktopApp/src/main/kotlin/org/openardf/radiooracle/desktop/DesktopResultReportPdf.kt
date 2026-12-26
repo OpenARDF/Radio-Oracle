@@ -28,6 +28,7 @@ import org.openardf.radiooracle.shared.files.forResultExport
 import org.openardf.radiooracle.shared.event.EventAwardDisplayMode
 import org.openardf.radiooracle.shared.event.EventProjectFile
 import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
+import org.openardf.radiooracle.shared.files.SplitResultPdfExports
 import org.openardf.radiooracle.shared.files.ResultReport
 import org.openardf.radiooracle.shared.files.ResultReportExports
 import java.nio.file.Files
@@ -78,10 +79,10 @@ object DesktopResultReportPdf {
             awardDisplayMode,
             routeLengths = DesktopClassicRouteAnalysis.projection(projectFile)
         )
-        return DesktopPdfDocument.bytes(pageContents(report))
+        return DesktopPdfDocument.bytes(pageContents(report, protectedCourseInfoByCategoryId.orEmpty()))
     }
 
-    private fun pageContents(report: ResultReport): List<String> {
+    private fun pageContents(report: ResultReport, courses: Map<String, ProtectedCourseInfo>): List<String> {
         val pages = mutableListOf<StringBuilder>()
         var current = StringBuilder()
         pages += current
@@ -112,12 +113,15 @@ object DesktopResultReportPdf {
         y -= 6.0
 
         report.categories.forEach { category ->
-            ensure(HeaderHeight + RowHeight * 2)
+            // Keep the category heading, graph and first result on the same page.
+            val course = courses[category.id]
+            ensure(HeaderHeight + RowHeight * 2 + if (course == null) 0.0 else 120.0)
             line(category.displayName, fontSize = 13, bold = true)
             val metaText = categoryMetaText(category)
             if (metaText.isNotBlank()) {
                 line(metaText, fontSize = 8)
             }
+            if (course != null) y -= SplitResultPdfExports.appendProfile(current, y, course, DesktopPdfDocument.LetterWidth)
             ensure(HeaderHeight)
             current.appendTableHeader(y)
             y -= HeaderHeight

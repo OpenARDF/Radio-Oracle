@@ -45,7 +45,8 @@ object CourseDiagramSvg {
 
     fun render(
         title: String, courseInfo: ProtectedCourseInfo, prescribed: PrescribedCourseGeometry? = null,
-        fastLegs: Set<Int> = emptySet(), controlLabels: Map<String, String> = emptyMap()
+        fastLegs: Set<Int> = emptySet(), controlLabels: Map<String, String> = emptyMap(),
+        routeLegend: String = "Route"
     ): String {
         val lines = prescribed?.legs?.map { (a, b) -> listOf(GeoPoint(a.latitude, a.longitude), GeoPoint(b.latitude, b.longitude)) }
             ?: listOf(courseInfo.route.map { GeoPoint(it.latitude, it.longitude) })
@@ -130,10 +131,10 @@ object CourseDiagramSvg {
             appendSymbols(symbols)
 
             append("""<g transform="translate(54 666)" font-family="Arial,sans-serif" font-size="15" fill="#475569">""")
-            if (lines.any { it.size > 1 }) append("""<line x1="0" y1="-5" x2="44" y2="-5" stroke="#7c3aed" stroke-width="5"/><text x="54" y="0">Route</text>""")
-            append("""<circle cx="144" cy="-5" r="10" fill="none" stroke="#d946ef" stroke-width="3"/><text x="162" y="0">Control</text>""")
+            if (lines.any { it.size > 1 }) append("""<line x1="0" y1="-5" x2="44" y2="-5" stroke="#7c3aed" stroke-width="5"/><text x="54" y="0">${xml(routeLegend)}</text>""")
+            append("""<circle cx="232" cy="-5" r="10" fill="none" stroke="#d946ef" stroke-width="3"/><text x="250" y="0">Control</text>""")
             if (fastLegs.isNotEmpty()) {
-                append("""<line x1="250" y1="-5" x2="294" y2="-5" stroke="#2455a4" stroke-width="5" stroke-dasharray="12 6"/><text x="304" y="0">Fast loop</text>""")
+                append("""<line x1="330" y1="-5" x2="374" y2="-5" stroke="#2455a4" stroke-width="5" stroke-dasharray="12 6"/><text x="384" y="0">Fast loop</text>""")
             }
             append("</g></svg>\n")
         }
@@ -183,9 +184,10 @@ object CourseDiagramSvg {
         }.toMutableList()
         val text = StringBuilder()
         symbols.forEachIndexed { index, symbol ->
-            // Publish role labels without editing the course or the station's stored alias.
+            // The same Sprint beacon can serve as the spectator first. Keep both visit labels
+            // on its single marker without exposing the stored station alias.
             val label = when (symbol.type) {
-                ProtectedCourseObjectType.BEACON -> "B"
+                ProtectedCourseObjectType.BEACON -> if (symbol.label == "Sp, B") symbol.label else "B"
                 ProtectedCourseObjectType.SPECTATOR -> "Sp"
                 else -> symbol.label
             }

@@ -260,13 +260,19 @@ internal data class DesktopCloudflarePagesHttpRequest(
     val uri: URI,
     val headers: Map<String, String>,
     val body: ByteArray? = null
-)
+) {
+    // API URLs, headers and response bodies may contain account IDs or temporary upload tokens.
+    override fun toString(): String = "DesktopCloudflarePagesHttpRequest(redacted)"
+}
 
 internal data class DesktopCloudflarePagesHttpResponse(
     val statusCode: Int,
     val body: String,
     val bodyBytes: ByteArray = body.toByteArray(StandardCharsets.UTF_8)
-)
+) {
+    // API URLs, headers and response bodies may contain account IDs or temporary upload tokens.
+    override fun toString(): String = "DesktopCloudflarePagesHttpResponse(redacted)"
+}
 
 internal fun interface DesktopCloudflarePagesHttpTransport {
     fun send(request: DesktopCloudflarePagesHttpRequest): DesktopCloudflarePagesHttpResponse

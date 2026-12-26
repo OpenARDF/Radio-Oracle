@@ -211,7 +211,7 @@ class PublicResultsRemoteSynchronizer(private val transport: CloudflarePagesHttp
     }
 
     private companion object {
-        val linkFields = setOf("courseGraphics", "dataUrl", "diagram", "printDiagram", "route")
+        val linkFields = setOf("courseGraphics", "dataUrl", "diagram", "printDiagram", "elevationProfile", "route")
         val referencedFileExtensions = setOf("json", "html", "xml", "svg", "png", "webp", "pdf", "csv")
     }
 }

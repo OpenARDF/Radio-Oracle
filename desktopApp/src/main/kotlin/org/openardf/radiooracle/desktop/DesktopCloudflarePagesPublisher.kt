@@ -42,7 +42,9 @@ data class DesktopCloudflarePagesPublishRequest(
     val branch: String = "main",
     val accountId: String = "",
     val apiToken: String = ""
-)
+) {
+    override fun toString(): String = "DesktopCloudflarePagesPublishRequest(redacted)"
+}
 
 data class DesktopCloudflarePagesPublishResult(
     val projectName: String,

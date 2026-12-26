@@ -26,6 +26,8 @@ package org.openardf.radiooracle.shared.files
 
 import org.openardf.radiooracle.shared.event.EventAwardDisplayMode
 import org.openardf.radiooracle.shared.event.EventRaceData
+import org.openardf.radiooracle.shared.event.CourseElevationProfile
+import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
 import org.openardf.radiooracle.shared.event.PublicResultsPublicationStatus
 import kotlin.math.round
 
@@ -69,10 +71,10 @@ object SplitResultPdfExports {
         routeLengths: Map<String, org.openardf.radiooracle.shared.event.ResultRouteLength> = emptyMap()
     ): ByteArray = pdf(SplitResultExports.model(raceData, awardDisplayMode, publicationStatus, routeLengths))
 
-    fun pdf(report: SplitResultReport): ByteArray =
-        SimpleSplitPdf.bytes(pageContents(report), PageWidth, PageHeight)
+    fun pdf(report: SplitResultReport, courses: Map<String, ProtectedCourseInfo> = emptyMap()): ByteArray =
+        SimpleSplitPdf.bytes(pageContents(report, courses), PageWidth, PageHeight)
 
-    private fun pageContents(report: SplitResultReport): List<String> {
+    private fun pageContents(report: SplitResultReport, courses: Map<String, ProtectedCourseInfo>): List<String> {
         // Give the unused card column's space to runner names on the public PDF.
         val identityColumns = if (report.includePersonalIdentifiers) SummaryColumns else SummaryColumns
             .filterNot { it.title == "SI" }
@@ -89,7 +91,7 @@ object SplitResultPdfExports {
         var page = StringBuilder()
         var y = Top
 
-        fun newPage(categoryName: String? = null, continued: Boolean = false) {
+        fun newPage(categoryName: String? = null, continued: Boolean = false, course: ProtectedCourseInfo? = null) {
             page = StringBuilder()
             pages += page
             y = Top
@@ -113,6 +115,8 @@ object SplitResultPdfExports {
             categoryName?.let { name ->
                 page.appendPdfText(Left, y, 13, name + if (continued) " (continued)" else "", bold = true)
                 y -= 18.0
+                // Reserve space only on the first page of a course, never on continuations.
+                if (course != null) y -= appendProfile(page, y, course, PageWidth)
                 page.appendTableHeader(Left, y, columns)
                 y -= SummaryHeaderHeight
             }
@@ -158,7 +162,7 @@ object SplitResultPdfExports {
         }
 
         report.categories.forEach { category ->
-            newPage(category.displayName)
+            newPage(category.displayName, course = courses[category.id])
             category.results.forEach { result ->
                 ensureCategorySpace(
                     categoryName = category.displayName,
@@ -212,6 +216,31 @@ object SplitResultPdfExports {
             content.appendPdfText(PageWidth - Right - 70.0, 22.0, 8, "Page ${index + 1} of ${pages.size}")
         }
         return pages.map(StringBuilder::toString)
+    }
+
+    /** Draw with the same Helvetica resources in both the portrait and landscape report layouts. */
+    fun appendProfile(page: StringBuilder, top: Double, course: ProtectedCourseInfo, pageWidth: Double): Double = with(page) {
+        val profile = CourseElevationProfile.from(course)
+        val right = pageWidth - 70.0
+        if (profile == null) {
+            appendPdfText(Left, top, 9, CourseElevationProfile.UNAVAILABLE)
+            return@with 14.0
+        }
+        appendPdfText(Left, top, 10, "Elevation profile - Saved course route", bold = true)
+        appendPdfText(Left, top - 17, 9, "Elevation (m)")
+        val bottom = top - 90.0
+        appendPdfText(Left, bottom + 54, 9, profile.high.toString())
+        appendPdfText(Left, bottom, 9, profile.low.toString())
+        appendPdfText(76.0, bottom - 12, 9, "0")
+        appendPdfText(pageWidth / 2 - 26, bottom - 12, 9, "Distance (m)")
+        appendPdfText(right - 6, bottom - 12, 9, profile.distance.toString())
+        appendLine("q 0.5 G 0.5 w 76 ${bottom + 60} m 76 $bottom l $right $bottom l S")
+        appendLine("0.03 0.41 0.37 RG 1.4 w 1 j")
+        profile.points.forEachIndexed { index, point ->
+            appendLine("${pdfNumber(76 + (right - 76) * point.x)} ${pdfNumber(bottom + 60 * point.y)} ${if (index == 0) "m" else "l"}")
+        }
+        appendLine("S Q")
+        114.0
     }
 
     private fun StringBuilder.appendTableHeader(x: Double, y: Double, columns: List<PdfColumn>) {

@@ -387,7 +387,7 @@
     <string name="sportident_battery_earlier_low">earlier reading low; recheck</string>
     <string name="sportident_voltage_unavailable">unavailable</string>
     <string name="sportident_time_sync_confirm_erase">Synchronize the clock and erase all stored SI-card reads on station %1$d?</string>
-    <string name="sportident_history_empty">Station %1$d history verified empty.</string>
+    <string name="sportident_history_empty">Verified that history is empty on station %1$d.</string>
     <string name="sportident_history_unconfirmed">Could not confirm that history was erased on station %1$d.</string>
     <string name="sportident_time_sync_guidance">Keep the target station awake and coupled to the download station. The station is inspected before time sync is enabled.</string>
     <string name="sportident_time_sync_station_summary">Station %1$d%2$s; time %3$s; %4$s.</string>
@@ -581,6 +581,15 @@
     <string name="preferences_public_results">Public Results</string>
     <string name="preferences_cloudflare">Cloudflare Website</string>
     <string name="preferences_cloudflare_hint">Cloudflare Pages project, credentials, and retained-results publishing mode.</string>
+    <string name="cloudflare_transfer_scan">Scan desktop QR code</string>
+    <string name="cloudflare_transfer_help">On the same private network, open Cloudflare Settings on desktop and select Transfer to Android.</string>
+    <string name="cloudflare_transfer_confirm">Replace Cloudflare settings?</string>
+    <string name="cloudflare_transfer_destination">Project: %1$s\nBranch: %2$s\n%3$s\n\nThis replaces the saved account, token and publishing settings on this device.</string>
+    <string name="cloudflare_transfer_replace">Warning! Publishing will remove previous events.</string>
+    <string name="cloudflare_transfer_retain">Publishing will retain previous events.</string>
+    <string name="cloudflare_transfer_save">Replace settings</string>
+    <string name="cloudflare_transfer_saved">Cloudflare settings saved</string>
+    <string name="cloudflare_transfer_failed">Settings unchanged. Check the network and device clocks, then scan a new desktop code.</string>
     <string name="cloudflare_project_name">Pages Project Name</string>
     <string name="cloudflare_branch">Pages Branch</string>
     <string name="cloudflare_account_id">Cloudflare Account ID</string>
@@ -600,7 +609,7 @@
     </plurals>
     <string name="cloudflare_results_settings_incomplete">Complete Cloudflare Settings before publishing or viewing results.</string>
     <string name="cloudflare_results_settings_rejected">Cloudflare rejected the saved account, project, or API token. Update and save Cloudflare Settings.</string>
-    <string name="cloudflare_results_include_diagrams">Include 2D course diagrams</string>
+    <string name="cloudflare_results_include_diagrams">Include course diagrams and available elevation profiles</string>
     <string name="cloudflare_results_official">Publish as Official Results</string>
     <string name="cloudflare_results_official_hint">Official publishing checks that every competitor has a unique bib and either a result or DNS, with no result errors or unmatched readouts.</string>
     <string name="race_password_protection">Race Password Protection</string>

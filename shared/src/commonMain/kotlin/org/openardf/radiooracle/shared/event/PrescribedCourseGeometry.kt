@@ -5,7 +5,11 @@ import org.openardf.radiooracle.shared.domain.RaceType
 
 /** Presentation of one imported course. A missing position breaks its adjoining legs, but still
  * consumes its visit number. Multiple visits can share a station and its physical map symbol. */
-data class PrescribedCourseGeometry(val stops: List<ProtectedCourseObjectPoint?>) {
+data class PrescribedCourseGeometry(
+    val stops: List<ProtectedCourseObjectPoint?>,
+    val estimated: Boolean = false,
+    private val fastControlIds: Set<String> = emptySet()
+) {
     val markers: List<ProtectedCourseObjectPoint> = stops.filterNotNull()
         .filterNot { it.type == ProtectedCourseObjectType.WAYPOINT }
         .groupBy { it.type to it.id }.values.map { visits ->
@@ -15,13 +19,18 @@ data class PrescribedCourseGeometry(val stops: List<ProtectedCourseObjectPoint?>
         if (from == null || to == null) null else from to to
     }
 
+    // Index only drawable legs so missing coordinates cannot shift the fast loop onto the finish leg.
+    val fastLegs = legs.mapIndexedNotNull { index, (from, to) ->
+        index.takeIf { from.id in fastControlIds || to.id in fastControlIds }
+    }.toSet()
+
     companion object {
         fun forCategory(race: EventRaceData, category: EventCategoryData, info: ProtectedCourseInfo,
                         publication: Boolean = false): PrescribedCourseGeometry? {
-            // A mixed-event XML radio class has station locations but no analyzed ideal route.
-            val mixedRadio = publication && race.race.raceType == RaceType.ORIENTEERING && category.category.format?.radio == true
-            val raceType = category.category.effectiveRaceType(race.race)
-            if (!mixedRadio && raceType != RaceType.ORIENTEERING) return null
+            // Free-order radio scoring must not suppress the course's ideal line in mixed events.
+            if (category.category.effectiveRaceType(race.race) != RaceType.ORIENTEERING) {
+                return if (publication) RadioCourseGeometry.forPublication(race, category, info) else null
+            }
             val bindings = info.appliedBindings
             val byPlacement = bindings?.controls.orEmpty().associate { it.placementId to it.controlId }
             val placements = info.courseObjects.associateBy { it.id }
@@ -41,9 +50,7 @@ data class PrescribedCourseGeometry(val stops: List<ProtectedCourseObjectPoint?>
             val finish = ordered.lastOrNull { it.type == ProtectedCourseObjectType.FINISH }?.copy(label = "F")
             val score = publication && category.category.format == CourseFormat.SCORE_O
             val numbered = visits.mapIndexed { index, control ->
-                // Mixed courses can share a station, but only the radio class uses its fox name.
                 val label = when {
-                    mixedRadio -> EventControlCatalog.resultLabel(control, raceType)
                     score -> control.siCode.toString() + (category.category.scoreValues[control.siCode]?.let { " ($it)" } ?: "")
                     else -> (index + 1).toString()
                 }

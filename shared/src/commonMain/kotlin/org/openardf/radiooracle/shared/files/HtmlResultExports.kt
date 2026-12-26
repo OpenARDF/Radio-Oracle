@@ -89,9 +89,7 @@ object HtmlResultExports {
                 appendCategoryResults(
                     category = category,
                     includeId = report.includePersonalIdentifiers,
-                    effectiveLengthMeters = protectedCourseInfoByCategoryId
-                        ?.get(category.id)
-                        ?.effectiveLengthMeters()
+                    course = protectedCourseInfoByCategoryId?.get(category.id)
                 )
             }
             report.routeAnalysisNotice?.let {
@@ -110,13 +108,15 @@ object HtmlResultExports {
     private fun StringBuilder.appendCategoryResults(
         category: SplitResultCategory,
         includeId: Boolean,
-        effectiveLengthMeters: Int?
+        course: ProtectedCourseInfo?
     ) {
         if (category.results.isEmpty()) return
 
         append("<h2>")
         appendHtml(category.displayName)
         append("</h2>")
+        appendElevationProfile(course)
+        val effectiveLengthMeters = course?.effectiveLengthMeters()
         if (effectiveLengthMeters != null) {
             append("<p class=\"meta\">Effective length: ")
             appendHtml("${effectiveLengthMeters / 1000.0} km")

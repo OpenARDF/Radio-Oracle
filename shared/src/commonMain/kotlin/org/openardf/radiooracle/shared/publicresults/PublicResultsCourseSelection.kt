@@ -40,3 +40,7 @@ object PublicResultsCourseSelection {
         return matches.singleOrNull()
     }
 }
+
+/** Prefer the order bound to the geometry when both storage generations are present. */
+fun ProtectedCourseInfo.withPublicationOrder(order: String?): ProtectedCourseInfo =
+    if (idealOrder.isBlank() && !order.isNullOrBlank()) copy(idealOrder = order) else this
