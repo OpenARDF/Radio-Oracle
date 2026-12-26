@@ -355,8 +355,10 @@ Foxoring and Sprint, including radio classes in a mixed event. A dashed
 line marks the Sprint fast loop. When only complete station positions are
 available, **Estimated ideal route** uses horizontal distances and ignores
 terrain. Score-O has no prescribed route. On a runner's diagram, lines
-connect recorded visits in punch order. A missing location breaks the
-adjoining lines. Neither diagram represents a GPS track.
+connect recorded visits in punch order. A matching leg follows its
+mandatory turns, in reverse order when traveled backward. These turns
+add distance without adding controls or splits. A missing location
+breaks the adjoining lines. Neither diagram represents a GPS track.
 
 When you include course data, the website, printable HTML and split PDF
 show elevation against distance along the saved course route, both in

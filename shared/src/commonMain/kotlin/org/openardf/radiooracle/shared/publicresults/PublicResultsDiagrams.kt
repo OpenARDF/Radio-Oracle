@@ -85,7 +85,7 @@ internal class PublicResultsDiagrams(private val data: EventRaceData) {
                 }
             }
             val route = "course-graphics/route-${index + 1}-${number + 1}.svg"
-            val geometry = PrescribedCourseGeometry(stops)
+            val geometry = PrescribedCourseGeometry(stops).withCourseBends(info)
             val title = if (category.format.radio) "Route order" else "Punch order"
             // Index the drawn legs only. Missing locations can remove legs on either side of the spectator.
             val fast = row.splits.filterIndexed { i, _ -> stops[i] != null && stops[i + 1] != null }

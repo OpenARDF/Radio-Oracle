@@ -60,7 +60,8 @@ internal object RadioCourseGeometry {
                 var crossed = false
                 var visitedBeacon = false
                 for ((index, id) in reviewed.withIndex()) {
-                    if (id == start?.id || id == finish?.id) continue
+                    // Turns belong inside a leg so consecutive bends cannot interrupt a fast loop.
+                    if (id == start?.id || id == finish?.id || placements[id]?.type == ProtectedCourseObjectType.WAYPOINT) continue
                     when {
                         id == transition?.id && (transition != beacon || index < lastFast || index < lastBeacon) -> {
                             add(spectator())
@@ -75,7 +76,7 @@ internal object RadioCourseGeometry {
                                 add(spectator())
                                 crossed = true
                             }
-                            add(if (id in points) points[id] else placements[id]?.takeIf { it.type == ProtectedCourseObjectType.WAYPOINT })
+                            add(points[id])
                         }
                     }
                 }

@@ -121,17 +121,7 @@ object AppliedCourseEdits {
     /** A mandatory bend stays on its original directed leg, including the occurrence when a leg repeats. */
     private fun revisedPrescribedOrder(oldOrder: List<String>, oldPoints: Map<String, ProtectedCourseObjectPoint>,
                                       assigned: List<String>): List<String> {
-        val waypoints = oldPoints.filterValues { it.type == ProtectedCourseObjectType.WAYPOINT }.keys
-        val bendsByLeg = mutableMapOf<Pair<String, String>, ArrayDeque<List<String>>>()
-        var previous: String? = null
-        val pending = mutableListOf<String>()
-        for (id in oldOrder) {
-            if (id in waypoints) pending += id else {
-                previous?.let { bendsByLeg.getOrPut(it to id) { ArrayDeque() }.addLast(pending.toList()) }
-                pending.clear()
-                previous = id
-            }
-        }
+        val bendsByLeg = courseBendsByLeg(oldOrder, oldPoints)
         val endpoints = oldOrder.filter { oldPoints[it]?.type == ProtectedCourseObjectType.START } +
             assigned + oldOrder.filter { oldPoints[it]?.type == ProtectedCourseObjectType.FINISH }
         return buildList {

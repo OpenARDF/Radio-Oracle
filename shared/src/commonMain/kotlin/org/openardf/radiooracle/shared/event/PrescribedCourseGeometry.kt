@@ -26,12 +26,29 @@ data class PrescribedCourseGeometry(
         index.takeIf { from.id in fastControlIds || to.id in fastControlIds }
     }.toSet()
 
+    /** Only the mandatory part of a matching leg belongs on a punch-order diagram.
+     * Do not project the ideal route or the terrain samples onto unrelated runner visits. */
+    internal fun withCourseBends(info: ProtectedCourseInfo): PrescribedCourseGeometry {
+        if (sampledLegs.isNotEmpty() || info.courseObjects.none { it.type == ProtectedCourseObjectType.WAYPOINT }) return this
+        val points = info.courseObjects.associateBy { it.id }
+        val order = info.appliedBindings?.orderedPlacementIds ?: info.courseObjects.map { it.id }
+        val byLeg = courseBendsByLeg(order, points)
+        fun ProtectedCourseObjectPoint.vertex() = ProtectedCourseRoutePoint(latitude, longitude, elevationMeters)
+        val paths = legs.map { (from, to) ->
+            // Prefer the exact direction. A two-way trail has its turns in reverse order on the return.
+            val turns = byLeg[from.id to to.id]?.removeFirstOrNull()
+                ?: byLeg[to.id to from.id]?.removeFirstOrNull()?.asReversed().orEmpty()
+            listOf(from.vertex()) + turns.map { points.getValue(it).vertex() } + to.vertex()
+        }
+        return if (paths.any { it.size > 2 }) copy(sampledLegs = paths) else this
+    }
+
     companion object {
         fun forCategory(race: EventRaceData, category: EventCategoryData, info: ProtectedCourseInfo,
                         publication: Boolean = false): PrescribedCourseGeometry? {
             // Free-order radio scoring must not suppress the course's ideal line in mixed events.
             if (category.category.effectiveRaceType(race.race) != RaceType.ORIENTEERING) {
-                return if (publication) RadioCourseGeometry.forPublication(race, category, info) else null
+                return if (publication) RadioCourseGeometry.forPublication(race, category, info)?.withCourseBends(info) else null
             }
             val bindings = info.appliedBindings
             val byPlacement = bindings?.controls.orEmpty().associate { it.placementId to it.controlId }
@@ -88,4 +105,23 @@ data class PrescribedCourseGeometry(
             return PrescribedCourseGeometry(stops)
         }
     }
+}
+
+/** Editors and published diagrams both need the original occurrence of a repeated leg.
+ * Each call returns fresh queues so one runner's visits cannot consume another's turns. */
+internal fun courseBendsByLeg(
+    oldOrder: List<String>, oldPoints: Map<String, ProtectedCourseObjectPoint>
+): Map<Pair<String, String>, ArrayDeque<List<String>>> {
+    val waypoints = oldPoints.filterValues { it.type == ProtectedCourseObjectType.WAYPOINT }.keys
+    val bendsByLeg = mutableMapOf<Pair<String, String>, ArrayDeque<List<String>>>()
+    var previous: String? = null
+    val pending = mutableListOf<String>()
+    for (id in oldOrder) {
+        if (id in waypoints) pending += id else {
+            previous?.let { bendsByLeg.getOrPut(it to id) { ArrayDeque() }.addLast(pending.toList()) }
+            pending.clear()
+            previous = id
+        }
+    }
+    return bendsByLeg
 }

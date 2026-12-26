@@ -35,6 +35,7 @@ the saved destination to staging. Each row links to the individual deployment.
 | 1.0.59h desktop | [Updated PDF handling and mixed event](https://4b6de09d.openardf-results-staging.pages.dev/) | 134 |
 | 1.0.59h Android | [Corrected series and retained mixed event](https://7a4f5ae3.openardf-results-staging.pages.dev/) | 128 |
 | 1.0.59i desktop | [Ideal routes on mixed and standalone Radio-O courses](https://6891aa3d.openardf-results-staging.pages.dev/) | 134 |
+| 1.0.59j desktop | [Radio-O courses with mandatory bends](https://fbf622f2.openardf-results-staging.pages.dev/) | 134 |
 
 Classic kept its public path from coming soon through the correction from
 `Test00` to `Test0`. Both platforms rejected official eligibility for the
@@ -42,6 +43,26 @@ incomplete example. Desktop generates six additional analyzer PNGs for the
 series. Android generates SVGs and preserved both desktop PNGs belonging to
 the unrelated mixed event. All mixed-event files matched the preceding
 desktop deployment byte for byte after the final Android update.
+
+## Mandatory bends
+
+The standalone radio examples use synthetic terrain. Every station is
+at 110 m. Only the intermediate turns have higher elevations. A straight
+shortcut would remove all climb. The desktop course calculator and the
+published profiles agreed on the following measurements.
+
+| Diagram and constrained leg | Direct course | With turns | Climb | Effective distance |
+| --- | ---: | ---: | ---: | ---: |
+| [Classic](https://openardf-results-staging.pages.dev/2026-07-27-radio-o-classic/course-graphics/course-category.svg) detour from Fox1 to Fox2 | 1,973 m | 2,213 m | 35 m | 2,563 m |
+| [Foxoring](https://openardf-results-staging.pages.dev/2026-07-27-radio-o-foxoring/course-graphics/course-category.svg) two trail turns from 2 to 3 | 5,033 m | 5,497 m | 20 m | 5,697 m |
+| [Sprint](https://openardf-results-staging.pages.dev/2026-07-27-radio-o-sprint/course-graphics/course-category.svg) fast-loop turn from 1F to 2F | 5,047 m | 5,136 m | 18 m | 5,316 m |
+
+The direct column omits the turns for comparison. The profile uses
+horizontal distance along the bent route. Effective distance adds 10 m
+per meter climbed. The PNGs, course SVGs and matching runner legs kept
+the turns without adding controls, labels or splits. The Sprint fast
+loop remained dashed. The API 37 emulator reproduced all 29 SVGs and
+passed the separate terrain-sampled Sprint and unordered Score-O checks.
 
 ## Results and limits
 
