@@ -186,6 +186,36 @@ class SplitResultExportsTest {
     }
 
     @Test
+    fun pdfKeepsTheFinalBeaconInLongRouteSummaries() {
+        val report = SplitResultExports.model(raceData())
+        val category = report.categories.single()
+        // The extra fast fox before the transition is a recorded wrong-loop visit.
+        val orders = listOf(
+            "1F, 1, 2, 3, 4, 5, Sp, 1F, 2F, 3F, 4F, 5F, B",
+            "Pine, Oak, Creek, 4, 5, 1F, 2F, 3F, 4F, 5F, B"
+        )
+        val runners = orders.mapIndexed { i, route -> category.results[i].copy(transmittersText = route) }
+        for (personal in listOf(false, true)) {
+            val updated = report.copy(categories = listOf(category.copy(results = runners)), includePersonalIdentifiers = personal)
+            val pdf = SplitResultPdfExports.pdf(updated).decodeToString()
+            for (route in orders) assertTrue("($route)" in pdf, route)
+        }
+    }
+
+    @Test
+    fun longScorePunchOrderContinuesAcrossPagesWithoutLosingVisits() {
+        val report = SplitResultExports.model(raceData())
+        val category = report.categories.single()
+        // Use unique labels so a dropped or repeated continuation is visible in the PDF stream.
+        val order = (1..600).joinToString(", ") { "Station-$it" }
+        val runner = category.results.first().copy(transmittersText = order,
+            score = org.openardf.radiooracle.shared.event.ScoreBreakdown(70, 0, 70))
+        val pdf = SplitResultPdfExports.pdf(report.copy(categories = listOf(category.copy(results = listOf(runner))))).decodeToString()
+        assertTrue("(continued)" in pdf.replace("\\", ""))
+        assertEquals(order.split(", "), Regex("""Station-\d+""").findAll(pdf).map { it.value }.toList())
+    }
+
+    @Test
     fun exportKeepsOtherCoursesAndCarriesSkippedLegTimeToTheNextPunch() {
         val source = raceData()
         val category = source.categories.single()

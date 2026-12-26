@@ -26,18 +26,16 @@ package org.openardf.radiooracle.shared.printing
 
 import org.openardf.radiooracle.shared.event.resultCompetitorData
 import org.openardf.radiooracle.shared.results.prescribedVisitNumbers
-import org.openardf.radiooracle.shared.results.prescribedPunchLabel
+import org.openardf.radiooracle.shared.results.ResultPunchLabels
 import org.openardf.radiooracle.shared.domain.RaceType
 import org.openardf.radiooracle.shared.domain.SIRecordType
 import org.openardf.radiooracle.shared.domain.toResultStatusCode
 import org.openardf.radiooracle.shared.event.EventAliasPunch
-import org.openardf.radiooracle.shared.event.EventControl
 import org.openardf.radiooracle.shared.event.EventCompetitorCategory
 import org.openardf.radiooracle.shared.event.EventRaceData
 import org.openardf.radiooracle.shared.event.EventReadoutData
 import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
 import org.openardf.radiooracle.shared.event.effectiveLengthMeters
-import org.openardf.radiooracle.shared.event.toDisplayLabel
 import org.openardf.radiooracle.shared.time.DurationFormatter
 
 /** Shared ESC/POS-formatted finish-ticket text, independent of printer transport. */
@@ -79,16 +77,11 @@ object FinishTicketRenderer {
             append("[L]$siNumber\n")
             bibNumber?.let { append("[L]Bib: $it\n") }
             append("[L]Category: $categoryName\n\n")
-            append(
-                readoutContext.readoutData.punches.formatPunches(
-                    raceType = raceData.race.raceType,
-                    controls = raceData.controls,
-                    visits = raceData.prescribedVisitNumbers(result.categoryId ?: competitor?.category?.id, readoutContext.readoutData.punches),
-                    useMinuteTimeFormat = useMinuteTimeFormat,
-                    useAliases = useAliases,
-                    charactersPerLine = charactersPerLine
-                )
-            )
+            val punches = readoutContext.readoutData.punches
+            val labels = punchLabels(raceData, result.categoryId ?: competitor?.category?.id, punches, useAliases)
+            append(punches.mapIndexed { index, entry ->
+                entry.format(labels[index], useMinuteTimeFormat, charactersPerLine)
+            }.joinToString("\n"))
             append("\n\n")
             effectiveLengthText?.let { append("[R]$it\n") }
             append("[R]<b>$runTime</b>\n")
@@ -112,29 +105,32 @@ object FinishTicketRenderer {
         return null
     }
 
-    private fun List<EventAliasPunch>.formatPunches(
-        raceType: RaceType,
-        controls: List<EventControl>,
-        visits: List<Int?>,
-        useMinuteTimeFormat: Boolean,
-        useAliases: Boolean,
-        charactersPerLine: Int
-    ): String {
-        val controlLabelsByCode = controls.associateBy(
-            keySelector = { it.siCode },
-            valueTransform = { it.publicLabel?.takeIf(String::isNotBlank) ?: it.label }
-        )
-        return mapIndexed { index, aliasPunch ->
-            aliasPunch.format(visits.getOrNull(index), raceType, controlLabelsByCode, useMinuteTimeFormat, useAliases, charactersPerLine)
-        }.joinToString("\n")
+    /** Keep the labels aligned with the full readout so Android can localize the time rows separately. */
+    fun punchLabels(
+        raceData: EventRaceData,
+        categoryId: String?,
+        punches: List<EventAliasPunch>,
+        useAliases: Boolean
+    ): List<String> {
+        val labels = ResultPunchLabels(raceData, raceData.categories.firstOrNull { it.category.id == categoryId })
+        val visits = raceData.prescribedVisitNumbers(categoryId, punches)
+        val transition = labels.transitionIndex(punches)
+        return punches.mapIndexed { index, entry ->
+            val punch = entry.punch
+            if (punch.punchType != SIRecordType.CONTROL) return@mapIndexed ""
+            val label = labels.controlLabel(entry, visits.getOrNull(index), index == transition)
+            val code = when {
+                labels.raceType == RaceType.ORIENTEERING -> label
+                useAliases -> "${punch.order} ($label)"
+                else -> punch.siCode.toString()
+            }
+            code + FinishTicketTimeRowFormatter.statusSuffix(punch.punchStatus)
+        }
     }
 
     private fun EventAliasPunch.format(
-        visitNumber: Int?,
-        raceType: RaceType,
-        controlLabelsByCode: Map<Int, String>,
+        label: String,
         useMinuteTimeFormat: Boolean,
-        useAliases: Boolean,
         charactersPerLine: Int
     ): String =
         when (punch.punchType) {
@@ -159,7 +155,7 @@ object FinishTicketRenderer {
             SIRecordType.CONTROL ->
                 "[L]${
                     FinishTicketTimeRowFormatter.format(
-                        formatCode(visitNumber, raceType, controlLabelsByCode, useAliases),
+                        label,
                         punch.siTimeSeconds.toTimeOfDay(),
                         punch.splitSeconds.toDuration(useMinuteTimeFormat),
                         charactersPerLine
@@ -167,25 +163,6 @@ object FinishTicketRenderer {
                 }"
             SIRecordType.CHECK -> ""
         }
-
-    private fun EventAliasPunch.formatCode(
-        visitNumber: Int?,
-        raceType: RaceType,
-        controlLabelsByCode: Map<Int, String>,
-        useAliases: Boolean
-    ): String {
-        val displayCode = if (useAliases) {
-            controlLabelsByCode[punch.siCode] ?: alias?.name ?: punch.siCode.toString()
-        } else {
-            punch.siCode.toString()
-        }
-        val code = if (raceType == RaceType.ORIENTEERING) prescribedPunchLabel(visitNumber, punch.siCode) else if (useAliases) {
-            "${punch.order} ($displayCode)"
-        } else {
-            punch.siCode.toString()
-        }
-        return "$code${FinishTicketTimeRowFormatter.statusSuffix(punch.punchStatus)}"
-    }
 
     private fun Long.toDuration(useMinuteTimeFormat: Boolean): String =
         DurationFormatter.secondsToFormattedString(this, useMinuteTimeFormat)

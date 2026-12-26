@@ -28,6 +28,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.openardf.radiooracle.shared.printing.FinishTicketRenderer
 import org.openardf.radiooracle.shared.files.FinalResultJsonExports
 import org.openardf.radiooracle.shared.files.HtmlResultExports
 import org.openardf.radiooracle.shared.files.SplitResultExports
@@ -290,6 +291,8 @@ class PublicResultsSupportTest {
     fun repeatedVisitsAreIndividualControlsInPublicXml() {
         val race = visits(RaceType.ORIENTEERING, listOf(31, 32, 31, 32), listOf(20, 30, 30, 10, 20))
         val xml = renderForWeb(race).files.getValue("downloads/iof-result-list.xml").decodeToString()
+        // Both publishers use this XML. The writer's desktop default would misidentify Android.
+        assertTrue("creator=\"Radio-Oracle test\"" in xml)
         assertFalse("Additional" in xml || "Missing" in xml)
         assertEquals(4, xml.split("<SplitTime").size - 1)
     }
@@ -307,6 +310,11 @@ class PublicResultsSupportTest {
     private fun checkRadioDownloads(race: EventRaceData, expected: List<String>) {
         val route = expected.joinToString(", ")
         val report = SplitResultExports.model(race).categories.single().results.single()
+        // The paper ticket must name the same visit even if one station has two roles.
+        val ticket = FinishTicketRenderer.render(race, report.resultId)
+        val labels = ticket.lines().filter { it.startsWith("[L]") && " (" in it }
+            .map { it.substringAfter(" (").substringBefore(")") }
+        assertEquals(expected, labels)
         assertEquals(route, report.transmittersText)
         assertEquals(expected + "Finish", report.splits.map { it.control.label })
         assertEquals(listOf("Start") + expected, report.splits.map { it.from.label })
@@ -329,6 +337,19 @@ class PublicResultsSupportTest {
         val csv = SplitResultExports.csv(race)
         assertTrue(",1,Sp,99," in csv && ",Sp,1F,41," in csv && ",1F,B,99," in csv)
         assertEquals("M", race.controls.single { it.siCode == 99 }.label)
+    }
+
+    @Test
+    fun sprintTicketInMixedEventUsesCategoryRolesUnlessRawCodesAreRequested() {
+        val base = visits(RaceType.ORIENTEERING, listOf(31, 99, 41, 99), List(5) { 20L })
+        val course = base.categories.single()
+        val sprint = course.category.copy(format = CourseFormat.RADIO_SPRINT)
+        val runner = base.competitorData.single()
+        val race = base.copy(categories = listOf(course.copy(category = sprint)),
+            competitorData = listOf(runner.copy(competitorCategory = runner.competitorCategory.copy(category = sprint))))
+        checkRadioDownloads(race, listOf("1", "Sp", "1F", "B"))
+        val raw = FinishTicketRenderer.render(race, "r0", useAliases = false)
+        assertEquals(2, raw.lines().count { it.startsWith("[L]99 ") })
     }
 
     @Test
