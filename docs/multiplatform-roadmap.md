@@ -1323,10 +1323,22 @@ and keep Ecwid credentials off race-day devices.
    the [Gray Owl director trial](gray-owl-director-trial.md).
    - **Explain each field where it appears.** Add a short explanation
      beneath each setup field covering what to enter, how Radio-Oracle
-     uses it and when it can be left blank. Use an example from the store
+     uses it and when it can be left empty. Use an example from the store
      where helpful. For **Participant name**, explain that the store's
      `Name` field identifies the entrant. One purchaser may register
      several people.
+   - **Use consistent wording for missing information.** Under **Organizer
+     only**, display “These are optional participant details. Only WordPress
+     administrators and authorized event organizers can view them. Leave
+     unused fields empty.”
+     - **Empty (Unused)** is the light-gray placeholder for a mapping with
+       no store field selected. Hide it when the webmaster enters a label.
+       Never save the placeholder as a field name.
+     - **Not provided** means the field is mapped and this participant
+       supplied no answer. Preserve explicit answers such as zero extra maps.
+     - **Not found** means the mapped field appeared in none of the
+       retrieved orders. Prompt the webmaster to check the store label
+       and whether anyone used the option.
    - **Set common mappings once per store.** Let the webmaster designate a
      saved mapping as the store default. **New event** should automatically
      copy participant, club, category, equipment rental and organizer field
