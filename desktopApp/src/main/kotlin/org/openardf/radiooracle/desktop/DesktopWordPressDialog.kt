@@ -25,11 +25,16 @@ internal class WordPressEventChoice {
     }
 
     @Composable
-    fun Picker(enabled: Boolean) {
+    fun Picker(enabled: Boolean, onChoice: () -> Unit) {
         if (options.isEmpty()) return
         EnumPicker<RegistrationEvent?>(selected, options, {
             if (it == null) "Choose WordPress event" else "${it.name} · ${it.id.take(8)}"
-        }, { selected = it }, enabled = enabled)
+        }, { event ->
+            if (event != null) {
+                selected = event
+                onChoice()
+            }
+        }, enabled = enabled)
     }
 }
 
@@ -42,6 +47,9 @@ internal fun DesktopWordPressDialog(
 ) {
     val settings = remember { WordPressConnections.desktop() }
     val choice = remember { WordPressEventChoice() }
+    // Selecting from a multi-event catalog continues the original action.
+    // Testing must never become a roster read or an automatic import.
+    var testing by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
     var saved by remember { mutableStateOf(settings.address) }
     var url by remember { mutableStateOf(saved) }
@@ -71,6 +79,7 @@ internal fun DesktopWordPressDialog(
     }
 
     fun connect(test: Boolean) = runRequest {
+        testing = test
         val address = url.trim()
         val entered = token
         val save = retain && entered.isNotBlank()
@@ -91,6 +100,7 @@ internal fun DesktopWordPressDialog(
         status = if (test) "Connected to ${event.name}" else ""
         if (roster != null) {
             token = ""
+            choice.reset()
             monitor.connect(roster) { withContext(Dispatchers.IO) { client.load() } }
         }
     }
@@ -116,7 +126,7 @@ internal fun DesktopWordPressDialog(
                 OutlinedTextField(token, { choice.reset(); token = it; status = "" }, Modifier.fillMaxWidth(), enabled = !busy,
                     label = { Text(if (saved.isNotEmpty() && saved == url.trim()) "Saved token · leave blank to use" else "Roster token") },
                     visualTransformation = PasswordVisualTransformation(), singleLine = true)
-                choice.Picker(!busy)
+                choice.Picker(!busy) { connect(testing) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(retain, { retain = it }, enabled = !busy && (saved.isEmpty() || saved == url.trim()))
                     Text("Remember this connection in the OS keyring")

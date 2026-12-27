@@ -1315,6 +1315,10 @@ and keep Ecwid credentials off race-day devices.
    access to existing WordPress users under **Authorized Users**. Members
    can pair and revoke their own devices in **Connect Radio-Oracle**.
    The original 30-day single-event tokens remain available for volunteers.
+6. **[Director pairing](https://github.com/OpenARDF/Radio-Oracle-Registration/pull/6), evaluation build 0.3.1c.** The pairing screen and
+   registration API use the same event permissions. Members can check
+   names and short event IDs before pairing. A member with no available
+   event cannot pair. Each new token identifies the desktop menu to use.
 
 #### Radio-Oracle Client Milestones
 
@@ -1357,13 +1361,45 @@ and keep Ecwid credentials off race-day devices.
      from three authorized events reproduced 18 participants and 32 race
      links. The lab verified narrower series access, denial, suspension,
      individual revocation and account removal. Refreshes remain pinned to
-     the chosen event. The next field check is a club administrator and
-     director trying the pairing steps together on a staging site.
-4. **Android.** Reuse the shared snapshot, identity, validation, import,
+     the chosen event.
+   - **Phase 3.2 · [Director trial](gray-owl-director-trial.md).** The
+     private local WordPress lab runs Ecwid Shopping Cart and Radio-Oracle
+     Registration against OpenARDF's development store. The Store page
+     remains a draft. The cart uses the store number. Only the registration
+     plugin needs the dedicated order credential for this trial.
+     - Local rehearsal used separate administrator and subscriber accounts
+       with the anonymized Gray Owl event. Choosing an event completes the
+       requested connection test, roster retrieval or private check-in.
+       A connection test reads no participant records. The replay verified
+       19 automatic Practice entries and zero unapproved National entries.
+       The reviewed series contains all 32 links.
+     - **Operator acceptance pending.** Have a webmaster and director follow
+       the checklist with the five sample series. Confirm assignment,
+       pairing, refresh, offline lookup, purge, restriction and revocation.
+       Record where help was needed and add regression tests for fixes.
+     - Repeat on a **separate private OpenARDF WordPress staging site**
+       when available. Reproduce BOK's WordPress and Ecwid arrangement
+       using only the development store. Verify HTTPS, actual sign-in,
+       protected REST requests, field mapping and revocation. Keep the
+       storefront and checkout closed to visitors. Local testing and the
+       static results preview cannot establish hosted acceptance.
+   - **Phase 3.3 · Traditional orienteering registrations.** Align the
+     plugin and shared importer with the newer race editor and scoring
+     support. Test two foot Sprint selections at Lake Crabtree and the
+     two-hour and four-hour Eno River Score-O options. Distinguish radio
+     Sprint, foot Sprint and Score-O by mapped format and category.
+     Keep unsupported selections such as Memory-O visible for review and
+     rerun Gray Owl as the mixed-event regression.
+4. **Phase 4 · Android.** Reuse the shared snapshot, identity, validation, import,
    private search and shared-order map rules. Verify Race File transfers,
    device-specific credential storage and organizer cache cleanup.
-5. **Club staging trial.** With BOK approval, verify HTTPS, event scope,
+5. **Phase 5 · Club staging trial.** With BOK approval, verify HTTPS, event scope,
    actual field mappings and count reconciliation on a controlled site.
+   Use a separate BOK read-only app and reconcile counts with the club.
+6. **Phase 6 · Production readiness.** Have the club sign off on access,
+   support and cleanup procedures. Rehearse rollback, verify the install
+   and upgrade packages and document how to run a race without network
+   access before any production deployment.
 
 #### Ecwid Development Store
 

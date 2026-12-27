@@ -69,6 +69,19 @@ class DesktopWordPressClientTest {
     private val token = WordPressTestSite.token
 
     @Test
+    fun rosterTokenInCheckInExplainsHowToPairBeforeShowingAnEventPicker() {
+        // The grant type is known at discovery, even for a club-wide device.
+        val listing = WordPressTestSite.multiple.dropLast(1) + ""","access_level":"roster"}"""
+        WordPressTestSite.serve(events = { listing }) { site, paths ->
+            val error = assertThrows(WordPressFailure::class.java) { DesktopWordPressClient(site, token).organizer() }
+            assertTrue(error.denied)
+            assertTrue(error.choices.isEmpty())
+            assertTrue(error.message.orEmpty().contains("Connect Radio-Oracle"))
+            assertTrue(paths.single().endsWith("/events"))
+        }
+    }
+
+    @Test
     fun linkedOrganizerAutomaticallySelectsTheOnlyMatchingEvent() {
         WordPressTestSite.serve(events = { WordPressTestSite.multiple }) { site, paths ->
             val client = DesktopWordPressClient(site, WordPressTestSite.organizerToken)
