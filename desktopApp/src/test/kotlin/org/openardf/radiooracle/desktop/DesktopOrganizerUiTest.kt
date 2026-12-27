@@ -33,7 +33,7 @@ class DesktopOrganizerUiTest {
             assertEquals(1, paths.size)
             rule.onNodeWithText("Choose WordPress event").performScrollTo().performClick()
             rule.onNodeWithText("Test event", substring = true).performClick()
-            rule.onNodeWithText("Load check-in").performClick()
+            // Selecting the event completes the explicitly requested private read.
             awaitText("Test Runner")
             assertTrue(paths.last().endsWith("/lab/organizer"))
         }

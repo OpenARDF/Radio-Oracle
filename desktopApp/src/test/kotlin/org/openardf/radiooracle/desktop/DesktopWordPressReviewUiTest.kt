@@ -14,9 +14,8 @@ import org.openardf.radiooracle.shared.event.*
 class DesktopWordPressReviewUiTest {
     @get:Rule val rule = createComposeRule()
 
-    @Test
-    fun directorSelectsTheEventBeforeLoadingAndPolling() {
-        // Exercise the actual modal and its background reader with the desired event listed last.
+    // Exercise both actions through the same modal with the desired event listed last.
+    private fun chooseEvent(action: String, check: (DesktopWordPressMonitor, List<String>) -> Unit) {
         WordPressTestSite.serve(events = { WordPressTestSite.multiple }) { site, paths ->
             val project = EventProjectFactory.createEmptyProject("target", "Radio", "2026-12-12T10:00:00")
             val work = DesktopWordPressImport(listOf(DesktopSpreadsheetCompetitorImportTarget("target", "Radio", null, project)), null)
@@ -25,16 +24,35 @@ class DesktopWordPressReviewUiTest {
             val fields = rule.onAllNodes(hasSetTextAction())
             fields[0].performTextReplacement(site)
             fields[1].performTextInput(WordPressTestSite.token)
-            rule.onNodeWithText("Retrieve registrations").performClick()
+            rule.onNodeWithText(action).performClick()
             rule.waitUntil(10_000) { rule.onAllNodesWithText("Choose WordPress event").fetchSemanticsNodes().isNotEmpty() }
             assertEquals(1, paths.size)
             rule.onNodeWithText("Choose WordPress event").performScrollTo().performClick()
             rule.onNodeWithText("Test event", substring = true).performClick()
-            rule.onNodeWithText("Retrieve registrations").performClick()
+            check(monitor, paths)
+        }
+    }
+
+    @Test
+    fun directorSelectsTheEventBeforeLoadingAndPolling() {
+        chooseEvent("Retrieve registrations") { monitor, paths ->
+            // Choosing an event should finish the original request without a second click.
             rule.waitUntil(10_000) { monitor.current != null }
             rule.onNodeWithText("Refresh now").performScrollTo().performClick()
             rule.waitUntil(10_000) { !monitor.busy && paths.size == 5 }
             assertEquals(2, paths.count { it.endsWith("/lab/registrations") })
+        }
+    }
+
+    @Test
+    fun choosingWhileTestingChecksTheEventWithoutLoadingItsRoster() {
+        chooseEvent("Test connection") { monitor, paths ->
+            rule.waitUntil(10_000) { rule.onAllNodesWithText("Connected to Test event").fetchSemanticsNodes().isNotEmpty() }
+            assertTrue(paths.all { it.endsWith("/events") })
+            assertNull(monitor.current)
+            rule.onNodeWithText("Retrieve registrations").performClick()
+            rule.waitUntil(10_000) { monitor.current != null }
+            assertEquals(1, paths.count { it.endsWith("/lab/registrations") })
         }
     }
 
