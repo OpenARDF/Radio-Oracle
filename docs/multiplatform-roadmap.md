@@ -1548,27 +1548,12 @@ add, then choose **Apply**.”
      links. The lab verified narrower series access, denial, suspension,
      individual revocation and account removal. Refreshes remain pinned to
      the chosen event.
-   - **Phase 3.2 · [Director trial](gray-owl-director-trial.md).** The
-     private local WordPress lab runs Ecwid Shopping Cart and Radio-Oracle
-     Registration against OpenARDF's development store. The Store page
-     remains a draft. The cart uses the store number. Only the registration
-     plugin needs the dedicated order credential for this trial.
-     - Local rehearsal used separate administrator and subscriber accounts
-       with the anonymized Gray Owl event. Choosing an event completes the
-       requested connection test, roster retrieval or private check-in.
-       A connection test reads no participant records. The replay verified
-       19 automatic Practice entries and zero unapproved National entries.
-       The reviewed series contains all 32 links.
-     - **Operator acceptance pending.** Have a webmaster and director follow
-       the checklist with the five sample series. Confirm assignment,
-       pairing, refresh, offline lookup, purge, restriction and revocation.
-       Record where help was needed and add regression tests for fixes.
-     - Repeat on a **separate private OpenARDF WordPress staging site**
-       when available. Reproduce BOK's WordPress and Ecwid arrangement
-       using only the development store. Verify HTTPS, actual sign-in,
-       protected REST requests, field mapping and revocation. Keep the
-       storefront and checkout closed to visitors. Local testing and the
-       static results preview cannot establish hosted acceptance.
+   - **Phase 3.2 · Guided [Gray Owl director trial](gray-owl-director-trial.md)
+     completed locally.** One operator followed the checklist with separate
+     webmaster and Subscriber accounts. The director could build and update
+     competitor lists without store credentials. See the [trial results and
+     remaining tests](#gray-owl-director-trial-results). Independent use and
+     hosted operation still need verification.
    - **Phase 3.3 · Traditional orienteering registrations.** Align the
      plugin and shared importer with the newer race editor and scoring
      support. Test two foot Sprint selections at Lake Crabtree and the
@@ -1586,6 +1571,68 @@ add, then choose **Apply**.”
    support and cleanup procedures. Rehearse rollback, verify the install
    and upgrade packages and document how to run a race without network
    access before any production deployment.
+
+#### Gray Owl Director Trial Results
+
+The guided trial used Radio-Oracle Desktop **1.0.60g**, Radio-Oracle
+Registration **0.3.1c**, WordPress **7.2** and Ecwid Shopping Cart **7.0.11**.
+The private local site used OpenARDF's Ecwid development store and anonymized
+registrations. The Store page stayed in draft. The cart used the store
+number and only the registration plugin needed the order credential.
+Choosing an event completed the requested connection test, roster retrieval
+or check-in. A connection test read no participant records. No live BOK
+orders or payments were involved.
+
+**17 orders represented 18 people and 32 race entries.** Two people shared
+an order. Everyone entered Orienteering and seven also entered both radio
+races. The last column shows the separate, fully reviewed series.
+
+| Race | Added on first Practice import | Held for review | Fully reviewed |
+| --- | ---: | ---: | ---: |
+| 80m Classic | 4 | 3 | 7 |
+| Radio Sprint | 4 | 3 | 7 |
+| Orienteering | 11 | 7 | 18 |
+| **Total entries** | **19** | **13** | **32** |
+
+- **Approval.** Practice included clean entries automatically on **Apply**.
+  Open required no gender selection. Seven people lacked SI numbers and one
+  also had payment pending. Championship proposed zero automatic additions.
+  Approving one entry and cancelling left all three Championship lists empty.
+- **Refresh.** Radio-Oracle remembered the three race matches. In a separate
+  exercise, one late entry brought the total from 31 to 32. Relinking a
+  replacement kept the competitor's ID. Three club corrections preserved
+  the local SI assignment. After the operator restored a manually edited
+  surname, all 32 entries matched the reference apart from locally assigned
+  IDs. Another refresh proposed no changes or duplicates.
+- **Private registrant information.** A Roster token could not open Organizer
+  Check-in. Organizer access showed all 18 people. Vehicle lookup worked
+  online and after locking and reopening the encrypted offline copy. The
+  operator deleted that copy and verified it could no longer be opened.
+- **Access changes.** Restricting access reduced three events to one.
+  Suspension blocked both tokens on the next request. The open private view
+  remained visible until refresh, then cleared. Restoring access allowed the
+  same tokens to work again. Revocation blocked both and removed the pairing
+  menu. Saved competitors were still available after disconnecting and
+  signing out.
+
+**Before repeating the trial**
+
+1. Address the steps that needed coaching. Show the [competitor count](#competitor-count-for-the-selected-race)
+   and [registrations requiring review](#registrations-requiring-review).
+   Distinguish selecting a field from approving its correction. Explain
+   store mappings in [plain English](#plain-english-throughout-both-products).
+2. Label which token each window needs. Show how to replace a lost token
+   and retire the old one. Display the full expiration date, local time
+   and time remaining. Add [printing for authorized organizers](#print-all-check-in-information).
+3. Have a webmaster and a new director start without preassigned access
+   and use the five sample series without coaching. Test token replacement,
+   natural expiration and a computer disconnected from the network. Verify
+   what stays available offline and what clears on reconnection. Record
+   where help was needed and add regression tests for fixes.
+4. Repeat on a **separate private OpenARDF WordPress staging site** using
+   only the development store. Verify HTTPS, sign-in, protected requests,
+   cache behavior, field mappings and revocation. Keep the storefront and
+   checkout closed to visitors. A BOK trial still requires club approval.
 
 #### Ecwid Development Store
 
@@ -1733,8 +1780,8 @@ through the club's WordPress plugin. After initial setup, a typical event
 should require no help from a website or store administrator. Keep today's
 manual setup and read-only registration import available independently.
 
-Finish the [Gray Owl director trial](gray-owl-director-trial.md) and the next
-plugin revision's mapping improvements first. Use the following phases for
+Complete the [independent and hosted Gray Owl tests](#gray-owl-director-trial-results)
+and the next plugin revision's mapping improvements first. Use these phases for
 event management, separate from the numbered registration import milestones.
 Apply the [plain-English guidance](#plain-english-throughout-both-products)
 to every preview, permission and recovery step.
