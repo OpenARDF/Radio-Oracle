@@ -256,6 +256,23 @@ make the decision.
   to predict the outcome of an action and resolve a warning from the text
   on the screen alone.
 
+### Competitor Count For The Selected Race
+
+In the next Radio-Oracle release, show the selected race's total beside the
+**Competitors** heading on desktop and Android, for example **Competitors (11)**.
+Keep the count visible while scrolling so directors can check an import
+without counting rows by hand.
+
+- Count everyone on the current race's roster, including manual entries.
+  Exclude pending additions until applied. Show **Competitors (0)** for an
+  empty race. Update the count when the race or roster changes.
+- When a search or filter narrows the list, show both counts, for example
+  **Showing 3 of 11 competitors**.
+- Verify the [Gray Owl trial](gray-owl-director-trial.md) after the first
+  Practice import. Switching races should show **4** for 80m, **4** for
+  Sprint and **11** for Orienteering. Check that each race in the untouched
+  Championship series shows **0**.
+
 ### Google Play production readiness
 
 Complete these items before applying for production access for `org.openardf.radiooracle`.
