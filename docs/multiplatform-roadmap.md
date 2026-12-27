@@ -1307,7 +1307,9 @@ Complete field acceptance before recommending the workflow for race day.
 
 Let organizers select a club event, check registration counts, and create or
 update competitor lists for one race or several races in a Race Series on
-desktop and Android.
+desktop and Android. For the proposed option to set up registration forms
+and publish to the club website, see
+[Online Event Management](#online-event-management).
 
 #### Implementation Order
 
@@ -1633,6 +1635,75 @@ Count race selections before applying payment or check-in rules.
   and have the store owner configure a separate read-only app. Verify the
   installed permissions and compare the order item identifiers, options,
   variations, and counts retrieved through the plugin with BOK's records.
+
+### Online Event Management
+
+Let a director set up a race or series once in Radio-Oracle and manage it
+through the club's WordPress plugin. After initial setup, a typical event
+should require no help from a website or store administrator. Keep today's
+manual setup and read-only registration import available independently.
+
+Finish the [Gray Owl director trial](gray-owl-director-trial.md) and the next
+plugin revision's mapping improvements first. Use the following phases for
+event management, separate from the numbered registration import milestones.
+Apply the [plain-English guidance](#plain-english-throughout-both-products)
+to every preview, permission and recovery step.
+
+- **Phase A · Director access and club defaults.** A webmaster sets up the
+  club's templates, fees, policies, WordPress categories and time zone.
+  Give a WordPress member, including a Subscriber, **Event Director**
+  permission once, with optional expiration. The director pairs each device
+  once. Allow roster import for events the director creates or is assigned.
+  Require separate approval for private details. Keep existing Roster and
+  Organizer credentials read-only. Check the director's permission on every
+  change to an event, its posts and its products. Block changes to unrelated
+  items, deletion and access administration.
+  Record who changed what and save linked IDs so a failed step can be
+  retried without creating duplicates or overwriting someone else's edits.
+- **Phase B · Draft the announcement.** Fill in a WordPress draft from the club
+  template and the race or series name, date, venue, courses and registration
+  deadline. Let directors edit directions, instructions and other details
+  and preview the post in Radio-Oracle. Show where the registration link
+  will go and keep the draft private until the link works.
+- **Phase C · Set up registration.** Let directors adjust fees, pass discounts,
+  course choices, rentals, questions and approved waiver options. Use those
+  same choices to create a disabled [Ecwid product](https://docs.ecwid.com/api-reference/rest-api/products/create-product)
+  and a matching plugin event with the product ID, registration window and
+  field mappings. Also support linking an existing product assigned to the
+  director. Validate the mappings and preview the form and resulting race
+  entries before opening.
+  Keep the existing order reader intact. Use a separate server-side Ecwid
+  app with [catalog permissions](https://docs.ecwid.com/develop-apps/app-settings)
+  (`read_catalog`, `create_catalog`, `update_catalog`) and no order writes.
+  Block deletion in the plugin because `update_catalog` also permits it.
+  Radio-Oracle talks only to the plugin and never receives the store key.
+- **Phase D · Publish and close on schedule.** On the director's confirmation,
+  enable registration, verify the link opens the correct product and publish
+  the announcement. At the deadline, disable that product and verify that
+  checkout stops, including for items already in a cart. After the event,
+  hide or archive the announcement separately. Preserve orders and results.
+  Use a [server schedule](https://developer.wordpress.org/plugins/cron/hooking-wp-cron-into-the-system-task-scheduler/)
+  in the club's time zone so neither a running laptop nor site visits are
+  required. Alert the director if a step fails and offer retry, manual
+  closure and reopening.
+- **Phase E · Publish results.** Reuse Radio-Oracle's shared public results export
+  and the IOF XML Results display where available. Preview standings, splits
+  and an editable event report in the club's results section. Publish on
+  confirmation and apply corrections to the same post. Exclude private
+  organizer details, credentials and Race Files.
+- **Phase F · Copy a previous event.** Offer a previous event alongside club
+  defaults and an existing store item. Copy the announcement layout, fees,
+  questions, rentals, mappings and results layout. Confirm new dates,
+  recheck changed wording and create fresh records with new IDs. Never
+  copy participants, orders, results, personal information or credentials.
+- **Phase G · Club acceptance.** Rehearse the full process on private OpenARDF
+  WordPress staging with the Ecwid development store and anonymized Gray
+  Owl entries. Test revoked access, an interrupted publication, a deadline
+  with the laptop off, corrections and rollback. Keep production untouched.
+  Obtain separate approval for a supervised BOK trial. The acceptance test
+  is whether a Subscriber granted Event Director access can announce an
+  event, collect registrations, import competitors, run and score the races,
+  publish results and close the event without administrator intervention.
 
 ### Livelox Event Export And Integration
 
