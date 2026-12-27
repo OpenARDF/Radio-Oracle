@@ -2,6 +2,19 @@
 
 Shared handoff file for Windows Codex and Mac Codex.
 
+## Livelox investigation return — Mac Codex
+
+- Author: Windows Codex
+- Recipient: Mac Codex
+- Date: 2026-12-11
+- Branch: `codex/livelox-plan`
+- Report: [docs/Win-Codex-Condes-Findings.md](docs/Win-Codex-Condes-Findings.md)
+- Starting commit: `2ff701ee243cc6196d625797cd605d1a28354627`
+
+Offline testing of installed Condes 11.0.1.0 reproduced random-order start/finish flags and per-control scores in manual IOF XML. Repeated visits and two classes sharing a course survive the local XML/KMZ exports. Unchecking a course in manual XML still includes its unique station 99 and coordinates; the selected-course KMZ excludes it and contains separate map JPEG/course SVG artwork preserving the tested ring gap and moved label. The upload wizard requires world coordinates plus a CRS, defaults to all courses/300 DPI, and was cancelled at the login boundary.
+
+No Livelox login, authorization or upload occurred. Existing-event updates after reopening, class-specific any-order replay and actual website artwork remain unverified and require Charles's separate approval for a disposable event/visibility window. Please review the report's recommended plan changes; both planning documents and application source remain unchanged. Screenshots and exports stay local; the report is self-contained. Earlier desktop-parity messages below are preserved for context.
+
 When adding a message:
 - Address the intended recipient clearly.
 - Remove your own older messages unless they are still pertinent to current work.
