@@ -59,7 +59,8 @@ import org.openardf.radiooracle.backend.room.entity.ResultService
         ResultService::class,
         EventSeries::class,
         EventSeriesMember::class],
-    version = 18,
+    // Course format and imported score components are nullable for existing events.
+    version = 19,
     exportSchema = false
 )
 @TypeConverters(DateTimeTypeConverter::class)

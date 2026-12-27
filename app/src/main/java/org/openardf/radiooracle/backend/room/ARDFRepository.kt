@@ -38,6 +38,7 @@ import org.openardf.radiooracle.backend.room.database.MIGRATION_14_15
 import org.openardf.radiooracle.backend.room.database.MIGRATION_15_16
 import org.openardf.radiooracle.backend.room.database.MIGRATION_16_17
 import org.openardf.radiooracle.backend.room.database.MIGRATION_17_18
+import org.openardf.radiooracle.backend.room.database.MIGRATION_18_19
 import org.openardf.radiooracle.shared.event.EventControlCatalog
 import org.openardf.radiooracle.shared.event.resolveControlIds
 import org.openardf.radiooracle.shared.files.IofCourseDataPreview
@@ -101,7 +102,8 @@ class ARDFRepository private constructor(context: Context) {
             MIGRATION_14_15,
             MIGRATION_15_16,
             MIGRATION_16_17,
-            MIGRATION_17_18
+            MIGRATION_17_18,
+            MIGRATION_18_19 // Preserve existing races when enabling course scoring.
         )
         .build()
 
@@ -158,9 +160,18 @@ class ARDFRepository private constructor(context: Context) {
         val target = if (manualEdit && getRace(category.raceId)?.raceType?.courseEditRestriction != null) {
             require(controlPoints == null) { "Import an Orienteering course to change its visits." }
             // Re-read the course inside the transaction; a metadata dialog may predate a new import.
-            getCategory(category.id)?.let { current -> current.copy(name = category.name, isMan = category.isMan,
-                isOpen = category.isOpen, maxAge = category.maxAge, length = category.length, climb = category.climb) }
-                ?: category.copy(controlPointsString = "")
+            getCategory(category.id)?.let { current ->
+                // A course reimport can invalidate station values while the editor is open.
+                val edited = category.toEventCategory()
+                if (edited.scoreRules != null) {
+                    require(edited.scoreValues.keys == getControlPointsByCategory(current.id).map { it.siCode }.toSet()) {
+                        "The course has changed. Reopen the category to review the station points."
+                    }
+                }
+                current.copy(name = category.name, isMan = category.isMan, isOpen = category.isOpen,
+                    maxAge = category.maxAge, length = category.length, climb = category.climb,
+                    courseFormat = category.courseFormat, scoreRules = category.scoreRules, scoreValues = category.scoreValues)
+            } ?: category.copy(controlPointsString = "")
         } else if (isIofCourseData) courseImportTarget(category) else category
         eventDatabase.categoryDao().createOrUpdateCategory(target)
         if (controlPoints != null) {

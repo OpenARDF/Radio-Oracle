@@ -41,6 +41,21 @@ import java.nio.file.Files
 
 class AndroidPublicResultsSiteExportsTest {
     @Test
+    fun rejectsDuplicateSeriesPathsBeforeReplacingAnExistingRace() {
+        // Two identities can produce one dated URL. Detect that before touching the mirror.
+        val root = Files.createTempDirectory("android-public-duplicate").toFile()
+        val existing = AndroidPublicResultsSiteExports.exportRace(root, request("race-a", "Day 1"), GENERATED_AT, "test")
+        val event = root.resolve("${existing.eventPath}/data/event-summary.json")
+        val original = event.readText()
+        val failure = runCatching {
+            AndroidPublicResultsSiteExports.exportSeries(root, "series", "Weekend",
+                listOf(request("race-a", "Day 1"), request("race-b", "Day 1")), GENERATED_AT, "test")
+        }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException && failure.message.orEmpty().contains("same public path"))
+        assertEquals(original, event.readText())
+    }
+
+    @Test
     fun overwritesCurrentRaceButRetainsOtherPublishedRace() {
         val root = Files.createTempDirectory("android-public-results").toFile()
         val first = AndroidPublicResultsSiteExports.exportRace(
@@ -91,6 +106,9 @@ class AndroidPublicResultsSiteExportsTest {
         assertTrue(root.resolve("2026-07-27-day-2/data/public-results.json").isFile)
         assertTrue(seriesJson.contains("../2026-07-27-day-1/data/public-results.json"))
         assertTrue(seriesJson.contains("../2026-07-27-day-2/data/public-results.json"))
+        assertTrue(root.resolve("${exported.eventPath}/assets/series-site.js").isFile)
+        assertTrue(root.resolve("2026-07-27-day-1/assets/site.css").isFile)
+        assertTrue(root.resolve("2026-07-27-day-1/data/public-results.json").readText().contains("\"event\""))
     }
 
     private fun request(id: String, name: String): PublicResultsRaceRenderRequest =

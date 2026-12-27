@@ -2514,6 +2514,44 @@ class EventProjectEditorTest {
     }
 
     @Test
+    fun externalScoreAndPlaceAreNotRecomputedOnImportOrPublication() {
+        val course = categoryData("cat-1", "M21", controlSiCodes = listOf(31, 32))
+        val cat = course.category.copy(format = CourseFormat.SCORE_O, scoreValues = mapOf(31 to 50, 32 to 60))
+        val original = projectFile(raceType = RaceType.ORIENTEERING, categories = listOf(course.copy(category = cat)), competitors = listOf(
+            competitorData("comp-1", "Alice", "Runner", siNumber = 123456, category = cat)))
+        fun imported(scores: String, creator: String = "External"): EventRaceData {
+            val xml = """
+                <ResultList iofVersion="3.0" creator="$creator"><ClassResult><Class><Name>M21</Name></Class><PersonResult>
+                  <Person><Id>comp-1</Id><Name><Family>Runner</Family><Given>Alice</Given></Name></Person>
+                  <Result><Time>600</Time><Position>7</Position><Status>OK</Status>$scores
+                  <SplitTime><ControlCode>32</ControlCode><Time>420</Time></SplitTime>
+                  </Result></PersonResult></ClassResult></ResultList>
+            """.trimIndent()
+            return EventProjectEditor.importIofResultList(original, IofXmlImports.resultList(xml).parsedData,
+                { "external" }, { _, i, _ -> "p$i" }).projectFile.raceData
+        }
+        val pair = """<Score type="Score">80</Score><Score type="Penalty">10</Score>"""
+        val race = imported(pair + """<Score type="Net">60</Score>""")
+        val result = requireNotNull(race.competitorData.single().readoutData).result
+        assertEquals(ScoreBreakdown(80, 10, 60), result.score)
+        assertEquals(7, EventResultDetails.from(race).single().place)
+        assertEquals(ResultStatus.OK, result.resultStatus)
+        val rechecked = EventProjectEditor.recalculateResults(original.copy(raceData = race))
+        assertEquals(result, rechecked.projectFile.raceData.competitorData.single().readoutData?.result)
+        val xml = IofXmlExports.resultList(race)
+        assertTrue("<Position>7</Position>" in xml && """<Score type="Net">60</Score>""" in xml)
+        assertEquals(420L, race.competitorData.single().readoutData!!.punches.first().punch.splitSeconds)
+        assertFalse("Missing" in xml || "Additional" in xml)
+        assertEquals("70", EventResultDetails.from(imported(pair, "SI-Droid Event 1.0")).single().pointsText)
+        assertEquals("", EventResultDetails.from(imported(pair)).single().pointsText)
+        assertEquals("0", EventResultDetails.from(imported("""<Score type="Net">0</Score>""")).single().pointsText)
+        val extra = imported("""<SplitTime status="Additional"><ControlCode>91</ControlCode><Time>200</Time></SplitTime>""")
+        val splits = org.openardf.radiooracle.shared.files.SplitResultExports.model(extra).categories.single().results.single().splits
+        assertEquals(null, splits.first().legPlace)
+        assertEquals("", EventResultDetails.from(imported("")).single().pointsText)
+    }
+
+    @Test
     fun importsIofResultListAsMatchedReadoutWithSplitTimes() {
         val category = category("cat-1", "M21")
         val original = projectFile(
@@ -3469,6 +3507,221 @@ class EventProjectEditorTest {
         assertFailsWith<IllegalArgumentException> {
             EventProjectEditor.markCompetitorDidNotStart(projectFile(), "missing", "dns-result", "2026-05-31T12:00")
         }
+    }
+
+    // Categories in one event share stations and a mass start, but not their time limit.
+    private fun scoreProject(): EventProjectFile {
+        val courses = listOf(600, 1200).mapIndexed { index, limit ->
+            val course = categoryData("cat-$index", "Score $index", controlSiCodes = listOf(31, 32))
+            course.copy(category = course.category.copy(format = CourseFormat.SCORE_O,
+                scoreValues = mapOf(31 to 20, 32 to 50), scoreRules = ScoreRules(limit.toLong(), 5, massStart = true)))
+        }
+        return projectFile(raceType = RaceType.ORIENTEERING, categories = courses,
+            competitors = courses.mapIndexed { i, course ->
+                competitorData("person$i", "Runner$i", "Score", siNumber = 123456 + i, category = course.category)
+            })
+    }
+
+    @Test
+    fun replacingAStationPreservesEachScoreCourseValue() {
+        val base = EventControlCatalog.backfillControls(scoreProject())
+        val course = base.raceData.categories.last()
+        val unused = course.copy(category = course.category.copy(id = "unused", name = "Unused",
+            scoreValues = mapOf(31 to 10, 32 to 50)), competitors = emptyList())
+        val file = base.copy(raceData = base.raceData.copy(courseMappings = listOf(unused)))
+        val station = file.raceData.controls.single { it.siCode == 31 }
+        val after = CourseControlEdits.prepareStationCode(file, station.id, 46, null).raceData
+        after.categories.forEach { assertEquals(mapOf(46 to 20, 32 to 50), it.category.scoreValues) }
+        assertEquals(mapOf(46 to 10, 32 to 50), after.courseMappings.single().category.scoreValues)
+        assertEquals(mapOf(31 to 20, 32 to 50), file.raceData.categories.first().category.scoreValues)
+    }
+
+    @Test
+    fun massStartUsesTheCardDayAndWeekEvenWithoutAStartPunch() {
+        val offset = 8 * 86400L
+        for (start in listOf(offset + 36010, null)) {
+            val card = sportIdentReadout(startSeconds = start, finishSeconds = offset + 36601,
+                firstControlSeconds = offset + 36100)
+            val file = EventProjectEditor.addDownloadedSportIdentReadout(scoreProject(), "result",
+                SportIdentProtocol.SI_CARD8_9_SIAC, card, "2026-05-31T12:00") { j, _ -> "p$j" }
+            assertTrue(PracticeReadoutPolicy.containsIdenticalReadout(file.raceData, card))
+            for (project in listOf(file, EventProjectEditor.recalculateResults(file).projectFile)) {
+                val row = requireNotNull(project.raceData.competitorData.first().readoutData)
+                assertEquals(offset + 36000L, row.result.startTimeSeconds)
+                assertEquals(601L, row.result.runTimeSeconds)
+                assertEquals(100L, row.punches[1].punch.splitSeconds)
+                assertEquals(65, row.result.points)
+            }
+        }
+    }
+
+    @Test
+    fun massStartFollowsTheCardDayEvenWhenThereIsADrawnStart() {
+        val file = scoreProject()
+        val data = file.raceData
+        val runners = data.competitorData.map { row ->
+            val entry = row.competitorCategory
+            row.copy(competitorCategory = entry.copy(competitor = entry.competitor.copy(drawnStartTimeSeconds = 120L)))
+        }
+        val offset = 8 * 86400L
+        val card = sportIdentReadout(startSeconds = null, finishSeconds = offset + 36601, firstControlSeconds = offset + 36100)
+        val saved = EventProjectEditor.addDownloadedSportIdentReadout(file.copy(raceData = data.copy(competitorData = runners)),
+            "result", SportIdentProtocol.SI_CARD8_9_SIAC, card, "2026-05-31T12:00") { j, _ -> "p$j" }
+        assertEquals(601L, saved.raceData.competitorData.first().readoutData?.result?.runTimeSeconds)
+        assertTrue(PracticeReadoutPolicy.containsIdenticalReadout(saved.raceData, card))
+        val settings = data.categories.map { it.copy(category = it.category.copy(scoreRules = ScoreRules(600, 5))) }
+        val updated = EventProjectEditor.recalculateResults(saved.copy(raceData = saved.raceData.copy(categories = settings)))
+        assertEquals(481L, updated.projectFile.raceData.competitorData.first().readoutData?.result?.runTimeSeconds)
+    }
+
+    @Test
+    fun massStartWithoutAStartPunchCanFinishAcrossMidnight() {
+        val file = scoreProject()
+        val data = file.raceData
+        val race = data.race.copy(startDateTimeIso = "2026-05-31T23:55")
+        val card = sportIdentReadout(startSeconds = null, finishSeconds = 2 * 86400L + 301,
+            firstControlSeconds = 2 * 86400L + 30)
+        val saved = EventProjectEditor.addDownloadedSportIdentReadout(file.copy(raceData = data.copy(race = race)),
+            "result", SportIdentProtocol.SI_CARD8_9_SIAC, card, "2026-06-01T00:10") { j, _ -> "p$j" }
+        assertEquals(601L, saved.raceData.competitorData.first().readoutData?.result?.runTimeSeconds)
+        assertTrue(PracticeReadoutPolicy.containsIdenticalReadout(saved.raceData, card))
+    }
+
+    @Test
+    fun massStartEditRetainsTheOriginalStartForLaterIndividualScoring() {
+        for (offset in listOf(0L, 86400L)) {
+            val card = sportIdentReadout(startSeconds = offset + 36010, finishSeconds = offset + 36601,
+                firstControlSeconds = offset + 36100)
+            val file = EventProjectEditor.addDownloadedSportIdentReadout(scoreProject(), "result",
+                SportIdentProtocol.SI_CARD8_9_SIAC, card, "2026-05-31T12:00") { j, _ -> "p$j" }
+            // Desktop submits the displayed SI clocks without the card's day and week.
+            val edited = EventProjectEditor.updateReadoutEdit(file, "result", "0:00", "10:01",
+                "31 @ 01:40; 32 @ 02:40", ResultStatus.OK, "cat-0", false, { j, _ -> "edited$j" },
+                startSiTime = "10:00:00", finishSiTime = "10:10:01")
+            val data = edited.raceData
+            val row = requireNotNull(data.competitorData.first().readoutData)
+            assertEquals(offset + 36010L, row.punches.first().punch.originalSiTimeSeconds)
+            assertEquals(601L, row.result.runTimeSeconds)
+            assertTrue(PracticeReadoutPolicy.containsIdenticalReadout(data, card))
+            val settings = data.categories.map { it.copy(category = it.category.copy(scoreRules = ScoreRules(600, 5))) }
+            val updated = EventProjectEditor.recalculateResults(edited.copy(raceData = data.copy(categories = settings)))
+            val restored = requireNotNull(updated.projectFile.raceData.competitorData.first().readoutData)
+            assertEquals(591L, restored.result.runTimeSeconds)
+            assertEquals(90L, restored.punches[1].punch.splitSeconds)
+            assertEquals(70, restored.result.points)
+        }
+    }
+
+    @Test
+    fun massStartManualReadoutRetainsAnExplicitStart() {
+        val file = EventProjectEditor.addManualReadout(scoreProject(), "result", "person0", "123456",
+            "36010", "36601", "31 32", ResultStatus.OK, "2026-05-31T12:00") { j, _ -> "p$j" }
+        val row = requireNotNull(file.raceData.competitorData.first().readoutData)
+        assertEquals(36010L, row.punches.first().punch.originalSiTimeSeconds)
+        assertEquals(601L, row.result.runTimeSeconds)
+    }
+
+    @Test
+    fun massStartRetainsTheOriginalCardForDuplicateDetectionAndRescoring() {
+        val readout = sportIdentReadout(123456, startSeconds = 36010, finishSeconds = 36601,
+            controlCodes = listOf(31, 32), firstControlSeconds = 36100)
+        val file = EventProjectEditor.addDownloadedSportIdentReadout(scoreProject(), "result",
+            SportIdentProtocol.SI_CARD8_9_SIAC, readout, "2026-05-31T12:00") { j, _ -> "p$j" }
+        val data = file.raceData
+        assertTrue(PracticeReadoutPolicy.containsIdenticalReadout(data, readout))
+        val original = requireNotNull(data.competitorData.first().readoutData)
+        assertEquals(36010L, original.punches.first().punch.originalSiTimeSeconds)
+        val settings = data.categories.map { it.copy(category = it.category.copy(scoreRules = ScoreRules(600, 5))) }
+        val updated = EventProjectEditor.recalculateResults(file.copy(raceData = data.copy(categories = settings)))
+        val row = requireNotNull(updated.projectFile.raceData.competitorData.first().readoutData)
+        assertEquals(591L, row.result.runTimeSeconds)
+        assertEquals(90L, row.punches[1].punch.splitSeconds)
+        assertEquals(70, row.result.points)
+    }
+
+    @Test
+    fun scoreOUsesEachLimitAndCountsEachControlOnceAcrossReadoutRecalculationAndPrint() {
+        var file = scoreProject()
+        for (i in 0..1) {
+            file = EventProjectEditor.addDownloadedSportIdentReadout(file, "result$i", SportIdentProtocol.SI_CARD8_9_SIAC,
+                sportIdentReadout(123456 + i, startSeconds = 36010, finishSeconds = 36661,
+                    controlCodes = listOf(32, 32, 90, 31), firstControlSeconds = 36100),
+                "2026-05-31T12:00") { j, _ -> "p$i-$j" }
+        }
+        val rows = file.raceData.competitorData.map { requireNotNull(it.readoutData) }
+        assertEquals(listOf(60, 70), rows.map { it.result.points })
+        assertEquals(listOf(661L, 661L), rows.map { it.result.runTimeSeconds })
+        assertEquals(ScoreBreakdown(70, 10, 60), rows.first().result.score)
+        assertTrue(rows.all { it.result.resultStatus == ResultStatus.OK })
+        assertEquals(listOf(PunchStatus.VALID, PunchStatus.DUPLICATE, PunchStatus.INVALID, PunchStatus.VALID),
+            rows.first().punches.filter { it.punch.punchType == SIRecordType.CONTROL }.map { it.punch.punchStatus })
+        val ticket = org.openardf.radiooracle.shared.printing.FinishTicketRenderer.render(file.raceData, "result0")
+        assertTrue("Net 60" in ticket && "Penalty 10" in ticket && "Points 70" in ticket)
+        val csv = org.openardf.radiooracle.shared.files.SplitResultExports.csv(file.raceData)
+        assertTrue("Gross" in csv && "Penalty" in csv && "Net" in csv)
+        val updated = EventProjectEditor.recalculateResults(file).projectFile
+        assertEquals(rows.map { it.result.score }, updated.raceData.competitorData.map { it.readoutData?.result?.score })
+    }
+
+    @Test
+    fun bothCourseEditorsRequireExactlyOneValueForEveryAssignedStation() {
+        val course = scoreProject().raceData.categories.first().category
+        val codes = setOf(31, 32)
+        val form = FootCourseForm.from(course, codes, 7200)
+        assertEquals(course, form.applyTo(course, codes))
+        val revised = form.copy(duration = "45", interval = "30", deduction = "2", values = "31=0,32=15",
+            massStart = false, breakTiesByTime = false).applyTo(course, codes)
+        assertEquals(ScoreRules(2700, 2, 30, false, false), revised.scoreRules)
+        assertEquals(0, revised.scoreValues[31])
+        for (bad in listOf("31=10", "31=5 31=5 32=20", "31=5 40=20", "31=-1 32=5")) {
+            assertFailsWith<IllegalArgumentException> { form.copy(values = bad).applyTo(course, codes) }
+        }
+        assertFailsWith<IllegalArgumentException> { form.copy(interval = "0").applyTo(course, codes) }
+        assertEquals(null, form.copy(format = CourseFormat.FOOT_SPRINT).applyTo(course, codes).scoreRules)
+    }
+
+    @Test
+    fun scoreOCourseSetupDistinguishesRulesAndExportsReadableReports() {
+        val project = scoreProject()
+        val settings = EventCategoryDetails.from(project.raceData)
+        assertTrue(settings.all { it.raceTypeLabel == "Orienteering Score-O" })
+        assertEquals(2, settings.map { it.timeLimitText }.distinct().size)
+        val file = EventProjectEditor.addManualReadout(project, "manual", "person0", "",
+            "36000", "36661", "32 31", ResultStatus.OK, "2026-05-31T10:20") { i, _ -> "p$i" }
+        val report = org.openardf.radiooracle.shared.files.HtmlResultExports.results(file.raceData)
+        assertTrue("Net 60" in report && "Penalty 10" in report && "Points 70" in report)
+        val pdf = org.openardf.radiooracle.shared.files.SplitResultPdfExports.pdf(file.raceData).decodeToString()
+        assertTrue("Penalty" in pdf && "Gross" in pdf)
+    }
+
+    @Test
+    fun scoreORulesSurviveSavingAndSupportPointsOnlyTies() {
+        val project = scoreProject()
+        val row = project.raceData.competitorData.first()
+        val cat = project.raceData.categories.first().category
+        val json = kotlinx.serialization.json.Json
+        val saved = json.encodeToString(EventProjectFile.serializer(), project)
+        assertEquals(project, json.decodeFromString(EventProjectFile.serializer(), saved))
+        assertEquals(600L, cat.effectiveTimeLimitSeconds(project.raceData.race))
+        val file = EventProjectEditor.addManualReadout(project, "manual", "person0", "",
+            "36000", "36600", "32 31", ResultStatus.OK, "2026-05-31T10:20") { i, _ -> "p$i" }
+        val source = requireNotNull(file.raceData.competitorData.first().readoutData)
+        val tied = listOf(600L, 550L).mapIndexed { index, time ->
+            row.copy(readoutData = source.copy(result = source.result.copy(id = "r$index", runTimeSeconds = time,
+                score = requireNotNull(source.result.score).copy(breakTiesByTime = false))))
+        }
+        val ranked = org.openardf.radiooracle.shared.results.EventResultPlacement.sortByPlace(tied)
+        assertEquals(listOf(1, 1), ranked.map { it.readoutData?.result?.place })
+    }
+
+    @Test
+    fun scoreOManualTimeAndCorrectionsCanRemoveOvertime() {
+        val manual = EventProjectEditor.addManualReadout(scoreProject(), "manual", "person0", "",
+            "36000", "36601", "32 31", ResultStatus.OK, "2026-05-31T10:20") { i, _ -> "p$i" }
+        assertEquals(65, manual.raceData.competitorData.first().readoutData?.result?.points)
+        val edited = EventProjectEditor.updateReadoutEdit(manual, "manual", "00:00", "10:00", "32@01:00\n31@02:00",
+            ResultStatus.OK, "cat-0", false, { i, _ -> "edited$i" }, recalculateStatus = true)
+        assertEquals(ScoreBreakdown(70, 0, 70), edited.raceData.competitorData.first().readoutData?.result?.score)
     }
 
     @Test

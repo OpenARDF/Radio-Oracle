@@ -100,7 +100,7 @@ data class EventResultDetails(
                 resultStatus = result.resultStatus,
                 automaticStatus = result.automaticStatus,
                 statusLabel = result.resultStatus.toDisplayLabel(),
-                pointsText = if (blocksScoreAndRunTime) "" else result.points.toString(),
+                pointsText = if (blocksScoreAndRunTime) "" else result.reportedPoints?.toString().orEmpty(),
                 runTimeText = if (blocksScoreAndRunTime) {
                     readoutData.blockedRunTimeStatusCode()
                 } else {

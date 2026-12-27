@@ -4,6 +4,7 @@ import org.junit.Test
 import org.junit.Assert.*
 import org.openardf.radiooracle.shared.domain.ControlPointType
 import org.openardf.radiooracle.shared.event.*
+import org.openardf.radiooracle.shared.publicresults.PublicResultsCourseSelection
 import org.openardf.radiooracle.shared.sportident.*
 import java.nio.file.Files
 
@@ -331,7 +332,8 @@ class DesktopCourseApplicationTest {
         assertEquals("Fox1, Fox2, Fox3, Fox4, Fox5, M", row.punchCodesText)
         assertEquals("5", row.pointsText)
         val race = DesktopPublicResultSeriesRace(results, mapOf("m21" to info))
-        val graphic = publicResultCoursesForGraphics(race).single().courseInfo
+        // The shared publication projection must preserve the placements used by the desktop PNG.
+        val graphic = PublicResultsCourseSelection.resolve(results.raceData, race.protectedCourseInfoByCategoryId).single().courseInfo
         assertEquals(info.controlPoints, graphic.controlPoints)
         assertEquals(info.route, graphic.route)
         val root = folder.resolve("cloudflare")

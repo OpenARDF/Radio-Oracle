@@ -34,6 +34,15 @@ class AndroidCoursePasswordPromptTest {
         assertEquals("protected-course", data.unlockedPublicResultsCourseInfo("test-password").values.single().sourceName)
     }
 
+    @Test fun separateProtectedOrderRequiresUnlockBeforeJoiningTheLocationData() {
+        val data = fixture()
+        // Older files can have readable geometry while the visit order remains protected.
+        data.categories.first().category.encryptedIdealOrder = ProtectedCourseCipher.encrypt("Fox2 Fox1", "test-password")
+        assertTrue(data.needsPasswordForCourseDiagrams())
+        assertThrows(IllegalArgumentException::class.java) { data.unlockedPublicResultsCourseInfo(null) }
+        assertEquals("Fox2 Fox1", data.unlockedPublicResultsCourseInfo("test-password").values.single().idealOrder)
+    }
+
     private fun target(protected: Boolean) = AndroidPublicResultsTarget(
         "Race", false, 1, null, null, true, protected
     )

@@ -1,0 +1,247 @@
+# Import competitors from WordPress
+
+Use the desktop app to add registrations and review changes in an existing
+Race File or Race Series. The [Radio-Oracle Registration plugin](https://github.com/OpenARDF/Radio-Oracle-Registration)
+handles the store connection and translates the club's field names.
+
+For a practice run with fictional registrations, follow the
+[Gray Owl director trial](gray-owl-director-trial.md).
+
+## Authorize a director
+
+In the WordPress registration plugin (evaluation build 0.3.1c), open
+**Radio-Oracle → Authorized Users** as the site administrator. Select an
+existing member and choose **Review access**. New members start with no
+access. Their regular WordPress roles stay unchanged.
+
+1. Choose **Roster** for registration counts and competitor imports.
+   Choose **Organizer** for someone who also needs private check-in details.
+2. Select **All current and future events** for a club director, **Selected
+   events** for specific assignments, or **Named series**. To create a
+   series first, open **New series**, name it, check its events and save.
+   Editing that group changes access for everyone assigned to it. Each
+   WordPress event may contain several races.
+3. Review **From** and **Through** in the site time zone. The default covers
+   one year beginning today. The last day is included. Choose **No expiration**
+   only for continuing assignments. Select **Save access**.
+4. Review the member again to suspend or resume access, revoke a lost
+   device, or revoke all access. After full revocation, restoring permission
+   requires pairing again. Existing roster tokens always remain roster-only.
+
+## Connect
+
+1. Open the Race File or a member of the series. Prepare controls and
+   categories first so the Competitors menu is enabled. Save any series edits.
+2. Sign in to WordPress with your own account. Open **Connect Radio-Oracle**,
+   check **Available events**, name the computer, choose **Roster** if prompted
+   and select **Pair device**. If the event is missing, ask the administrator
+   to check the mapping, dates and assignment.
+   Copy the events URL. Expand **Show token to copy** and copy the token
+   before leaving the page. Keep it private and close the disclosure.
+   For a temporary volunteer, the administrator can still issue a 30-day
+   single-event roster token under **Radio-Oracle → Device access**.
+3. In Radio-Oracle, choose **Setup → Competitors → Import → Import Competitors
+   from WordPress...**. Paste the events URL and token into their separate
+   fields. Use HTTPS. The isolated lab also accepts HTTP on the loopback address.
+4. Select **Test connection**. If **Choose WordPress event** appears, pick
+   the right event. Use the short ID to distinguish similar names.
+   The action continues automatically. Testing checks the event without
+   fetching participants. **Retrieve registrations**
+   reads the complete roster, including the totals for that same snapshot.
+   Either action can save the connection if you check **Remember this
+   connection in the OS keyring** first. Radio-Oracle never needs your
+   WordPress password. Use an individual roster token for each computer.
+
+The connection can be reused across events. The active session keeps
+refreshing only the event selected for that session. To switch, choose
+**Stop and disconnect session** and reconnect. If access is withdrawn,
+polling stops and the existing Race File stays intact.
+
+A saved token belongs to one exact address. Leave the token field blank
+to use it again. If the operating system's keyring is unavailable, enter
+the token and leave the box unchecked. **Disconnect** removes local saved
+access. Revoke a token separately in WordPress to stop its use on other
+computers. Neither action deletes competitors already in a Race File.
+
+## Review and add
+
+- Compare the event name, retrieval time, orders, participants, payments
+  and selections with the plugin preview. One person can enter several races.
+- Choose a compatible Race File for each race you want to import. Check the
+  format and band. An unsupported selection or a race without a suitable file
+  stays visible. Other selections for that participant can still be imported.
+- **Practice** includes new participants automatically in the batch. They
+  need a paid registration, one named participant, a valid available SI
+  number or a rental, a clear category match and no warnings. There is no
+  Add checkbox for these rows. The same rule applies to late registrations.
+- **Championships and all other levels** require you to check each new
+  participant. The level comes from the destination Race File. Changing
+  destinations clears earlier decisions and recalculates the additions.
+- **Review exceptions** such as pending payments, missing SI numbers without
+  rentals, matching names, possible replacements and unclear categories.
+  Resolve conflicting cards, group quantities and incomplete names before
+  importing. Approve corrections to existing competitors separately at every level.
+
+The roster has no gender field. A named category supplies its configured
+setting. When a Practice registration omits the category and the race has
+just one category set to Open, Radio-Oracle uses it. Open requires no gender
+selection in Practice. The Race File still stores a gender, so the dialog
+shows the category's editable default. A physical course such as Blue stays
+separate. Changing a category or gender clears a manual approval.
+
+**Apply** imports the batch and makes a rollback backup for each affected
+race. **Cancel** leaves the competitor lists untouched. Radio-Oracle saves
+the selected series members together. Save standalone Race Files yourself.
+
+## Refresh and review changes
+
+Reopen **Import Competitors from WordPress...** to fetch a new roster, or
+use **Refresh now** in an open review. A saved registration ID identifies
+the same entrant in each race. Radio-Oracle recognizes previously linked
+Race Files even when a race no longer appears in WordPress. **Show unchanged**
+expands entries that have already been reviewed at their current revision.
+
+If data changes during review, **Review latest** opens the new list and
+clears earlier approvals. Until then, you can read the previous list but
+cannot apply it. A failed or incomplete refresh keeps the last good list
+and blocks changes until a successful refresh. Saved races work offline.
+
+| What you see | What to do |
+| --- | --- |
+| Updated registration | Check the first name, last name, club or unassigned SI details you want to change. Then approve the row. Unchecked fields keep their local values. |
+| Keep race-day edit | The local value differs from the last reviewed source. Use the competitor editor if a correction is still needed. An assigned SI number or a readout also protects the card. |
+| Possible replacement | A line disappeared and another appeared on the same order. Confirm the person before linking the new line. A family order can have several candidates. Add separately only for a distinct entrant. |
+| Cancelled, refunded or other payment issue | Check with the organizer. Marking it reviewed records the revision and keeps the competitor. A refund can concern a different person on the order. |
+| Missing or no longer entered | Verify the registration and race mapping. Even a complete empty response leaves the roster intact. |
+| Older import | Phase 1 links lack field and order comparisons. Verify the data, mark it reviewed and save to establish the reference for future refreshes. Until then, check differences manually. |
+
+**Apply** records the reviewed revision, requested course and rental
+information. Category changes require separate review in the local race.
+Registration review preserves category assignments, gender, start times,
+race numbers, results and punches. Recheck the totals and save standalone
+edits before closing the race.
+
+### Optional polling
+
+**Polling off** is the default. Choose an interval of 1, 5, 15 or 30 minutes
+to keep checking while working in the open race. Close the dialog with
+**Cancel** to discard approvals and leave enabled polling running. The
+status line shows the last successful check and flags changes. Reopen the
+import to review them. A timer never applies changes.
+
+Choose **Polling off** to stop the timer, or **Stop and disconnect session**
+to clear the in-memory roster and token. Changing the open race or closing
+the app also ends the session. Access denial stops polling. To remove a
+remembered token as well, use **Disconnect** on the connection screen.
+The private check-in view uses its own connection. Android import remains
+[a later phase](multiplatform-roadmap.md#radio-oracle-client-milestones).
+
+## Organizer check-in
+
+Use a trusted desktop with the appropriate Race File open. This read-only
+view helps the check-in team look up participants. It does not record
+attendance, decide eligibility or edit competitors.
+
+1. In WordPress, open **Connect Radio-Oracle** and pair a separate
+   **Organizer** token. Use the same events URL. A temporary organizer
+   token from **Radio-Oracle → Device access** also works. Replacing
+   that temporary token affects only the previous temporary organizer.
+2. In Radio-Oracle, choose **Setup → Competitors → Organizer Check-in...**.
+   Enter the URL first, then the token. Choose **Load check-in**. If
+   prompted, choose an event to continue loading check-in. The
+   ordinary roster token cannot authorize this view. Radio-Oracle keeps
+   the organizer token in memory only.
+3. Verify the event name and last refresh. Search by name, SI number,
+   email, phone, vehicle, plate or notes. Select a name to reveal the
+   details. Select it again to collapse them. **Lock** clears the private
+   view and token. Close the dialog before handing off the computer.
+
+The list covers the whole event. **Not linked here** means the open race
+has no unique match by event and registration ID. A participant may be
+entered in a different race. The local competitor name and SI assignment
+appear only for an unambiguous match. When the Race File already has
+WordPress links, an unrelated event cannot be opened.
+
+Extra maps are counted by order. A repeated answer on a shared order
+counts once. Confirm positive shared quantities at check-in. Missing or
+conflicting answers need review and do not contribute to the total.
+An explicit zero remains visible. A caption such as `0~ The map with my
+entry is enough` is preserved. Searching does not change the event totals.
+
+Choose **Refresh** after a correction in the store. The summary shows new,
+updated and missing registrations since the last read. A failed or partial
+read keeps the previous view. Roster polling never downloads these private
+details. They stay out of Race Files, series archives, scores, results,
+printouts, exports and diagnostics.
+
+### Offline access and cleanup
+
+- Before leaving network coverage, choose **Save offline up to 24 hours**.
+  Radio-Oracle keeps a single encrypted copy for the current computer user.
+  The earlier of the 24-hour limit and the access deadline reported by
+  WordPress determines expiration. Replacing it requires confirmation.
+  Online refreshes for the same token and event update the copy without
+  extending its deadline.
+- To test it, choose **Lock**, enter the organizer token again and choose
+  **Open offline**. No URL or internet connection is needed. Verify a known
+  entry. Keep the token separate from the computer.
+- At event end choose **Purge offline copy → Confirm purge** on each
+  computer. Lock or close the view. Revoke organizer access separately
+  in **Connect Radio-Oracle** or have the administrator revoke the temporary
+  token in **Device access**. Locking alone retains the saved copy.
+- A denial from WordPress clears the view and removes the matching local
+  copy. An offline computer cannot detect revocation until someone tries
+  that token online. The copy stops opening at its deadline. Radio-Oracle
+  removes expired copies while running or at the next startup.
+
+## Reproduce the Gray Owl test
+
+Use only the isolated WordPress lab at `http://127.0.0.1:8787` with the
+anonymized Gray Owl fixture. Use either a temporary grant or a lab member
+authorized for all three test events. Save a roster token in a private file
+outside the checkout. Run `just wordpress-lab /path/to/private-token-file`.
+Revoke the grant in WordPress and remove the temporary file afterward.
+The lab selects the unique Gray Owl fixture by name and pins its event ID.
+The interactive app lets the director make that choice.
+
+For the private check as well, issue a separate organizer grant and run
+`just wordpress-organizer-lab /path/to/roster-file /path/to/organizer-file`.
+Keep both files outside the checkout. Revoke both grants and remove the
+files when done. The two tests verify all 18 fictional contacts and vehicles,
+17 orders, 32 local race links, separate permissions and offline reopening.
+They simulate a previous phone number locally and refresh from the test
+store. The temporary encrypted copy is purged. For a manual check, search
+for `LAB301` and verify Aster Owl. Birch Owl shares that order.
+
+The test verifies two independent reads and uses a third live read to
+refresh a simulated earlier roster. It advances the polling timer in the
+test. No order changes are needed. It writes five `.roseries` files under
+`desktopApp/build/reports/wordpress-lab/`. Use copies for evaluation.
+
+- **Prepared** starts empty. With no individual approvals, Practice includes
+  4 Classic, 4 Sprint and 11 foot entries. The other 13 require review.
+- **Championship** starts empty at National level. The same registrations
+  add zero without approval.
+- **Imported** holds all 32 race entries after review. Reopen it offline.
+- **Before refresh** has 31 race entries. Daisy is absent, Birch has an
+  earlier line ID and Fern has an old club, a local surname and SI card 654321.
+- **After refresh** has 32 entries. Practice automatically includes Daisy
+  in foot orienteering when the operator applies the batch.
+  Birch keeps the existing competitor ID and Fern keeps the local surname
+  and card in all three races. A repeat review proposes no changes.
+
+The lab uses a placeholder control, an Open category and fictional gender
+assignments. The prepared foot race tests traditional orienteering alongside
+the two radio races. Additional in-memory cases
+cover a cancelled order, a partial refund, a missing participant and a
+dropped Sprint selection.
+
+| Gray Owl measurement | Expected |
+| --- | ---: |
+| Orders | 17 |
+| Participants | 18 |
+| Classic 80m | 7 |
+| Radio Sprint | 7 |
+| Foot orienteering | 18 |
+| Total race entries | 32 |
+| New competitors on repeat | 0 |

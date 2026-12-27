@@ -139,6 +139,18 @@ class EventAwardDetailsTest {
     }
 
     @Test
+    fun importedOverallPlacesAndTiesDetermineRanksWithinEachEligibleGroup() {
+        val rows = listOf(1, 2, 2, 4).mapIndexed { index, position ->
+            val row = competitorData("p$index", "Runner$index", "Test", usaEligible = index > 0, points = 40)
+            val data = requireNotNull(row.readoutData)
+            row.copy(readoutData = data.copy(result = data.result.copy(sourcePosition = position)))
+        }
+        val winners = EventAwardDetails.from(raceData(competitors = rows)).categories.single().usaAwards
+        assertEquals(listOf(1, 1, 3), winners.map { it.awardPlace })
+        assertEquals(listOf(2, 2, 4), winners.map { it.overallPlace })
+    }
+
+    @Test
     fun keepsTiedEligibleCompetitorsOnTheSameMedal() {
         val awards = EventAwardDetails.from(
             raceData(

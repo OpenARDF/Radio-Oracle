@@ -34,6 +34,7 @@ import org.openardf.radiooracle.shared.files.ArdfJsonExports
 import org.openardf.radiooracle.shared.files.EventCsvExports
 import org.openardf.radiooracle.shared.files.FinalResultJsonExports
 import org.openardf.radiooracle.shared.files.HtmlResultExports
+import org.openardf.radiooracle.shared.files.LiveloxCoursePreview
 import org.openardf.radiooracle.shared.files.IofXmlExports
 import org.openardf.radiooracle.shared.files.LiveResultJsonExports
 import org.openardf.radiooracle.shared.files.ResultReportExports
@@ -136,9 +137,10 @@ object DesktopProjectFiles : ProjectFileStore {
     fun exportSplitResultsPdf(
         path: Path,
         projectFile: EventProjectFile,
-        awardDisplayMode: EventAwardDisplayMode = EventAwardDisplayMode.FIRST_TO_THIRD
+        awardDisplayMode: EventAwardDisplayMode = EventAwardDisplayMode.FIRST_TO_THIRD,
+        courses: Map<String, ProtectedCourseInfo> = emptyMap()
     ) {
-        DesktopSplitResultReportPdf.exportPdf(path, projectFile, awardDisplayMode)
+        DesktopSplitResultReportPdf.exportPdf(path, projectFile, awardDisplayMode, courses)
     }
 
     fun exportArdfEventResultsCsv(path: Path, projectFile: EventProjectFile) {
@@ -168,6 +170,11 @@ object DesktopProjectFiles : ProjectFileStore {
 
     fun exportIofStartListXml(path: Path, projectFile: EventProjectFile) {
         writeText(path, IofXmlExports.startList(projectFile.raceData, protectedCourseInfoByCategoryId = emptyMap()))
+    }
+
+    /** Save the reviewed XML verbatim so the file cannot disagree with the map and class preview. */
+    fun exportReviewedLiveloxCourseData(path: Path, preview: LiveloxCoursePreview) {
+        writeText(path, preview.xml)
     }
 
     fun exportIofCourseDataXml(

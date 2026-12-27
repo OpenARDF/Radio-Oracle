@@ -26,6 +26,7 @@ package org.openardf.radiooracle.shared.event
 
 import org.openardf.radiooracle.shared.course.ControlPointDefinition
 import org.openardf.radiooracle.shared.domain.ControlPointType
+import org.openardf.radiooracle.shared.domain.RaceType
 
 /** Builds and backfills the race-level logical control catalog. */
 object EventControlCatalog {
@@ -260,6 +261,22 @@ object EventControlCatalog {
 
     fun displayLabel(control: EventControl): String = control.publicName
 
+    /** Public results use the field name. Only Sprint has a fixed slow/fast naming convention. */
+    fun resultLabel(control: EventControl, raceType: RaceType): String {
+        val label = displayLabel(control)
+        if (raceType != RaceType.SPRINT || control.type != ControlPointType.CONTROL) return label
+        // Older race files can store the preset SI number as the entire name. An actual
+        // field name takes precedence even when stations have been reassigned.
+        val name = if (label == control.siCode.toString()) sprintDefaults[control.siCode] ?: label else label
+        ControlRoleLabelRules.sprintFastFoxNumber(name)?.let { return "${it}F" }
+        return ControlRoleLabelRules.foxNumber(name)?.takeIf { it in 1..5 }?.toString() ?: name
+    }
+
+    // Use the preset for unnamed stations without renaming F1..F5 in protected course files.
+    private val sprintDefaults by lazy {
+        sprintPreset("").filter { it.type == ControlPointType.CONTROL }.associate { it.siCode to it.label }
+    }
+
     private fun numberedControls(raceId: String, labels: List<String>, firstSiCode: Int): List<EventControl> =
         labels.mapIndexed { index, label ->
             val siCode = firstSiCode + index
@@ -282,9 +299,9 @@ object EventControlCatalog {
     @Suppress("DEPRECATION")
     private fun orderedAssignedControlPoints(
         controlPoints: List<EventControlPoint>,
-        raceType: org.openardf.radiooracle.shared.domain.RaceType
+        raceType: RaceType
     ): List<EventControlPoint> =
-        if (raceType == org.openardf.radiooracle.shared.domain.RaceType.ORIENTEERING) {
+        if (raceType == RaceType.ORIENTEERING) {
             controlPoints.sortedBy { it.order }
         } else {
             controlPoints.sortedWith(

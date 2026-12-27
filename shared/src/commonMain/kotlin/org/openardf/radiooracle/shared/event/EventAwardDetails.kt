@@ -143,8 +143,10 @@ data class EventAwardDetails(
                 competitors.filter { competitorData ->
                     val competitor = competitorData.competitorCategory.competitor
                     val result = competitorData.readoutData?.result
-                    result?.resultStatus == ResultStatus.OK && isEligible(competitor)
-                }
+                    result?.resultStatus == ResultStatus.OK && result.sourcePosition != 0 && isEligible(competitor)
+                },
+                // Eligibility changes the medal order while the source controls overall place and ties.
+                forAwards = true
             ).mapNotNull { competitorData ->
                 val readoutData = competitorData.readoutData ?: return@mapNotNull null
                 val result = readoutData.result
@@ -164,7 +166,7 @@ data class EventAwardDetails(
                     club = competitor.club,
                     personId = competitor.index,
                     statusLabel = result.resultStatus.toDisplayLabel(),
-                    pointsText = result.points.toString(),
+                    pointsText = result.reportedPoints?.toString().orEmpty(),
                     runTimeText = DurationFormatter.secondsToFormattedString(result.runTimeSeconds, useMinutes = false)
                 )
             }

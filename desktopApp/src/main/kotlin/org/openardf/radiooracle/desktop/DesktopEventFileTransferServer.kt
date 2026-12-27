@@ -30,6 +30,7 @@ import com.google.zxing.qrcode.QRCodeWriter
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import org.openardf.radiooracle.shared.event.EVENT_FILE_TRANSFER_CONTENT_TYPE
+import org.openardf.radiooracle.shared.publicresults.CloudflareSettingsTransfer
 import java.awt.image.BufferedImage
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -261,20 +262,10 @@ private fun queryParameters(uri: URI): Map<String, String> {
 private fun contentDispositionFileName(fileName: String): String =
     fileName.replace("\\", "_").replace("\"", "_").replace("\r", "_").replace("\n", "_")
 
-private fun isPrivateIpv4(host: String): Boolean {
-    val parts = host.split('.').mapNotNull { it.toIntOrNull() }
-    if (parts.size != 4) {
-        return false
-    }
-    return parts[0] == 10 ||
-        parts[0] == 192 && parts[1] == 168 ||
-        parts[0] == 172 && parts[1] in 16..31 ||
-        parts[0] == 169 && parts[1] == 254
-}
 
 private fun eventFileTransferAddressScore(address: DesktopEventFileTransferAddress): Int {
     val physicalLanScore = if (isLikelyPhysicalLanInterface(address)) 200 else 0
-    val privateAddressScore = if (isPrivateIpv4(address.host)) 100 else 0
+    val privateAddressScore = if (CloudflareSettingsTransfer.localHost(address.host)) 100 else 0
     val primaryMacWifiScore = if (address.interfaceName == "en0") 25 else 0
     return physicalLanScore + privateAddressScore + primaryMacWifiScore
 }

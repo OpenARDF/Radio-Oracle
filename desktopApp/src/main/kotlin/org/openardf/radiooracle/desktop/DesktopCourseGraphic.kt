@@ -32,6 +32,7 @@ import java.awt.Rectangle
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.awt.geom.Path2D
+import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import javax.imageio.ImageIO
@@ -265,12 +266,15 @@ object DesktopCourseGraphic {
         simplifyRouteToStops: Boolean = false
     ) {
         path.parent?.let(Files::createDirectories)
-        ImageIO.write(
-            renderImage(webRouteMap(routeMap, simplifyRouteToStops), "png",
-                WebImageStyle),
-            "png",
-            path.toFile()
-        )
+        Files.write(path, webPng(routeMap, simplifyRouteToStops))
+    }
+
+    /** Supply the same analyzed PNG to the shared publisher without an intermediate file. */
+    internal fun webPng(routeMap: DesktopCourseRouteMap, simplifyRouteToStops: Boolean): ByteArray {
+        val image = renderImage(webRouteMap(routeMap, simplifyRouteToStops), "png", WebImageStyle)
+        val bytes = ByteArrayOutputStream()
+        check(ImageIO.write(image, "png", bytes)) { "Could not encode the course diagram." }
+        return bytes.toByteArray()
     }
 
     internal fun webRouteMap(

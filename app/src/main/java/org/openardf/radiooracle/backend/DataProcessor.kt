@@ -182,8 +182,11 @@ class DataProcessor private constructor(context: Context) {
 
     suspend fun getRace(id: UUID) = ardfRepository.getRace(id)
 
+    // Race setup starts at Classic 80m. Ignore its hidden picker for foot events.
+    private fun Race.withSetupBand() = if (raceType == RaceType.ORIENTEERING) copy(raceBand = RaceBand.NONE) else this
+
     suspend fun createRace(race: Race) {
-        ardfRepository.createRace(race)
+        ardfRepository.createRace(race.withSetupBand())
         DebugLog.info("Races", "Created race=${race.id} name=${race.name}")
     }
 
@@ -192,7 +195,7 @@ class DataProcessor private constructor(context: Context) {
         ardfRepository.setOmitMispunchesFromResults(id, omit)
 
     suspend fun updateRace(race: Race): Race {
-        val updated = ardfRepository.updateRace(race)
+        val updated = ardfRepository.updateRace(race.withSetupBand())
         updateResultsByRace(race.id)
         currentState.value
             ?.takeIf { it.currentRace?.id == race.id }
@@ -831,7 +834,7 @@ class DataProcessor private constructor(context: Context) {
         val project = EventProjectFactory.copyForNewRace(source, settings.id.toString(), settings.name,
             settings.startDateTime.toString(), includeCompetitors)
         val copied = project.raceData.copy(race = project.raceData.race.copy(
-            raceType = settings.raceType, raceLevel = settings.raceLevel, raceBand = settings.raceBand,
+            raceType = settings.raceType, raceLevel = settings.raceLevel, raceBand = settings.withSetupBand().raceBand,
             timeLimitSeconds = settings.timeLimit.seconds, apiKey = settings.apiKey
         )).toRoomRaceData().withFreshImportIds()
         saveRaceData(copied)

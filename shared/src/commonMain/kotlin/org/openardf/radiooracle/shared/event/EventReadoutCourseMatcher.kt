@@ -112,7 +112,9 @@ object EventReadoutCourseMatcher {
         val evaluation = CourseEvaluator.evaluate(
             raceType = categoryData.category.effectiveRaceType(raceData.race),
             punches = punches,
-            controlPoints = controlPoints
+            controlPoints = controlPoints,
+            // When matching before readout timing is known, compare the gross course credit.
+            category = categoryData.category
         )
         val controlCodes = controlPoints.mapTo(mutableSetOf()) { it.siCode }
         val punchedCodeSet = punchCodes.toSet()

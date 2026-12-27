@@ -432,6 +432,18 @@ object DesktopFileDialogs {
         return checkbox.isSelected.takeIf { choice == JOptionPane.OK_OPTION }
     }
 
+    // An unlocked course is available to the operator, but still requires a publication choice.
+    fun chooseResultCourseGraphics(website: Boolean): Boolean? {
+        val subject = if (website) "course diagrams and available elevation profiles" else "available elevation profiles"
+        val choices = arrayOf("Results only", "Include course data", "Cancel")
+        return when (JOptionPane.showOptionDialog(null, "Include $subject in this export?", "Course data",
+            JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, choices, choices.first())) {
+            0 -> false
+            1 -> true
+            else -> null
+        }
+    }
+
     fun confirmReplacePublicResultsSite(retainedEntryCount: Int): Boolean =
         JOptionPane.showConfirmDialog(
             null,
@@ -519,6 +531,12 @@ object DesktopFileDialogs {
         chooseSaveFile(title, DesktopProjectFilePaths.TXT_EXTENSION) {
             DesktopProjectFilePaths.withTxtExtension(it)
         }
+
+    fun chooseLiveloxMapImage(): Path? =
+        chooseLoadEventFile("Choose Livelox base map", FileNameExtensionFilter("Map image (*.png, *.jpg, *.jpeg)", "png", "jpg", "jpeg"))
+
+    fun chooseLiveloxWorldFile(): Path? =
+        chooseLoadEventFile("Choose map world file", FileNameExtensionFilter("World file (*.pgw, *.jgw, *.wld)", "pgw", "jgw", "wld", "pngw", "jpgw", "jpegw"))
 
     fun chooseImportCsv(title: String): Path? =
         chooseFile(title, FileDialog.LOAD, DesktopProjectFilePaths.CSV_EXTENSION)

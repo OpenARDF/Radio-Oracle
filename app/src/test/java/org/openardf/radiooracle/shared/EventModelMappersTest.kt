@@ -61,6 +61,12 @@ import org.openardf.radiooracle.shared.event.EventControlPoint
 import org.openardf.radiooracle.shared.event.EventRace
 import org.openardf.radiooracle.shared.event.EventRaceData
 import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
+import org.openardf.radiooracle.backend.shared.toEventCategory
+import org.openardf.radiooracle.backend.shared.toRoomCategory
+import org.openardf.radiooracle.backend.shared.toEventResult
+import org.openardf.radiooracle.backend.shared.toRoomResult
+import org.openardf.radiooracle.shared.event.CourseFormat
+import org.openardf.radiooracle.shared.event.ScoreBreakdown
 import org.junit.Test
 import java.time.Duration
 import java.time.LocalDateTime
@@ -68,6 +74,16 @@ import java.time.LocalTime
 import java.util.UUID
 
 class EventModelMappersTest {
+    @Test
+    fun scoredCoursesAndNetScoresRoundTripInRoomModels() {
+        val course = Category("Score").toEventCategory().copy(format = CourseFormat.SCORE_O, scoreValues = mapOf(31 to 20))
+        val result = Result().toEventResult().copy(score = ScoreBreakdown(20, 10, 10))
+        // Reopening a Race File must not silently turn it into a prescribed course.
+        assertEquals(course.format, course.toRoomCategory().toEventCategory().format)
+        assertEquals(course.scoreValues, course.toRoomCategory().toEventCategory().scoreValues)
+        assertEquals(result.score, result.toRoomResult().toEventResult().score)
+    }
+
     @Test
     fun mapsRoomRaceDataToSharedEventRaceData() {
         val raceId = uuid("00000000-0000-0000-0000-000000000001")

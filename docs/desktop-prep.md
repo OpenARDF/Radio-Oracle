@@ -138,6 +138,10 @@ Desktop ergonomics can adapt to larger screens, menus, keyboard shortcuts, and
 resizable windows, but those adaptations should extend the Android interface
 rather than inventing a separate desktop visual identity.
 
+For the current menus and their prerequisites, see
+[From launch to results](race-day-workflow.md). The following four-group
+layout describes the original beta proposal.
+
 The provisional desktop navigation direction is workflow-first and should be
 tested with real race use before treating it as a fixed design. Keep four
 top-level workflow groups visible along the bottom of the desktop app, echoing

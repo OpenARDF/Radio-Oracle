@@ -61,7 +61,9 @@ object PracticeCompetitorCategoryAssignment {
     ) = CourseEvaluator.evaluate(
         raceType = categoryData.category.effectiveRaceType(raceData.race),
         punches = punches,
-        controlPoints = raceData.evaluationControlPoints(categoryData)
+        controlPoints = raceData.evaluationControlPoints(categoryData),
+        // Match by credit before the time penalty is known.
+        category = categoryData.category
     )
 
 }

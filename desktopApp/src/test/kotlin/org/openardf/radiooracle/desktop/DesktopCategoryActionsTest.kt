@@ -46,6 +46,18 @@ import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
 
 class DesktopCategoryActionsTest {
     @Test
+    fun newFootSprintCategoriesDoNotUseRadioSprintRules() {
+        val source = projectFile()
+        val foot = source.copy(raceData = source.raceData.copy(
+            race = source.raceData.race.copy(raceType = RaceType.ORIENTEERING, raceBand = RaceBand.NONE)))
+        val result = DesktopCategoryActions.applyListEdit(foot, DesktopCategoryListEdit.Add("Sprint B"),
+            emptyMap(), emptyMap(), { "sprint-b" }, { "control-$it" })
+        val course = result.projectFile.raceData.categories.single { it.category.id == "sprint-b" }.category
+        assertEquals("FOOT_SPRINT", course.format?.name)
+        assertEquals(RaceType.ORIENTEERING, course.effectiveRaceType(foot.raceData.race))
+    }
+
+    @Test
     fun activatesPlaintextCourseMappingWithoutRequestingUnlock() {
         val control = control()
         val courseInfo = courseInfo(control)

@@ -27,6 +27,7 @@ package org.openardf.radiooracle.desktop
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
+import org.junit.Assert.assertTrue
 import org.openardf.radiooracle.shared.domain.RaceBand
 import org.openardf.radiooracle.shared.domain.RaceType
 
@@ -66,9 +67,10 @@ class DesktopRaceFormatTest {
     }
 
     @Test
-    fun orienteeringCanDisplayExistingFilesButIsNotSelectableForNewEventFiles() {
+    fun orienteeringCanCreateFootEventsWithoutRadioBands() {
         assertEquals(DesktopRaceFormat.Orienteering, DesktopRaceFormat.from(RaceType.ORIENTEERING, RaceBand.NONE))
-        assertFalse(DesktopRaceFormat.Orienteering.selectable)
-        assertFalse(DesktopRaceFormat.Orienteering in DesktopRaceFormat.selectableEntries)
+        // Foot course formats share one band-free event family.
+        assertTrue(DesktopRaceFormat.Orienteering.selectable)
+        assertTrue(DesktopRaceFormat.Orienteering in DesktopRaceFormat.selectableEntries)
     }
 }

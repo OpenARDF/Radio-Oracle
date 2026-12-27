@@ -35,6 +35,14 @@ import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import org.openardf.radiooracle.backend.DataProcessor
+import org.openardf.radiooracle.backend.room.entity.Category
+import org.openardf.radiooracle.backend.room.entity.Competitor
+import org.openardf.radiooracle.backend.room.entity.ControlPoint
+import org.openardf.radiooracle.backend.room.entity.Punch
+import org.openardf.radiooracle.backend.room.entity.embeddeds.AliasPunch
+import org.openardf.radiooracle.backend.room.entity.embeddeds.CompetitorCategory
+import org.openardf.radiooracle.shared.domain.ControlPointType
+import org.openardf.radiooracle.shared.domain.PunchStatus
 import org.openardf.radiooracle.backend.room.entity.Race
 import org.openardf.radiooracle.backend.room.entity.Result
 import org.openardf.radiooracle.backend.room.entity.embeddeds.ResultData
@@ -81,6 +89,29 @@ class PrintProcessorTest {
         val formatted = processor.formatFinishTicket(resultData)
 
         assertTrue(formatted?.startsWith("[C]<b>Series Day 2</b>\n") == true)
+    }
+
+    @Test
+    fun sprintTicketResolvesTheSharedStationFromTheResultsCategory() = runTest {
+        val event = race().copy(raceType = RaceType.SPRINT, raceLevel = RaceLevel.REGIONAL)
+        val category = Category("Sprint").copy(raceId = event.id)
+        val data = mock(DataProcessor::class.java)
+        `when`(data.getRace(event.id)).thenReturn(event)
+        `when`(data.getAliasesByRace(event.id)).thenReturn(emptyList())
+        // Room stores the beacon once even though the runner punches it twice.
+        val course = listOf(31, 41, 99).mapIndexed { i, code ->
+            ControlPoint(code).copy(categoryId = category.id, order = i + 1,
+                type = if (code == 99) ControlPointType.BEACON else ControlPointType.CONTROL)
+        }
+        `when`(data.getControlPointsByCategory(category.id)).thenReturn(course)
+        val punches = listOf(31, 99, 41, 99).mapIndexed { i, code ->
+            AliasPunch(Punch().copy(siCode = code, order = i + 1, punchStatus = PunchStatus.VALID))
+        }
+        val result = ResultData(Result().copy(raceId = event.id), punches.reversed(), CompetitorCategory(Competitor(), category))
+        val ticket = requireNotNull(PrintProcessor(RuntimeEnvironment.getApplication(), data).formatFinishTicket(result))
+        // A Room relation may return rows in any order, even on a reprint.
+        assertEquals(listOf("1 (1)", "2 (Sp)", "3 (1F)", "4 (B)"),
+            ticket.lines().filter { " (" in it }.map { it.removePrefix("[L]").take(14).trimEnd() })
     }
 
     @Test

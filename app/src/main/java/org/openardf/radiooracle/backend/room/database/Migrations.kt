@@ -305,3 +305,14 @@ val MIGRATION_17_18 = object : Migration(17, 18) {
         db.execSQL("ALTER TABLE race ADD COLUMN omit_mispunches_from_results INTEGER NOT NULL DEFAULT 0")
     }
 }
+
+/** Old events retain their inherited format and local placement. */
+val MIGRATION_18_19 = object : Migration(18, 19) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE category ADD COLUMN course_format TEXT")
+        db.execSQL("ALTER TABLE category ADD COLUMN score_values TEXT")
+        db.execSQL("ALTER TABLE category ADD COLUMN score_rules TEXT")
+        db.execSQL("ALTER TABLE result ADD COLUMN source_position INTEGER")
+        db.execSQL("ALTER TABLE result ADD COLUMN score_details TEXT")
+    }
+}

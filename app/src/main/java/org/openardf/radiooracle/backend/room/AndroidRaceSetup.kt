@@ -21,7 +21,6 @@ import org.openardf.radiooracle.shared.event.EventControlCatalog
 import org.openardf.radiooracle.shared.event.EventCourseDrafts
 import org.openardf.radiooracle.shared.event.EventRaceData
 import org.openardf.radiooracle.shared.event.EventProjectFile
-import org.openardf.radiooracle.shared.publicresults.ProtectedCourseCipher
 import java.util.UUID
 
 /** Applies reviewed setup changes in place. Importing a replacement race would lose local identities and series membership. */
@@ -64,12 +63,14 @@ class AndroidRaceSetup(private val db: EventDatabase) {
             if (data == originals.getValue(category.id)) continue
             val id = UUID.fromString(category.id)
             val row = requireNotNull(db.categoryDao().getCategory(id))
-            // Room still stores the catalog editor’s derived text for older Android readers.
+            // Persist the remapped Score-O keys with the visits, keeping Room's local
+            // identity and unrelated category settings intact.
+            val mapped = category.toRoomCategory()
             @Suppress("DEPRECATION")
-            db.categoryDao().createOrUpdateCategory(row.copy(controlPointsString = category.controlPointsString,
-                idealOrder = category.idealOrder, encryptedIdealOrder = category.encryptedIdealOrder,
-                courseInfo = category.courseInfo?.let(ProtectedCourseCipher::encodeCourseInfo),
-                encryptedCourseInfo = category.encryptedCourseInfo))
+            db.categoryDao().createOrUpdateCategory(row.copy(controlPointsString = mapped.controlPointsString,
+                idealOrder = mapped.idealOrder, encryptedIdealOrder = mapped.encryptedIdealOrder,
+                courseInfo = mapped.courseInfo, encryptedCourseInfo = mapped.encryptedCourseInfo,
+                scoreValues = mapped.scoreValues))
             for (point in data.controlPoints.filter { it.controlId == review.controlId }) {
                 db.controlPointDao().updateStation(UUID.fromString(point.id), id, review.controlId, review.newCode)
             }

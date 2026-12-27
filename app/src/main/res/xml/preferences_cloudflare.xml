@@ -6,6 +6,12 @@
         android:title="@string/preferences_cloudflare"
         app:iconSpaceReserved="false">
 
+        <Preference
+            android:key="cloudflareTransfer"
+            android:title="@string/cloudflare_transfer_scan"
+            android:summary="@string/cloudflare_transfer_help"
+            app:iconSpaceReserved="false" />
+
         <EditTextPreference
             android:defaultValue="openardf-results"
             android:key="cloudflarePagesProjectName"

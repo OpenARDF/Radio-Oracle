@@ -36,8 +36,10 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.bouncycastle.crypto.digests.Blake3Digest
 import java.io.ByteArrayOutputStream
+import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.nio.file.Path
 import java.util.Base64
 import java.util.UUID
 
@@ -82,6 +84,9 @@ data class CloudflarePagesPublishRequest(
     val apiToken: String,
     val userAgent: String = "Radio-Oracle"
 ) {
+    // Settings can reach diagnostic interpolation, particularly during transfer failures.
+    override fun toString(): String = "CloudflarePagesPublishRequest(redacted)"
+
     fun normalized(): CloudflarePagesPublishRequest =
         copy(
             projectName = projectName.trim(),
@@ -104,13 +109,19 @@ data class CloudflarePagesHttpRequest(
     val url: String,
     val headers: Map<String, String>,
     val body: ByteArray? = null
-)
+) {
+    // API URLs, headers and response bodies may contain account IDs or temporary upload tokens.
+    override fun toString(): String = "CloudflarePagesHttpRequest(redacted)"
+}
 
 data class CloudflarePagesHttpResponse(
     val statusCode: Int,
     val body: String,
     val bodyBytes: ByteArray = body.toByteArray(Charsets.UTF_8)
-)
+) {
+    // API URLs, headers and response bodies may contain account IDs or temporary upload tokens.
+    override fun toString(): String = "CloudflarePagesHttpResponse(redacted)"
+}
 
 class CloudflarePagesApiException(
     val operation: String,
@@ -123,13 +134,19 @@ fun Throwable.isCloudflarePagesSettingsRejection(): Boolean {
         .filterIsInstance<CloudflarePagesApiException>()
         .firstOrNull()
         ?: return false
-    return apiError.operation == "Cloudflare Pages upload authorization" &&
+    return apiError.operation in setOf("Cloudflare Pages upload authorization", "Cloudflare Pages project lookup") &&
         apiError.statusCode in setOf(400, 401, 403, 404)
 }
 
 fun interface CloudflarePagesHttpTransport {
     fun send(request: CloudflarePagesHttpRequest): CloudflarePagesHttpResponse
 }
+
+/** Carry the same deployment identity from synchronization through the final pre-submit check. */
+class CloudflarePagesStage internal constructor(
+    val candidate: PublicResultsSiteStaging.Candidate,
+    val target: CloudflarePagesTarget
+)
 
 /** Shared Cloudflare direct-upload workflow used by desktop and Android. */
 class CloudflarePagesPublisher(
@@ -139,10 +156,26 @@ class CloudflarePagesPublisher(
 ) {
     init { require(verificationAttempts in 1..30) { "Invalid public verification retry count." } }
 
-    fun publish(
+    fun stageForPublish(
         request: CloudflarePagesPublishRequest,
-        site: CloudflarePagesSite
-    ): CloudflarePagesPublishResult {
+        mirrorDirectory: Path,
+        retainPrevious: Boolean
+    ): CloudflarePagesStage {
+        val target = resolveTarget(request)
+        // A local mirror can be stale, even if this machine last published successfully.
+        val candidate = PublicResultsSiteStaging.stageDirectory(mirrorDirectory, retainExisting = false)
+        try {
+            if (retainPrevious && target.snapshotUrl != null) {
+                PublicResultsRemoteSynchronizer(transport).synchronize(target.snapshotUrl, candidate.stagingDirectory.toFile())
+            }
+            return CloudflarePagesStage(candidate, target)
+        } catch (error: Throwable) {
+            candidate.discard()
+            throw error
+        }
+    }
+
+    fun resolveTarget(request: CloudflarePagesPublishRequest): CloudflarePagesTarget {
         val normalized = request.normalized()
         require(normalized.projectName.isNotBlank()) {
             "Cloudflare Pages project name is required."
@@ -157,7 +190,23 @@ class CloudflarePagesPublisher(
             "Cloudflare API token is required. Save it in Cloudflare Settings before publishing."
         }
 
+        val path = "/accounts/${pathSegment(normalized.accountId)}/pages/projects/${pathSegment(normalized.projectName)}"
+        return CloudflarePagesTargets.resolve(normalized.branch) { suffix ->
+            apiDocument(httpRequest(normalized, "GET", path + suffix, normalized.apiToken),
+                "Cloudflare Pages project lookup")
+        }
+    }
+
+    fun publish(
+        request: CloudflarePagesPublishRequest,
+        site: CloudflarePagesSite,
+        preparedTarget: CloudflarePagesTarget? = null
+    ): CloudflarePagesPublishResult {
+        val normalized = request.normalized()
+        PublicResultsPrivacy.requireSafeUpload(site, normalized)
         val inventory = PublicResultsArtifactVerification.manifest(site)
+        val target = preparedTarget ?: resolveTarget(normalized)
+        val removed = previousPaths(normalized, target) - inventory.artifacts.map { it.path }.toSet()
         val uploadToken = uploadToken(normalized)
         val missingHashes = missingHashes(normalized, uploadToken, site.assets)
         val assetsByHash = site.assets.associateBy(CloudflarePagesAsset::hash)
@@ -170,25 +219,16 @@ class CloudflarePagesPublisher(
         val cacheUpdated = runCatching {
             upsertHashes(normalized, uploadToken, site.assets)
         }.isSuccess
+        // Uploading content objects is harmless until the manifest is submitted. Recheck
+        // after the slow work. Pages does not give this client an atomic compare-and-swap.
+        check(resolveTarget(normalized) == target) {
+            "The selected Cloudflare site changed during preparation. Retry from the current deployment."
+        }
         val deployment = createDeployment(normalized, site)
         val deploymentUrl = deployment.string("url")
         val deploymentId = deployment.string("id")
-        val publicUrl = "https://${normalized.projectName}.pages.dev"
-        var failed = inventory.artifacts.map { it.path }
-        for (attempt in 0 until verificationAttempts) {
-            if (attempt > 0) pauseBeforeVerificationRetry()
-            failed = PublicResultsArtifactVerification.verify(inventory) { path ->
-                val response = transport.send(CloudflarePagesHttpRequest("GET",
-                    java.net.URI("$publicUrl/").resolve(java.net.URI(null, null, path, "roverify=${java.util.UUID.randomUUID()}", null)).toString(),
-                    mapOf("Cache-Control" to "no-cache, no-store", "Pragma" to "no-cache")))
-                require(response.statusCode in 200..299) { "Public artifact is not available." }
-                response.bodyBytes
-            }
-            if (failed.isEmpty()) break
-        }
-        require(failed.isEmpty()) {
-            "Cloudflare accepted deployment ${deploymentId ?: "(identity unavailable)"}, but fresh public verification failed for ${failed.size} of ${inventory.artifacts.size} artifacts. The public site may still be updating; verify it before treating this publication as complete."
-        }
+        val publicUrl = target.publicUrl
+        verifyDeployment(target, deploymentId, inventory, removed)
 
         val output = buildString {
             append("Uploaded ${missingAssets.size} new content objects for ${site.assets.size} public site files")
@@ -198,13 +238,72 @@ class CloudflarePagesPublisher(
                 append(". Cloudflare did not update its upload cache, so the next publish may re-upload files")
             }
             append(". Fresh public downloads verified ${inventory.artifacts.size} artifacts.")
+            if (removed.isNotEmpty()) append(" Verified removal of ${removed.size} obsolete files.")
         }
         return CloudflarePagesPublishResult(
             projectName = normalized.projectName,
             branch = normalized.branch,
-            url = "https://${normalized.projectName}.pages.dev",
+            url = publicUrl,
             output = output
         )
+    }
+
+    // Unlinked downloads can still be bookmarked. Only the deployment's complete inventory
+    // identifies those URLs, even when the operator explicitly replaces the whole site.
+    private fun previousPaths(request: CloudflarePagesPublishRequest, target: CloudflarePagesTarget): Set<String> {
+        val id = target.deploymentId ?: return emptySet()
+        val path = "/accounts/${pathSegment(request.accountId)}/pages/projects/" +
+            "${pathSegment(request.projectName)}/deployments/${pathSegment(id)}"
+        val previous = apiResult(httpRequest(request, "GET", path, request.apiToken),
+            "Cloudflare Pages deployment inventory") as? JsonObject
+        val files = previous?.get("files") as? JsonObject
+        require(previous?.string("id") == id && !files.isNullOrEmpty()) {
+            "Cloudflare did not return the previous deployment's file inventory."
+        }
+        return files.keys.mapTo(mutableSetOf()) { key ->
+            val relative = key.removePrefix("/")
+            require(key.startsWith('/') && PublicResultsArtifactVerification.safePath(relative)) {
+                "Unsafe path in the previous deployment's inventory."
+            }
+            relative
+        }
+    }
+
+    private fun freshDownload(root: String, path: String): CloudflarePagesHttpResponse {
+        val url = URI("$root/").resolve(URI(null, null, path, "roverify=${UUID.randomUUID()}", null))
+        return transport.send(CloudflarePagesHttpRequest("GET", url.toString(),
+            mapOf("Cache-Control" to "no-cache, no-store", "Pragma" to "no-cache")))
+    }
+
+    private fun verifyDeployment(
+        target: CloudflarePagesTarget,
+        deploymentId: String?,
+        inventory: PublicResultsArtifactManifest,
+        removed: Set<String>
+    ) {
+        val home = inventory.artifacts.single { it.path == "index.html" }
+        repeat(verificationAttempts) { attempt ->
+            if (attempt > 0) pauseBeforeVerificationRetry()
+            val failed = PublicResultsArtifactVerification.verify(inventory) { path ->
+                val response = freshDownload(target.publicUrl, path)
+                require(response.statusCode in 200..299) { "Public artifact is not available." }
+                response.bodyBytes
+            }
+            val remaining = removed.count { path ->
+                !runCatching {
+                    val response = freshDownload(target.publicUrl, path)
+                    // Pages may serve the root document for unknown routes without a 404 page.
+                    response.statusCode in setOf(404, 410) || (response.statusCode == 200 &&
+                        PublicResultsArtifactVerification.matches(home, response.bodyBytes))
+                }.getOrDefault(false)
+            }
+            if (failed.isEmpty() && remaining == 0) return
+            require(attempt + 1 < verificationAttempts) {
+                "Cloudflare accepted deployment ${deploymentId ?: "(identity unavailable)"}, but fresh public verification failed " +
+                    "for ${failed.size} of ${inventory.artifacts.size} artifacts and $remaining removed URLs. " +
+                    "Check the public site before continuing. Previous deployment ${target.deploymentId ?: "(none)"}."
+            }
+        }
     }
 
     private fun uploadToken(request: CloudflarePagesPublishRequest): String {
@@ -336,7 +435,10 @@ class CloudflarePagesPublisher(
         ).jsonObject
     }
 
-    private fun apiResult(request: CloudflarePagesHttpRequest, operation: String): JsonElement {
+    private fun apiResult(request: CloudflarePagesHttpRequest, operation: String): JsonElement =
+        apiDocument(request, operation)["result"] ?: JsonNull
+
+    private fun apiDocument(request: CloudflarePagesHttpRequest, operation: String): JsonObject {
         val response = transport.send(request)
         val document = runCatching {
             Json.parseToJsonElement(response.body).jsonObject
@@ -349,24 +451,21 @@ class CloudflarePagesPublisher(
                 detail = apiFailureDetail(response, document)
             )
         }
-        return document["result"] ?: JsonNull
+        return document
     }
 
     private fun apiFailureDetail(
         response: CloudflarePagesHttpResponse,
         document: JsonObject?
     ): String {
-        val errors = (document?.get("errors") as? JsonArray)
-            ?.mapNotNull { error ->
-                val value = error as? JsonObject ?: return@mapNotNull null
-                val message = value.string("message") ?: return@mapNotNull null
-                value.string("code")?.let { "$message (code $it)" } ?: message
-            }
-            .orEmpty()
-        val detail = errors.joinToString("; ").ifBlank {
-            response.body.trim().take(500).ifBlank { "HTTP ${response.statusCode}" }
+        // An upstream message or HTML error can echo the entire request. Keep only numeric
+        // Cloudflare error codes and local explanations in status text and diagnostics.
+        val codes = (document?.get("errors") as? JsonArray).orEmpty().mapNotNull {
+            (it as? JsonObject)?.string("code")?.toIntOrNull()
         }
-        return detail
+        return codes.joinToString(", ") { code ->
+            if (code == 9109) "Invalid access token (code 9109)" else "Cloudflare error $code"
+        }.ifEmpty { "HTTP ${response.statusCode}" }
     }
 
     private fun httpRequest(
@@ -532,6 +631,7 @@ object CloudflarePagesProtocol {
             "js", "mjs" -> "application/javascript"
             "json" -> "application/json"
             "kml" -> "application/vnd.google-earth.kml+xml"
+            "pdf" -> "application/pdf"
             "png" -> "image/png"
             "svg" -> "image/svg+xml"
             "txt" -> "text/plain"

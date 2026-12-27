@@ -460,6 +460,15 @@
     <string name="preferences_public_results">Veřejné výsledky</string>
     <string name="preferences_cloudflare">Web Cloudflare</string>
     <string name="preferences_cloudflare_hint">Projekt Cloudflare Pages, přihlašovací údaje a režim publikování se zachováním výsledků.</string>
+    <string name="cloudflare_transfer_scan">Naskenovat QR kód z počítače</string>
+    <string name="cloudflare_transfer_help">Připojte obě zařízení ke stejné soukromé síti. V počítači otevřete nastavení Cloudflare a vyberte možnost Transfer to Android.</string>
+    <string name="cloudflare_transfer_confirm">Nahradit nastavení Cloudflare?</string>
+    <string name="cloudflare_transfer_destination">Projekt: %1$s\nVětev: %2$s\n%3$s\n\nTím nahradíte uložený účet, token a nastavení publikování v tomto zařízení.</string>
+    <string name="cloudflare_transfer_replace">Pozor! Při publikování se odstraní předchozí závody.</string>
+    <string name="cloudflare_transfer_retain">Při publikování zůstanou předchozí závody zachovány.</string>
+    <string name="cloudflare_transfer_save">Nahradit nastavení</string>
+    <string name="cloudflare_transfer_saved">Nastavení Cloudflare bylo uloženo</string>
+    <string name="cloudflare_transfer_failed">Nastavení se nezměnilo. Zkontrolujte síť a čas na obou zařízeních a naskenujte nový kód z počítače.</string>
     <string name="cloudflare_project_name">Název projektu Pages</string>
     <string name="cloudflare_branch">Větev Pages</string>
     <string name="cloudflare_account_id">ID účtu Cloudflare</string>
@@ -481,7 +490,7 @@
     </plurals>
     <string name="cloudflare_results_settings_incomplete">Před publikováním nebo zobrazením výsledků dokončete nastavení Cloudflare.</string>
     <string name="cloudflare_results_settings_rejected">Cloudflare odmítl uložený účet, projekt nebo token API. Aktualizujte a uložte nastavení Cloudflare.</string>
-    <string name="cloudflare_results_include_diagrams">Zahrnout 2D diagramy tratí</string>
+    <string name="cloudflare_results_include_diagrams">Zahrnout schémata tratí a dostupné výškové profily</string>
     <string name="cloudflare_results_official">Publikovat jako oficiální výsledky</string>
     <string name="cloudflare_results_official_hint">Při oficiálním publikování se kontroluje, že každý závodník má jedinečné startovní číslo a buď výsledek, nebo status DNS a že nejsou žádné chyby výsledků ani nepřiřazená vyčítání.</string>
     <string name="race_password_protection">Ochrana závodu heslem</string>
@@ -624,4 +633,11 @@
     <string name="results_omit_mispunches">Vynechat chybné ražení (kontroly mimo všechny tratě tohoto závodu)</string>
     <string name="results_export_race_missing">Vybraný závod již neexistuje.</string>
     <string name="results_omit_mispunches_for_race">Vynechat chybné ražení pro závod %1$s (kontroly mimo všechny tratě tohoto závodu)</string>
+    <string name="foot_format">Formát tratě</string>
+    <string name="score_values">Body za kontroly (31=10 32=20)</string>
+    <string name="score_duration">Časový limit (minuty nebo mm:ss)</string>
+    <string name="score_deduction">Body odečtené za každý započatý interval</string>
+    <string name="score_interval">Interval překročení limitu (sekundy)</string>
+    <string name="score_mass">Použít plánovaný čas startu závodu pro všechny závodníky</string>
+    <string name="score_ties">Při rovnosti bodů rozhoduje dosažený čas</string>
 </resources>

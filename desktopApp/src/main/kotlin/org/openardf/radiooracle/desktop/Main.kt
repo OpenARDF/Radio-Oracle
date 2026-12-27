@@ -27,6 +27,7 @@ package org.openardf.radiooracle.desktop
 import org.openardf.radiooracle.shared.event.resultCompetitorData
 import org.openardf.radiooracle.shared.event.registrations
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -110,6 +111,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -220,6 +223,7 @@ import org.openardf.radiooracle.shared.event.EventValidationIssue
 import org.openardf.radiooracle.shared.event.EventValidationIssueSeverity
 import org.openardf.radiooracle.shared.event.EventValidationRules
 import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
+import org.openardf.radiooracle.shared.publicresults.withPublicationOrder
 import org.openardf.radiooracle.shared.event.ProtectedIdealOrderRules
 import org.openardf.radiooracle.shared.event.PublicResultsPublication
 import org.openardf.radiooracle.shared.event.PublicResultsPublicationStatus
@@ -458,6 +462,19 @@ internal fun decryptedProtectedCourseState(
     )
 }
 
+// Legacy files store the order separately. Join it only in the unlocked publication copy.
+private fun EventProjectFile.publicationCourses(password: String): Map<String, ProtectedCourseInfo> {
+    val state = decryptedProtectedCourseState(this, password)
+    return state.protectedCourseInfoByCategoryId.mapValues { (id, info) ->
+        info.withPublicationOrder(state.protectedIdealOrderByCategoryId[id])
+    }
+}
+
+private fun EventProjectFile.hasAppliedResultCourses(): Boolean =
+    (raceData.categories + raceData.courseMappings).any {
+        it.category.courseInfo != null || !it.category.encryptedCourseInfo.isNullOrBlank()
+    }
+
 internal fun publicResultsNeedCourseUnlock(
     projectFiles: List<EventProjectFile>,
     isProtectedCourseOrderUnlocked: Boolean
@@ -466,20 +483,7 @@ internal fun publicResultsNeedCourseUnlock(
         EventResultDetails.from(projectFile.raceData).isNotEmpty() && projectFile.hasEncryptedCategoryData()
     }
 
-internal fun protectedCourseInfoForResultCategory(
-    projectFile: EventProjectFile,
-    protectedCourseInfoByCategoryId: Map<String, ProtectedCourseInfo>,
-    resultCategoryId: String,
-    resultCategoryName: String
-): ProtectedCourseInfo? {
-    protectedCourseInfoByCategoryId[resultCategoryId]?.let { return it }
-    val matches = (projectFile.raceData.categories + projectFile.raceData.courseMappings)
-        .filter { StandardCategoryRules.categoryNamesEquivalent(it.category.name, resultCategoryName) }
-        .mapNotNull { protectedCourseInfoByCategoryId[it.category.id] }.distinct()
-    require(matches.size <= 1) { "Multiple different stored courses match $resultCategoryName. Review its course mapping before exporting." }
-    return matches.singleOrNull()
-}
-
+/** Unlock all participating files here. Shared course selection resolves legacy mappings after unlock. */
 internal fun decryptedPublicResultsCourseState(
     projectFiles: List<EventProjectFile>,
     currentProject: EventProjectFile,
@@ -521,13 +525,11 @@ internal fun loadPublicResultSeriesRaces(
         } else {
             DesktopEventSeriesFiles.readEvent(eventPath)
         }
-        val hasAppliedCourses = (project.raceData.categories + project.raceData.courseMappings).any {
-            it.category.courseInfo != null || !it.category.encryptedCourseInfo.isNullOrBlank()
-        }
+        val hasAppliedCourses = project.hasAppliedResultCourses()
         val wantsCourses = includeCourseDiagrams == true && hasAppliedCourses
         val courseInfo = when {
             includeCourseDiagrams == false -> emptyMap()
-            wantsCourses -> decryptedProtectedCourseState(project, protectedCoursePassword.orEmpty()).protectedCourseInfoByCategoryId
+            wantsCourses -> project.publicationCourses(protectedCoursePassword.orEmpty())
             isCurrentEvent && currentProtectedCourseInfoByCategoryId.isNotEmpty() ->
                 currentProtectedCourseInfoByCategoryId
             project.hasUnencryptedCategoryData() && !project.hasEncryptedCategoryData() ->
@@ -551,7 +553,9 @@ internal fun savedPublicResultsPublication(
         ?.publicResultsPublication
         ?: currentProject?.publicResultsPublication
 
-internal fun configuredPublicResultsUrl(
+// Offline settings can predict the event path only. The Pages project decides
+// which branch owns the production host, so share only a verified, saved URL.
+internal fun configuredPublicResultsPath(
     settings: DesktopCloudflarePagesPublishSettings,
     currentProject: EventProjectFile?,
     seriesFile: EventSeriesFile?,
@@ -560,7 +564,7 @@ internal fun configuredPublicResultsUrl(
     if (!settings.isComplete() || currentProject == null) {
         return null
     }
-    val publicPath = if (seriesFile == null) {
+    return if (seriesFile == null) {
         DesktopPublicResultSiteExports.eventPath(currentProject, generatedAt)
     } else {
         val firstEvent = seriesFile.sortedEvents().firstOrNull() ?: return null
@@ -570,12 +574,11 @@ internal fun configuredPublicResultsUrl(
             generatedAt = generatedAt
         )
     }
-    return publicResultsUrl(settings, publicPath)
 }
 
 internal data class DesktopPublicResultsUrlState(
     val savedUrl: String?,
-    val configuredUrl: String?
+    val configuredPath: String?
 )
 
 internal fun loadPublicResultsUrlState(
@@ -598,7 +601,7 @@ internal fun loadPublicResultsUrlState(
     }.getOrNull()
     return DesktopPublicResultsUrlState(
         savedUrl = (seriesFile?.publicResultsPublication ?: currentProject?.publicResultsPublication)?.url,
-        configuredUrl = configuredPublicResultsUrl(
+        configuredPath = configuredPublicResultsPath(
             settings = settings,
             currentProject = currentProject,
             seriesFile = seriesFile,
@@ -624,7 +627,7 @@ private fun rememberDesktopPublicResultsUrlState(
         settings,
         seriesRevision
     ) {
-        mutableStateOf(DesktopPublicResultsUrlState(savedUrl = null, configuredUrl = null))
+        mutableStateOf(DesktopPublicResultsUrlState(savedUrl = null, configuredPath = null))
     }
     LaunchedEffect(
         race?.id,
@@ -645,19 +648,6 @@ private fun rememberDesktopPublicResultsUrlState(
     }
     return urlState
 }
-
-internal fun publicResultsUrl(
-    settings: DesktopCloudflarePagesPublishSettings,
-    publicPath: String
-): String? =
-    settings
-        .takeIf(DesktopCloudflarePagesPublishSettings::isComplete)
-        ?.let {
-            DesktopCloudflarePagesPublisher.publicResultsUrl(
-                it.publicSiteBaseUrl(),
-                publicPath
-            )
-        }
 
 internal fun persistPublicResultsPublication(
     manifestPath: Path?,
@@ -1044,6 +1034,9 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
             desktopStartupPlan(args.firstOrNull()?.let(Path::of))
         }
         val projectSession = remember { DesktopProjectSession(DesktopProjectFiles) }
+        // Housekeeping must also run after restarting with no Race File open.
+        val organizerCache = remember { DesktopOrganizerCache() }
+        LaunchedEffect(organizerCache) { organizerCache.cleanExpiredCopies() }
         val publicResultSitePublisher = remember { DesktopCloudflarePagesPublisher() }
         val ticketPrinter = remember { DesktopTicketPrinter() }
         val appCoroutineScope = rememberCoroutineScope()
@@ -1099,6 +1092,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
         var androidFileReceiveServer by remember { mutableStateOf<DesktopAndroidFileReceiveServer?>(null) }
         var androidFileReceiveDialog by remember { mutableStateOf<DesktopAndroidFileReceiveDialogState?>(null) }
         var androidFileReceiveResultDialog by remember { mutableStateOf<DesktopAndroidFileReceiveResultDialogState?>(null) }
+        var isLiveloxExportDialogVisible by remember { mutableStateOf(false) }
         var isDiagnosticLogsDialogVisible by remember { mutableStateOf(false) }
         var isAboutDialogVisible by remember { mutableStateOf(false) }
         var isUpdateCheckingEnabled by remember {
@@ -1182,6 +1176,18 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
         var isImportingCompetitorSpreadsheet by remember { mutableStateOf(false) }
         var isImportingEventRegCompetitors by remember { mutableStateOf(false) }
         var isImportingCourseKmlKmz by remember { mutableStateOf(false) }
+        // Scope the grant and background reader to the open race, outside the review dialog.
+        val wordPressMonitor = remember(projectSession.currentPath, projectFile?.raceData?.race?.id) {
+            DesktopWordPressMonitor()
+        }
+        DisposableEffect(wordPressMonitor) { onDispose { wordPressMonitor.stop() } }
+        LaunchedEffect(wordPressMonitor, wordPressMonitor.minutes) { wordPressMonitor.poll() }
+        var wordPressImport by remember(wordPressMonitor) { mutableStateOf<DesktopWordPressImport?>(null) }
+        var organizerOpen by remember(wordPressMonitor) { mutableStateOf(false) }
+        fun closeWordPressImport() {
+            wordPressImport = null
+            if (wordPressMonitor.minutes == 0) wordPressMonitor.stop()
+        }
         var pendingSpreadsheetCompetitorImportReview by remember {
             mutableStateOf<PendingSpreadsheetCompetitorImportReview?>(null)
         }
@@ -1744,11 +1750,9 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                 DesktopProjectFiles.exportPublicResultsSite(
                     directory,
                     currentProject,
-                    if (publishResultsOnly) emptyMap() else decryptedProtectedCourseState(currentProject, protectedCoursePassword.orEmpty()).protectedCourseInfoByCategoryId,
+                    if (publishResultsOnly) emptyMap() else currentProject.publicationCourses(protectedCoursePassword.orEmpty()),
                     currentDesktopAwardDisplayMode(),
-                    includeCourseDiagrams = !publishResultsOnly && (currentProject.raceData.categories + currentProject.raceData.courseMappings).any {
-                        it.category.courseInfo != null || !it.category.encryptedCourseInfo.isNullOrBlank()
-                    }
+                    includeCourseDiagrams = !publishResultsOnly && currentProject.hasAppliedResultCourses()
                 )
             } else {
                 val seriesId = currentSeriesManifestPath()
@@ -4447,14 +4451,24 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
             }
         }
 
+        fun selectedReportCourses(): Map<String, ProtectedCourseInfo>? {
+            if (!isProtectedCourseStateAvailable() || protectedCourseInfoByCategoryId.isEmpty()) return emptyMap()
+            return when (DesktopFileDialogs.chooseResultCourseGraphics(website = false)) {
+                true -> protectedCourseInfoByCategoryId
+                false -> emptyMap()
+                null -> null
+            }
+        }
+
         fun exportResultsHtml() {
             val currentProject = classicRouteAnalysis.exportSnapshot ?: projectSession.currentProject ?: return
+            val courses = selectedReportCourses() ?: return
             DesktopFileDialogs.chooseExportHtml("Export Results HTML")?.let { path ->
                 runCatching {
                     DesktopProjectFiles.exportResultsHtml(
                         path,
                         currentProject,
-                        protectedCourseInfoByCategoryId.takeIf { isProtectedCourseStateAvailable() } ?: emptyMap(),
+                        courses,
                         currentDesktopAwardDisplayMode()
                     )
                     syncProjectState()
@@ -4467,12 +4481,13 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
 
         fun exportResultReportHtml() {
             val currentProject = classicRouteAnalysis.exportSnapshot ?: projectSession.currentProject ?: return
+            val courses = selectedReportCourses() ?: return
             DesktopFileDialogs.chooseExportHtml("Export Results Report HTML")?.let { path ->
                 runCatching {
                     DesktopProjectFiles.exportResultReportHtml(
                         path,
                         currentProject,
-                        protectedCourseInfoByCategoryId.takeIf { isProtectedCourseStateAvailable() } ?: emptyMap(),
+                        courses,
                         currentDesktopAwardDisplayMode()
                     )
                     syncProjectState()
@@ -4503,6 +4518,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
 
         fun exportResultReportPdf() {
             val currentProject = classicRouteAnalysis.exportSnapshot ?: projectSession.currentProject ?: return
+            val courses = selectedReportCourses() ?: return
             DesktopFileDialogs.chooseExportResultReportPdf(
                 DesktopResultReportPdf.defaultFileName(currentProject)
             )?.let { path ->
@@ -4510,7 +4526,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                     DesktopProjectFiles.exportResultReportPdf(
                         path,
                         currentProject,
-                        protectedCourseInfoByCategoryId.takeIf { isProtectedCourseStateAvailable() } ?: emptyMap(),
+                        courses,
                         currentDesktopAwardDisplayMode()
                     )
                     syncProjectState()
@@ -4523,6 +4539,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
 
         fun exportSplitResultPdf() {
             val currentProject = classicRouteAnalysis.exportSnapshot ?: projectSession.currentProject ?: return
+            val courses = selectedReportCourses() ?: return
             DesktopFileDialogs.chooseExportSplitResultPdf(
                 DesktopSplitResultReportPdf.defaultFileName(currentProject)
             )?.let { path ->
@@ -4530,7 +4547,8 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                     DesktopProjectFiles.exportSplitResultsPdf(
                         path,
                         currentProject,
-                        currentDesktopAwardDisplayMode()
+                        currentDesktopAwardDisplayMode(),
+                        courses
                     )
                     syncProjectState()
                     projectStatusText = "Exported ${path.fileName}"
@@ -4722,8 +4740,11 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                 DesktopPublicResultsRequestedAction.rememberPublish(publish)
                 pendingCourseKmlKmzUnlockAction = CourseKmlKmzUnlockAction.GeneratePublicResultsSite
                 projectStatusText =
-                    "Unlock course data to include 2D course diagrams, or continue without diagrams."
+                    "Unlock course data to include course diagrams and elevation profiles, or continue with results only."
                 return
+            }
+            if (projects.any { it.hasAppliedResultCourses() && EventResultDetails.from(it.raceData).isNotEmpty() }) {
+                publishResultsOnly = !(DesktopFileDialogs.chooseResultCourseGraphics(website = true) ?: return)
             }
             if (publish) publishPublicResultsSite() else previewPublicResultsSite()
         }
@@ -6227,6 +6248,8 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                 DesktopNavAction.ImportGoogleSheet,
                 DesktopNavAction.ImportDemFile -> true
                 DesktopNavAction.ImportEventRegCompetitors,
+                DesktopNavAction.OrganizerCheckIn,
+                DesktopNavAction.ImportWordPressCompetitors,
                 DesktopNavAction.ImportCompetitorsSpreadsheet -> projectFile != null
                 DesktopNavAction.ShowDebugLogHelp,
                 DesktopNavAction.ShowAbout -> true
@@ -6278,6 +6301,8 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                 DesktopNavAction.CloseEventFile,
                 DesktopNavAction.RecalculateResults,
                 DesktopNavAction.ImportEventRegCompetitors,
+                DesktopNavAction.OrganizerCheckIn,
+                DesktopNavAction.ImportWordPressCompetitors,
                 DesktopNavAction.ImportCompetitorsSpreadsheet,
                 DesktopNavAction.ImportIofEntryListXml,
                 DesktopNavAction.ExportIofEntryListXml,
@@ -6301,6 +6326,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                 DesktopNavAction.SendEventFileToAndroid,
                 DesktopNavAction.ExportCategoriesCsv,
                 DesktopNavAction.ExportIofCourseDataXml,
+                DesktopNavAction.PreviewLiveloxExport,
                 DesktopNavAction.ExportControlsCsv,
                 DesktopNavAction.ExportCourseKmlKmz,
                 DesktopNavAction.ExportCourseGpx,
@@ -6446,6 +6472,16 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                     showGoogleSheetImportDialog()
                     true
                 }
+                DesktopNavAction.ImportWordPressCompetitors -> {
+                    runCatching {
+                        val manifest = currentSeriesManifestPath()
+                        require(manifest == null || !projectSession.hasUnsavedChanges)
+                        wordPressImport = DesktopWordPressImport(spreadsheetCompetitorImportTargets(), manifest)
+                    }.onFailure {
+                        projectStatusText = "Save or reload the Race File and check the series before importing from WordPress."
+                    }
+                    true
+                }
                 DesktopNavAction.ImportEventRegCompetitors -> {
                     showEventRegCompetitorCsvImportDialog()
                     true
@@ -6550,6 +6586,10 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                 }
                 DesktopNavAction.ExportCategoriesCsv -> {
                     exportCategoriesCsv()
+                    true
+                }
+                DesktopNavAction.PreviewLiveloxExport -> {
+                    isLiveloxExportDialogVisible = true
                     true
                 }
                 DesktopNavAction.ExportIofCourseDataXml -> {
@@ -6686,6 +6726,10 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
 
         fun handleRaceOpsNavAction(action: DesktopNavAction): Boolean =
             when (action) {
+                DesktopNavAction.OrganizerCheckIn -> {
+                    organizerOpen = true
+                    true
+                }
                 DesktopNavAction.DownloadSiCard -> {
                     downloadSportIdentReadout()
                     true
@@ -6894,6 +6938,16 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                 }
             )
         }
+        projectFile?.takeIf { isLiveloxExportDialogVisible }?.let { project ->
+            DesktopLiveloxExportDialog(
+                raceData = project.raceData,
+                unlockedCourseInfo = protectedCourseInfoByCategoryId
+                    .takeIf { isProtectedCourseStateAvailable(project) }.orEmpty(),
+                onFileSaved = { path -> projectStatusText = "Exported ${path.fileName}" },
+                onDismiss = { isLiveloxExportDialogVisible = false },
+                openBrowser = { browseExternalUrl(it).getOrThrow() }
+            )
+        }
         if (isDiagnosticLogsDialogVisible) {
             DesktopDiagnosticLogsDialog(onDismiss = { isDiagnosticLogsDialogVisible = false })
         }
@@ -7029,6 +7083,39 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                     }
                 }
             )
+        }
+        if (organizerOpen) projectFile?.raceData?.let { race ->
+            DesktopOrganizerDialog(race, organizerCache) { organizerOpen = false }
+        }
+        wordPressImport?.let { work ->
+            DesktopWordPressDialog(work, onApply = { roster, approvals ->
+                // A card readout can change the open project while the operator is reviewing rows.
+                val path = projectSession.currentPath?.toAbsolutePath()?.normalize()
+                val active = work.targets.single { it.path?.toAbsolutePath()?.normalize() == path }
+                require(active.projectFile == projectSession.currentProject && work.manifest == currentSeriesManifestPath())
+                val title = "WordPress competitors"
+                val backups = mutableListOf<String>()
+                val changed = work.apply(roster, approvals) { target ->
+                    val backup = if (target == active) {
+                        checkpointBeforeImport(title)
+                        requireNotNull(recentImportCheckpoint).backupPath
+                    } else {
+                        DesktopImportBackups.writeBackup(target.projectFile, target.path, title)
+                    }
+                    backups += "Rollback backup file: $backup"
+                }
+                changed[active]?.let { updated ->
+                    if (work.manifest == null) projectSession.updateCurrentProject { updated }
+                    else projectSession.open(requireNotNull(active.path))
+                }
+                closeWordPressImport()
+                syncProjectState()
+                val count = approvals.values.sumOf { it.rows.size }
+                val reviewed = approvals.values.sumOf { it.edits.size }
+                projectStatusText = "WordPress · $count added · $reviewed reviewed. " +
+                    if (work.manifest == null) "Save the Race File to retain the import." else "Saved ${changed.size} Race Files."
+                recentImportReport = DesktopImportReport(title = title, lines = listOf(projectStatusText) + backups)
+            }, onCancel = { closeWordPressImport() }, monitor = wordPressMonitor)
         }
         competitorSpreadsheetImportDraft?.let { draft ->
             DesktopCompetitorSpreadsheetImportDialog(
@@ -7625,7 +7712,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
             seriesCompetitorMatchSummaries = seriesCompetitorMatchSummaries,
             seriesCompetitorIdentityCoverageSummaries = seriesCompetitorIdentityCoverageSummaries,
             eventSeriesValidationState = eventSeriesValidationState,
-            projectStatusText = projectStatusText,
+            projectStatusText = wordPressMonitor.statusPrefix + projectStatusText,
             hasUnsavedChanges = hasUnsavedChanges,
             siReaderState = siReaderState,
             siPortMutex = siPortMutex,
@@ -8450,7 +8537,7 @@ private fun PendingCourseUnlockDialog(
         CourseKmlKmzUnlockAction.ExportOverlays -> "Export course overlays"
         CourseKmlKmzUnlockAction.GenerateStartList -> "Unlock course data for Start List"
         CourseKmlKmzUnlockAction.ActivateCategory -> "Activate stored course mapping"
-        CourseKmlKmzUnlockAction.GeneratePublicResultsSite -> "Include 2D course diagrams"
+        CourseKmlKmzUnlockAction.GeneratePublicResultsSite -> "Include course diagrams and elevation profiles"
     }
     val description = when (action) {
         CourseKmlKmzUnlockAction.Import ->
@@ -8472,7 +8559,7 @@ private fun PendingCourseUnlockDialog(
         CourseKmlKmzUnlockAction.ActivateCategory ->
             "The matching course mapping contains protected route and assigned-control data. Enter the Race Password to activate it as a category."
         CourseKmlKmzUnlockAction.GeneratePublicResultsSite ->
-            "The published results can include 2D diagrams for courses with results. Enter the Race Password to include them, or continue without diagrams."
+            "The published results can include course diagrams and available elevation profiles. Enter the Race Password to include them, or continue with results only."
     }
     val confirmLabel = when (action) {
         CourseKmlKmzUnlockAction.Import,
@@ -12681,7 +12768,7 @@ private fun RadioOManagerDesktopApp(
                             WorkflowBar(
                                 selectedWorkflow = navState.workflow,
                                 navigationReadiness = navigationReadiness,
-                                bypassedDisabledNavigation = activeBypassedDisabledNavigation,
+                                bypassedWorkflow = activeBypassedDisabledNavigation?.workflow,
                                 onWorkflowSelected = { workflow, bypassedDisabled ->
                                     requestNavigation(DesktopPendingNavigation.Workflow(workflow, bypassedDisabled))
                                 }
@@ -13411,12 +13498,12 @@ private fun navigationItemButtonColors(
     }
 
 @Composable
-private fun workflowButtonColors(workflow: DesktopWorkflow, isBypassedDisabled: Boolean) =
+private fun workflowButtonColors(workflow: DesktopWorkflow, isSelected: Boolean, isBypassedDisabled: Boolean) =
     ButtonDefaults.buttonColors(
-        backgroundColor = if (workflow == DesktopWorkflow.Series) {
-            DesktopPalette.SeriesNavigation
-        } else {
-            DesktopPalette.PrimaryVariant
+        backgroundColor = when {
+            workflow == DesktopWorkflow.Series -> DesktopPalette.SeriesNavigation
+            isSelected -> DesktopPalette.Primary
+            else -> DesktopPalette.PrimaryVariant
         },
         contentColor = if (workflow == DesktopWorkflow.Series) {
             DesktopPalette.Black
@@ -13700,10 +13787,10 @@ internal fun CourseAnalysisNavigationActions(
 
 /** Keeps the primary workflow groups visible as the desktop return-to-top path. */
 @Composable
-private fun WorkflowBar(
+internal fun WorkflowBar(
     selectedWorkflow: DesktopWorkflow,
     navigationReadiness: DesktopNavigationReadiness,
-    bypassedDisabledNavigation: BypassedDisabledNavigation?,
+    bypassedWorkflow: DesktopWorkflow?,
     onWorkflowSelected: (DesktopWorkflow, Boolean) -> Unit
 ) {
     Row(
@@ -13719,7 +13806,7 @@ private fun WorkflowBar(
             val isSelected = workflow == selectedWorkflow
             val isEnabled = DesktopNavigation.isWorkflowEnabled(workflow, navigationReadiness)
             val canLongClickOverride = DesktopNavigation.canLongClickOverrideDisabledWorkflow(workflow, navigationReadiness)
-            val isBypassedDisabled = bypassedDisabledNavigation?.workflow == workflow
+            val isBypassedDisabled = bypassedWorkflow == workflow
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
@@ -13735,11 +13822,16 @@ private fun WorkflowBar(
                         modifier = Modifier
                             .fillMaxWidth()
                             .fillMaxHeight()
+                            .semantics { selected = isSelected }
                             .border(
                                 width = if (isSelected) 2.dp else 1.dp,
-                                color = if (isSelected) DesktopPalette.Black else DesktopPalette.LightGrey
+                                color = if (isSelected) DesktopPalette.PrimaryVariant else DesktopPalette.LightGrey,
+                                shape = MaterialTheme.shapes.small
                             ),
-                        colors = workflowButtonColors(workflow, isBypassedDisabled),
+                        // The dark outer 2 dp keep the 4 dp white frame visible against the pale bar
+                        // without changing button bounds or moving the two-line race label.
+                        border = if (isSelected) BorderStroke(6.dp, DesktopPalette.White) else null,
+                        colors = workflowButtonColors(workflow, isSelected, isBypassedDisabled),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
                     ) {
                         Text(
@@ -14468,6 +14560,7 @@ private fun SetupSectionWorkspaceContent(
     }
     if (section == DesktopSection.Categories && projectFile != null) {
         CategoryDetailsPanel(
+            raceData = projectFile.raceData,
             categories = EventCategoryDetails.from(projectFile.raceData, useAliases = areAliasesEnabled),
             controls = EventControlDetails.from(projectFile.raceData),
             raceLevel = projectFile.raceData.race.raceLevel,
@@ -15539,6 +15632,8 @@ private fun CloudflarePagesPublishSettingsPanel(
     val revealStateKey = projectFile?.raceData?.race?.id to revealNeedsPassword
     var isApiTokenVisible by remember(revealStateKey, settings.apiToken) { mutableStateOf(false) }
     var isTokenRevealDialogVisible by remember(revealStateKey) { mutableStateOf(false) }
+    var authorizeTransfer by remember(revealStateKey, settings) { mutableStateOf(false) }
+    var transferring by remember(revealStateKey, settings) { mutableStateOf(false) }
     val savedSettings = settings.normalized()
     val rawDraftSettings = DesktopCloudflarePagesPublishSettings(
         projectName = projectNameDraft,
@@ -15730,6 +15825,19 @@ private fun CloudflarePagesPublishSettingsPanel(
                     ButtonLabel("Save Cloudflare Settings")
                 }
             }
+            val transferReason = when {
+                settingsRejection != null -> "Correct the rejected settings before transferring."
+                draftSettings != savedSettings -> "Save the settings before transferring."
+                runCatching { savedSettings.transferSettings() }.isFailure ->
+                    "Check the project, branch, 32-digit hexadecimal account ID and token."
+                else -> null
+            }
+            DisabledReasonTooltip(transferReason) {
+                Button(enabled = transferReason == null, onClick = {
+                    isApiTokenVisible = false
+                    if (revealNeedsPassword) authorizeTransfer = true else transferring = true
+                }) { ButtonLabel("Transfer to Android") }
+            }
             saveConfirmationText?.let { confirmation ->
                 Text(
                     text = confirmation,
@@ -15740,16 +15848,21 @@ private fun CloudflarePagesPublishSettingsPanel(
             }
         }
     }
-    if (isTokenRevealDialogVisible && revealNeedsPassword) {
+    if (transferring) DesktopCloudflareTransferDialog(savedSettings) { transferring = false }
+    // Issuing a QR grants access to the token, so apply the same Race Password gate as reveal.
+    if ((isTokenRevealDialogVisible || authorizeTransfer) && revealNeedsPassword) {
         CloudflareApiTokenRevealDialog(
+            forTransfer = authorizeTransfer,
             onVerify = { password ->
                 projectFile?.racePasswordAuthorizesCloudflareTokenReveal(password) == true
             },
             onReveal = {
-                isApiTokenVisible = true
+                if (authorizeTransfer) transferring = true else isApiTokenVisible = true
+                authorizeTransfer = false
                 isTokenRevealDialogVisible = false
             },
             onCancel = {
+                authorizeTransfer = false
                 isTokenRevealDialogVisible = false
             }
         )
@@ -15758,6 +15871,7 @@ private fun CloudflarePagesPublishSettingsPanel(
 
 @Composable
 private fun CloudflareApiTokenRevealDialog(
+    forTransfer: Boolean,
     onVerify: (String) -> Boolean,
     onReveal: () -> Unit,
     onCancel: () -> Unit
@@ -15779,11 +15893,12 @@ private fun CloudflareApiTokenRevealDialog(
 
     DesktopAlertDialog(
         onDismissRequest = onCancel,
-        title = { Text("Show Cloudflare API Token") },
+        title = { Text(if (forTransfer) "Transfer Cloudflare Settings" else "Show Cloudflare API Token") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "This reveals the locally stored Cloudflare API token on screen. Enter the current Race Password to continue."
+                    if (forTransfer) "Enter the current Race Password to send the saved settings and API token to Android."
+                    else "This reveals the locally stored Cloudflare API token on screen. Enter the current Race Password to continue."
                 )
                 TextField(
                     value = passwordDraft,
@@ -15813,7 +15928,7 @@ private fun CloudflareApiTokenRevealDialog(
                 onClick = ::submitPassword,
                 enabled = passwordDraft.isNotBlank()
             ) {
-                Text("Show Token")
+                Text(if (forTransfer) "Create Code" else "Show Token")
             }
         },
         dismissButton = {
@@ -23306,6 +23421,7 @@ private fun controlRoleBackgroundColor(type: ControlPointType): Color =
 /** Shows editable category names with read-only effective race settings. */
 @Composable
 private fun CategoryDetailsPanel(
+    raceData: EventRaceData,
     categories: List<EventCategoryDetails>,
     controls: List<EventControlDetails>,
     raceLevel: RaceLevel,
@@ -23337,6 +23453,8 @@ private fun CategoryDetailsPanel(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Imported foot visits stay read-only, but their format and scoring rules are editable.
+        if (raceData.race.raceType == RaceType.ORIENTEERING) FootCourseSettings(raceData, onEditCategories)
         CategoryCompetitorSyncNotice(
             plan = syncPlan,
             onSync = { isSyncDialogVisible = true }
@@ -24984,9 +25102,9 @@ private fun RaceLevelPicker(
     )
 }
 
-/** Generic dropdown for small enum-backed desktop selectors. */
+/** Shared dropdown for small lists of explicit choices, including a nullable unassigned value. */
 @Composable
-private fun <T> EnumPicker(
+internal fun <T> EnumPicker(
     selectedValue: T,
     values: List<T>,
     label: (T) -> String,

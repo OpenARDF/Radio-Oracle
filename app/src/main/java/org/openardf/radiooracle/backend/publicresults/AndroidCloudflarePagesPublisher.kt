@@ -37,6 +37,7 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.openardf.radiooracle.shared.publicresults.CloudflarePagesStage
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -44,22 +45,28 @@ import java.util.concurrent.TimeUnit
 class AndroidCloudflarePagesPublisher(
     private val transport: CloudflarePagesHttpTransport = OkHttpCloudflarePagesTransport()
 ) {
-    fun publish(
-        directory: File,
-        settings: AndroidCloudflarePagesPublishSettings
-    ): CloudflarePagesPublishResult {
-        val normalized = settings.normalized()
-        return CloudflarePagesPublisher(transport).publish(
-            request = CloudflarePagesPublishRequest(
-                projectName = normalized.projectName,
-                branch = normalized.branch,
-                accountId = normalized.accountId,
-                apiToken = normalized.apiToken,
-                userAgent = "Radio-Oracle Android"
-            ),
-            site = AndroidCloudflarePagesSiteReader.read(directory)
-        )
+    private val sharedPublisher = CloudflarePagesPublisher(transport)
+
+    private fun AndroidCloudflarePagesPublishSettings.request() = normalized().let {
+        CloudflarePagesPublishRequest(it.projectName, it.branch, it.accountId, it.apiToken, "Radio-Oracle Android")
     }
+
+    // Discovery and publication use the same Pages project settings, even for non-main production.
+    fun publicSiteBaseUrl(settings: AndroidCloudflarePagesPublishSettings): String =
+        sharedPublisher.resolveTarget(settings.request()).publicUrl
+
+    fun stageForPublish(directory: File, settings: AndroidCloudflarePagesPublishSettings): CloudflarePagesStage =
+        sharedPublisher.stageForPublish(
+            settings.request(), directory.toPath(),
+            settings.retentionMode == AndroidPublicResultsRetentionMode.RETAIN_PREVIOUS
+        )
+
+    fun publish(stage: CloudflarePagesStage, settings: AndroidCloudflarePagesPublishSettings): CloudflarePagesPublishResult =
+        sharedPublisher.publish(
+            settings.request(),
+            AndroidCloudflarePagesSiteReader.read(stage.candidate.stagingDirectory.toFile()),
+            stage.target
+        )
 }
 
 internal object AndroidCloudflarePagesSiteReader {

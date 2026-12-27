@@ -25,9 +25,8 @@
 package org.openardf.radiooracle.backend.publicresults
 
 import org.openardf.radiooracle.shared.publicresults.PublicResultsRaceRenderRequest
-import org.openardf.radiooracle.shared.publicresults.PublicResultsSiteCatalog
 import org.openardf.radiooracle.shared.publicresults.PublicResultsSiteRenderer
-import org.openardf.radiooracle.shared.publicresults.RenderedPublicResultsRace
+import org.openardf.radiooracle.shared.publicresults.PublicResultsSiteWriter
 import java.io.File
 
 data class AndroidPublicResultsExport(
@@ -35,7 +34,7 @@ data class AndroidPublicResultsExport(
     val eventPath: String
 )
 
-/** Android internal-files adapter for the shared static-site renderer. */
+/** Android owns the staged mirror and its deletion checks. Both apps use the same public files. */
 object AndroidPublicResultsSiteExports {
     fun exportRace(
         directory: File,
@@ -49,16 +48,7 @@ object AndroidPublicResultsSiteExports {
             generatedAtIso = generatedAtIso,
             appVersion = appVersion
         )
-        val existing = readCatalog(directory)
-        val merge = PublicResultsSiteCatalog.merge(
-            existing = existing,
-            current = rendered.catalogEntry(generatedAtIso)
-        )
-        merge.replacedPaths
-            .filterNot { it == rendered.path }
-            .forEach { AndroidPublicResultsSiteMirror.deleteGeneratedSiteDirectory(directory, it) }
-        writeRace(directory, rendered)
-        writeRoot(directory, merge.entries)
+        writer(directory).writeRace(rendered, generatedAtIso)
         return AndroidPublicResultsExport(directory, rendered.path)
     }
 
@@ -81,90 +71,17 @@ object AndroidPublicResultsSiteExports {
                 appVersion = appVersion
             )
         }
-        var catalog = readCatalog(directory)
-        val memberPublicationIds = renderedRaces.mapTo(mutableSetOf()) { it.publicationId }
-        val memberPaths = renderedRaces.mapTo(mutableSetOf()) { it.path }
-        val replacedMembers = catalog.filter {
-            it.publicationId in memberPublicationIds || it.path in memberPaths
-        }
-        catalog = catalog - replacedMembers.toSet()
-        replacedMembers
-            .map { it.path }
-            .filterNot(memberPaths::contains)
-            .forEach { AndroidPublicResultsSiteMirror.deleteGeneratedSiteDirectory(directory, it) }
-        renderedRaces.forEach { writeRace(directory, it) }
-
         val renderedSeries = PublicResultsSiteRenderer.renderSeries(
             seriesId = seriesId,
             seriesName = seriesName,
             races = renderedRaces,
             generatedAtIso = generatedAtIso
         )
-        val merge = PublicResultsSiteCatalog.merge(
-            existing = catalog,
-            current = renderedSeries.catalogEntry(generatedAtIso)
-        )
-        merge.replacedPaths
-            .filterNot { it == renderedSeries.path }
-            .forEach { AndroidPublicResultsSiteMirror.deleteGeneratedSiteDirectory(directory, it) }
-        replaceGeneratedDirectory(directory, renderedSeries.path)
-        writeFiles(directory.resolve(renderedSeries.path), renderedSeries.files)
-        writeRoot(directory, merge.entries)
+        writer(directory).writeSeries(renderedSeries, generatedAtIso)
         return AndroidPublicResultsExport(directory, renderedSeries.path)
     }
 
-    private fun writeRace(root: File, race: RenderedPublicResultsRace) {
-        replaceGeneratedDirectory(root, race.path)
-        writeFiles(root.resolve(race.path), race.files)
-    }
-
-    private fun replaceGeneratedDirectory(root: File, relativePath: String) {
-        val target = root.resolve(relativePath)
-        if (target.exists()) {
-            AndroidPublicResultsSiteMirror.deleteGeneratedSiteDirectory(root, relativePath)
-        }
-        require(target.mkdirs()) {
-            "Could not create public-results directory: $relativePath"
-        }
-    }
-
-    private fun writeRoot(
-        directory: File,
-        entries: List<org.openardf.radiooracle.shared.publicresults.PublishedPublicResultsEntry>
-    ) {
-        writeFile(
-            directory,
-            "data/races.json",
-            PublicResultsSiteCatalog.encode(entries).encodeToByteArray()
-        )
-        writeFile(
-            directory,
-            "index.html",
-            PublicResultsSiteCatalog.rootIndexHtml(entries).encodeToByteArray()
-        )
-        writeFile(
-            directory,
-            "_headers",
-            PublicResultsSiteRenderer.headersText().encodeToByteArray()
-        )
-    }
-
-    private fun readCatalog(directory: File) =
-        directory.resolve("data/races.json")
-            .takeIf(File::isFile)
-            ?.readText()
-            .let(PublicResultsSiteCatalog::parse)
-
-    private fun writeFiles(directory: File, files: Map<String, ByteArray>) {
-        files.forEach { (path, bytes) -> writeFile(directory, path, bytes) }
-    }
-
-    private fun writeFile(root: File, relativePath: String, bytes: ByteArray) {
-        val target = root.resolve(relativePath).canonicalFile
-        require(target.path.startsWith(root.canonicalPath + File.separator)) {
-            "Unsafe public-results path: $relativePath"
-        }
-        target.parentFile?.mkdirs()
-        target.writeBytes(bytes)
+    private fun writer(root: File) = PublicResultsSiteWriter(root) { path ->
+        AndroidPublicResultsSiteMirror.deleteGeneratedSiteDirectory(root, path)
     }
 }

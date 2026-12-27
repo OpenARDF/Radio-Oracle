@@ -26,6 +26,8 @@ package org.openardf.radiooracle.shared.files
 
 import org.openardf.radiooracle.shared.event.EventAwardDisplayMode
 import org.openardf.radiooracle.shared.event.EventRaceData
+import org.openardf.radiooracle.shared.event.CourseElevationProfile
+import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
 import org.openardf.radiooracle.shared.event.PublicResultsPublicationStatus
 import kotlin.math.round
 
@@ -38,6 +40,7 @@ object SplitResultPdfExports {
     private const val Top = 576.0
     private const val Bottom = 38.0
     private const val SummaryHeaderHeight = 16.0
+    private const val TableHeaderFontSize = 8
     private const val SummaryRowHeight = 17.0
     private const val SplitHeaderHeight = 15.0
     private const val SplitRowHeight = 14.0
@@ -69,15 +72,27 @@ object SplitResultPdfExports {
         routeLengths: Map<String, org.openardf.radiooracle.shared.event.ResultRouteLength> = emptyMap()
     ): ByteArray = pdf(SplitResultExports.model(raceData, awardDisplayMode, publicationStatus, routeLengths))
 
-    fun pdf(report: SplitResultReport): ByteArray =
-        SimpleSplitPdf.bytes(pageContents(report), PageWidth, PageHeight)
+    fun pdf(report: SplitResultReport, courses: Map<String, ProtectedCourseInfo> = emptyMap()): ByteArray =
+        SimpleSplitPdf.bytes(pageContents(report, courses), PageWidth, PageHeight)
 
-    private fun pageContents(report: SplitResultReport): List<String> {
+    private fun pageContents(report: SplitResultReport, courses: Map<String, ProtectedCourseInfo>): List<String> {
+        // Give the unused card column's space to runner names on the public PDF.
+        val identityColumns = if (report.includePersonalIdentifiers) SummaryColumns else SummaryColumns
+            .filterNot { it.title == "SI" }
+            .map { if (it.title == "Competitor") it.copy(width = it.width + 60.0) else it }
+        // Preserve the page width by sharing the route column with the Score-O breakdown.
+        val columns = if (report.hasScores) identityColumns.flatMap { column ->
+            when (column.title) {
+                "Pts" -> listOf(PdfColumn("Gross", 40.0), PdfColumn("Penalty", 44.0), PdfColumn("Net", 36.0))
+                "Transmitters" -> listOf(PdfColumn("Punch order", 95.0))
+                else -> listOf(column)
+            }
+        } else identityColumns
         val pages = mutableListOf<StringBuilder>()
         var page = StringBuilder()
         var y = Top
 
-        fun newPage(categoryName: String? = null, continued: Boolean = false) {
+        fun newPage(categoryName: String? = null, continued: Boolean = false, course: ProtectedCourseInfo? = null) {
             page = StringBuilder()
             pages += page
             y = Top
@@ -101,7 +116,9 @@ object SplitResultPdfExports {
             categoryName?.let { name ->
                 page.appendPdfText(Left, y, 13, name + if (continued) " (continued)" else "", bold = true)
                 y -= 18.0
-                page.appendTableHeader(Left, y, SummaryColumns)
+                // Reserve space only on the first page of a course, never on continuations.
+                if (course != null) y -= appendProfile(page, y, course, PageWidth)
+                page.appendTableHeader(Left, y, columns)
                 y -= SummaryHeaderHeight
             }
         }
@@ -112,22 +129,23 @@ object SplitResultPdfExports {
             }
         }
 
-        fun drawSummary(result: SplitResultCompetitor, continued: Boolean = false) {
+        fun drawSummary(result: SplitResultCompetitor, order: String, continued: Boolean = false) {
             page.appendTableRow(
                 x = Left,
                 y = y,
                 height = SummaryRowHeight,
-                columns = SummaryColumns,
+                columns = columns,
                 values = listOf(
                     result.placeText,
                     result.bibNumber,
                     result.name + if (continued) " (continued)" else "",
                     result.club,
-                    result.siNumber,
+                    *if (report.includePersonalIdentifiers) arrayOf(result.siNumber) else emptyArray(),
                     result.statusText,
-                    result.pointsText,
+                    *if (report.hasScores) arrayOf(result.score?.gross?.toString().orEmpty(),
+                        result.score?.penalty?.toString().orEmpty(), result.pointsText) else arrayOf(result.pointsText),
                     result.runTimeText,
-                    result.transmittersText
+                    order
                 ),
                 shaded = true
             )
@@ -145,13 +163,26 @@ object SplitResultPdfExports {
         }
 
         report.categories.forEach { category ->
-            newPage(category.displayName)
+            newPage(category.displayName, course = courses[category.id])
             category.results.forEach { result ->
-                ensureCategorySpace(
-                    categoryName = category.displayName,
-                    space = SummaryRowHeight + SplitHeaderHeight + SplitRowHeight + 8.0 + if (result.routeLength != null) 15.0 else 0.0
-                )
-                drawSummary(result)
+                // A clipped route can hide the finish beacon. Move longer orders to full-width
+                // lines, keeping the final line with the split header and at least one split.
+                val order = result.transmittersText
+                val overflow = fitText(order, columns.last().width, 8) != order
+                val splitSpace = SplitHeaderHeight + SplitRowHeight + 8.0
+                val summarySpace = SummaryRowHeight + if (result.routeLength != null) 15.0 else 0.0
+                ensureCategorySpace(category.displayName, summarySpace + splitSpace + if (overflow) SplitRowHeight else 0.0)
+                drawSummary(result, if (overflow) "See below" else order)
+                if (overflow) {
+                    for (line in routeLines(order)) {
+                        if (y - SplitRowHeight - splitSpace < Bottom) {
+                            newPage(category.displayName, continued = true)
+                            drawSummary(result, "See below", continued = true)
+                        }
+                        page.appendPdfText(Left + 4.0, y - 10.0, 8, line)
+                        y -= SplitRowHeight
+                    }
+                }
                 val splitX = Left + 30.0
                 page.appendTableHeader(splitX, y, SplitColumns)
                 y -= SplitHeaderHeight
@@ -169,25 +200,14 @@ object SplitResultPdfExports {
                     result.splits.forEachIndexed { index, split ->
                         if (y - SplitRowHeight < Bottom) {
                             newPage(category.displayName, continued = true)
-                            drawSummary(result, continued = true)
+                            drawSummary(result, if (overflow) "See splits" else order, continued = true)
                             page.appendTableHeader(splitX, y, SplitColumns)
                             y -= SplitHeaderHeight
                         }
-                        page.appendTableRow(
-                            x = splitX,
-                            y = y,
-                            height = SplitRowHeight,
-                            columns = SplitColumns,
-                            values = listOf(
-                                (index + 1).toString(),
-                                split.from.label,
-                                split.control.label,
-                                split.punchStatusText,
-                                split.legTime,
-                                split.cumulativeTime,
-                                split.legPlaceText
-                            )
-                        )
+                        page.appendTableRow(splitX, y, SplitRowHeight, SplitColumns, listOf(
+                            (index + 1).toString(), split.from.label, split.control.label,
+                            split.punchStatusText, split.legTime, split.cumulativeTime, split.legPlaceText
+                        ))
                         y -= SplitRowHeight
                     }
                 }
@@ -201,8 +221,42 @@ object SplitResultPdfExports {
         return pages.map(StringBuilder::toString)
     }
 
+    /** Draw with the same Helvetica resources in both the portrait and landscape report layouts. */
+    fun appendProfile(page: StringBuilder, top: Double, course: ProtectedCourseInfo, pageWidth: Double): Double = with(page) {
+        val profile = CourseElevationProfile.from(course)
+        val right = pageWidth - 70.0
+        if (profile == null) {
+            appendPdfText(Left, top, 9, CourseElevationProfile.UNAVAILABLE)
+            return@with 14.0
+        }
+        appendPdfText(Left, top, 10, "Elevation profile - Saved course route", bold = true)
+        appendPdfText(Left, top - 17, 9, "Elevation (m)")
+        val bottom = top - 90.0
+        appendPdfText(Left, bottom + 54, 9, profile.high.toString())
+        appendPdfText(Left, bottom, 9, profile.low.toString())
+        appendPdfText(76.0, bottom - 12, 9, "0")
+        appendPdfText(pageWidth / 2 - 26, bottom - 12, 9, "Distance (m)")
+        appendPdfText(right - 6, bottom - 12, 9, profile.distance.toString())
+        appendLine("q 0.5 G 0.5 w 76 ${bottom + 60} m 76 $bottom l $right $bottom l S")
+        appendLine("0.03 0.41 0.37 RG 1.4 w 1 j")
+        profile.points.forEachIndexed { index, point ->
+            appendLine("${pdfNumber(76 + (right - 76) * point.x)} ${pdfNumber(bottom + 60 * point.y)} ${if (index == 0) "m" else "l"}")
+        }
+        appendLine("S Q")
+        114.0
+    }
+
+    private val identifierLabel = Regex("""\((SI|Person ID)\) Tj""")
+
+    // In our uncompressed split reports, the column heading is bold at the table font
+    // size. A title or club can also read "SI". Treat an unscoped label as suspect.
+    internal fun hasPersonalColumn(pdf: String): Boolean = identifierLabel.findAll(pdf).any { label ->
+        val start = pdf.lastIndexOf("BT\n", label.range.first)
+        start < 0 || pdf.startsWith("BT\n${fontCommand(TableHeaderFontSize, bold = true)}\n", start)
+    }
+
     private fun StringBuilder.appendTableHeader(x: Double, y: Double, columns: List<PdfColumn>) {
-        val height = if (columns === SummaryColumns) SummaryHeaderHeight else SplitHeaderHeight
+        val height = if (columns === SplitColumns) SplitHeaderHeight else SummaryHeaderHeight
         val width = columns.sumOf(PdfColumn::width)
         val bottom = y - height
         appendLine("0.90 0.92 0.95 rg")
@@ -212,7 +266,8 @@ object SplitResultPdfExports {
         appendLine("${pdfNumber(x)} ${pdfNumber(bottom)} ${pdfNumber(width)} ${pdfNumber(height)} re S")
         var columnX = x
         columns.forEach { column ->
-            appendPdfText(columnX + 3.0, y - 11.0, 8, fitText(column.title, column.width, 8), bold = true)
+            appendPdfText(columnX + 3.0, y - 11.0, TableHeaderFontSize,
+                fitText(column.title, column.width, TableHeaderFontSize), bold = true)
             appendLine("${pdfNumber(columnX)} ${pdfNumber(bottom)} m ${pdfNumber(columnX)} ${pdfNumber(y)} l S")
             columnX += column.width
         }
@@ -245,13 +300,29 @@ object SplitResultPdfExports {
         appendLine("${pdfNumber(columnX)} ${pdfNumber(bottom)} m ${pdfNumber(columnX)} ${pdfNumber(y)} l S")
     }
 
+    private fun fontCommand(size: Int, bold: Boolean) = "${if (bold) "/F2" else "/F1"} $size Tf"
+
     private fun StringBuilder.appendPdfText(x: Double, y: Double, size: Int, value: String, bold: Boolean = false) {
         appendLine("BT")
-        appendLine("${if (bold) "/F2" else "/F1"} $size Tf")
+        appendLine(fontCommand(size, bold))
         appendLine("0 0 0 rg")
         appendLine("1 0 0 1 ${pdfNumber(x)} ${pdfNumber(y)} Tm")
         appendLine("(${pdfText(value)}) Tj")
         appendLine("ET")
+    }
+
+    // Allow one em per character even for wide fox names. Prefer breaks between visits,
+    // but advance through an exceptionally long label without dropping any characters.
+    private fun routeLines(order: String): Sequence<String> = sequence {
+        val limit = ((PageWidth - Left - Right - 8.0) / 8).toInt()
+        var start = 0
+        while (order.length - start > limit) {
+            val separator = order.substring(start, start + limit).lastIndexOf(", ")
+            val end = start + if (separator >= 0) separator + 1 else limit
+            yield(order.substring(start, end))
+            start = if (separator >= 0) end + 1 else end
+        }
+        yield(order.substring(start))
     }
 
     private fun fitText(text: String, width: Double, fontSize: Int): String {

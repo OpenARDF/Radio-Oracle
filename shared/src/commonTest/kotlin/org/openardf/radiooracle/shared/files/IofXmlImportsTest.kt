@@ -35,6 +35,43 @@ import org.openardf.radiooracle.shared.event.EventRace
 class IofXmlImportsTest {
 
     @Test
+    fun valuedControlsAndSprintDivisionsSurviveCourseImport() {
+        val foot = race().copy(raceType = RaceType.ORIENTEERING, raceBand = RaceBand.NONE)
+        val xml = courseDataXml().replace("31</Control>", "31</Control><Score>0</Score>")
+            .replace("32</Control>", "32</Control><Score>40</Score>")
+        val parsed = IofXmlImports.validatedCourseData(xml, localIofXsd(), foot).parsedData
+        val category = parsed.categories.single().category
+        assertEquals("SCORE_O", category.format?.name)
+        assertEquals(mapOf(31 to 0, 32 to 40), category.scoreValues)
+        val race = org.openardf.radiooracle.shared.event.EventRaceData(foot, parsed.categories,
+            emptyList(), emptyList(), emptyList(), parsed.controls)
+        val exported = IofXmlExports.courseData(race)
+        assertTrue("<Score>40</Score>" in exported)
+        assertEquals(category.scoreValues, IofXmlImports.validatedCourseData(exported, localIofXsd(), foot)
+            .parsedData.categories.single().category.scoreValues)
+        for (name in listOf("Sprint A", "Sprint B")) {
+            val sprint = IofXmlImports.courseData(courseDataXml().replace(">A<", ">$name<"), foot)
+                .parsedData.categories.single().category
+            assertEquals(name, sprint.name)
+            assertEquals("FOOT_SPRINT", sprint.format?.name)
+        }
+    }
+
+    @Test
+    fun mixedRadioHintsRequireFreeOrderAndMustNotOverrideAnExplicitScoreCourse() {
+        val foot = race().copy(raceType = RaceType.ORIENTEERING, raceBand = RaceBand.NONE)
+        val xml = courseDataXml().replace("31</Control>", "31</Control><Score>10</Score>")
+        val free = xml.replace("""type="Control"><Control>""", """type="Control" randomOrder="true"><Control>""")
+        fun format(source: String, name: String) = IofXmlImports.courseData(source.replace(">A<", ">$name<"), foot)
+            .parsedData.categories.single().category.format?.name
+        assertEquals("RADIO_CLASSIC", format(free, "80m 4"))
+        assertEquals("RADIO_SPRINT", format(free, "Radio Sprint"))
+        assertEquals("FOXORING", format(free, "Foxoring"))
+        assertEquals("SCORE_O", format(free, "Score-O 2m"))
+        assertEquals("SCORE_O", format(xml, "80m 4"))
+    }
+
+    @Test
     fun parsesCourseDataPreviewAndReportsUnsupportedValidContent() {
         val result = IofXmlImports.courseData(courseDataXml(), race())
 

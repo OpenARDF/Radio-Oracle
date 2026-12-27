@@ -35,6 +35,7 @@ import org.openardf.radiooracle.shared.event.EventResultDetails
 import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
 import org.openardf.radiooracle.shared.event.PublicResultsPublicationStatus
 import org.openardf.radiooracle.shared.publicresults.CloudflarePagesPublisher
+import org.openardf.radiooracle.shared.publicresults.withPublicationOrder
 import org.openardf.radiooracle.shared.publicresults.ProtectedCourseCipher
 import org.openardf.radiooracle.shared.publicresults.PublicResultsRaceRenderRequest
 import java.time.Instant
@@ -75,7 +76,11 @@ class AndroidPublicResultsPublishingService(
 ) {
     private val appContext = context.applicationContext
 
-    suspend fun target(raceId: UUID, publicSiteBaseUrl: String): AndroidPublicResultsTarget {
+    suspend fun target(raceId: UUID, settings: AndroidCloudflarePagesPublishSettings): AndroidPublicResultsTarget =
+        target(raceId) { publisher.publicSiteBaseUrl(settings) }
+
+    // Defer network discovery until we know there is no saved publication to open offline.
+    internal suspend fun target(raceId: UUID, publicSiteBaseUrl: () -> String): AndroidPublicResultsTarget {
         val series = dataProcessor.getEventSeriesForRace(raceId)
         return if (series == null) {
             val raceData = dataProcessor.getRaceData(raceId)
@@ -126,14 +131,14 @@ class AndroidPublicResultsPublishingService(
         series: EventSeriesData?,
         savedUrl: String?,
         publishedAtIso: String?,
-        publicSiteBaseUrl: String,
+        publicSiteBaseUrl: () -> String,
         publicationId: String
     ): AndroidPublicResultsRemotePublication? {
         if (!savedUrl.isNullOrBlank()) {
             return AndroidPublicResultsRemotePublication(savedUrl, publishedAtIso.orEmpty())
         }
         val recovered = runCatching {
-            publicationLookup.findPublication(publicSiteBaseUrl, publicationId)
+            publicationLookup.findPublication(publicSiteBaseUrl(), publicationId)
         }.onFailure { error ->
             DebugLog.warn(
                 "PublicResults",
@@ -172,50 +177,50 @@ class AndroidPublicResultsPublishingService(
         }
         val series = dataProcessor.getEventSeriesForRace(raceId)
         val generatedAt = Instant.now().toString()
-        val stage = AndroidPublicResultsSiteMirror.stageForPublish(appContext, settings)
+        val stage = publisher.stageForPublish(AndroidPublicResultsSiteMirror.directory(appContext, settings), settings)
         try {
-        val root = stage.stagingDirectory.toFile()
-        val export = if (series == null) {
-            val raceData = dataProcessor.getRaceData(raceId)
-            AndroidPublicResultsSiteExports.exportRace(
-                directory = root,
-                race = raceData.renderRequest(
-                    includeCourseDiagrams,
-                    racePassword,
-                    publicationStatus
-                ),
-                generatedAtIso = generatedAt,
-                appVersion = dataProcessor.getAppVersion()
-            )
-        } else {
-            val races = series.orderedMembers().map { member ->
-                dataProcessor.getRaceData(member.localRaceId)
-                    .renderRequest(includeCourseDiagrams, racePassword, publicationStatus)
+            val root = stage.candidate.stagingDirectory.toFile()
+            val export = if (series == null) {
+                val raceData = dataProcessor.getRaceData(raceId)
+                AndroidPublicResultsSiteExports.exportRace(
+                    directory = root,
+                    race = raceData.renderRequest(
+                        includeCourseDiagrams,
+                        racePassword,
+                        publicationStatus
+                    ),
+                    generatedAtIso = generatedAt,
+                    appVersion = dataProcessor.getAppVersion()
+                )
+            } else {
+                val races = series.orderedMembers().map { member ->
+                    dataProcessor.getRaceData(member.localRaceId)
+                        .renderRequest(includeCourseDiagrams, racePassword, publicationStatus)
+                }
+                AndroidPublicResultsSiteExports.exportSeries(
+                    directory = root,
+                    seriesId = series.series.seriesId,
+                    seriesName = series.series.name,
+                    races = races,
+                    generatedAtIso = generatedAt,
+                    appVersion = dataProcessor.getAppVersion()
+                )
             }
-            AndroidPublicResultsSiteExports.exportSeries(
-                directory = root,
-                seriesId = series.series.seriesId,
-                seriesName = series.series.name,
-                races = races,
-                generatedAtIso = generatedAt,
-                appVersion = dataProcessor.getAppVersion()
+            val result = publisher.publish(stage, settings)
+            stage.candidate.promote()
+            val url = CloudflarePagesPublisher.publicResultsUrl(result.url, export.eventPath)
+            val persistenceWarning = runCatching {
+                persistPublication(raceId, series, url, generatedAt)
+            }.exceptionOrNull()?.let { it.message ?: it::class.simpleName.orEmpty() }
+            return AndroidPublicResultsPublishOutcome(
+                name = series?.series?.name ?: dataProcessor.getRace(raceId)?.name.orEmpty(),
+                url = url,
+                publishedAtIso = generatedAt,
+                output = result.output,
+                persistenceWarning = persistenceWarning
             )
-        }
-        val result = publisher.publish(export.directory, settings)
-        stage.promote()
-        val url = CloudflarePagesPublisher.publicResultsUrl(result.url, export.eventPath)
-        val persistenceWarning = runCatching {
-            persistPublication(raceId, series, url, generatedAt)
-        }.exceptionOrNull()?.let { it.message ?: it::class.simpleName.orEmpty() }
-        return AndroidPublicResultsPublishOutcome(
-            name = series?.series?.name ?: dataProcessor.getRace(raceId)?.name.orEmpty(),
-            url = url,
-            publishedAtIso = generatedAt,
-            output = result.output,
-            persistenceWarning = persistenceWarning
-        )
         } finally {
-            stage.discard()
+            stage.candidate.discard()
         }
     }
 
@@ -276,7 +281,12 @@ internal fun RaceData.unlockedPublicResultsCourseInfo(password: String?): Map<St
             ?: category.courseInfo
                 ?.takeIf(String::isNotBlank)
                 ?.let(ProtectedCourseCipher::decodeCourseInfo)
-        courseInfo?.let { category.id.toString() to it }
+        // A separate encrypted ideal order is subject to the same explicit unlock as the map.
+        courseInfo?.let {
+            val order = category.encryptedIdealOrder?.takeIf(String::isNotBlank)
+                ?.let { encrypted -> ProtectedCourseCipher.decrypt(encrypted, value) } ?: category.idealOrder
+            category.id.toString() to it.withPublicationOrder(order)
+        }
     }.toMap()
 }
 
@@ -286,7 +296,8 @@ private fun RaceData.categoriesWithResults() = EventResultDetails.from(toEventRa
     }
 
 internal fun RaceData.needsPasswordForCourseDiagrams(): Boolean = categoriesWithResults().any {
-    !it.category.encryptedCourseInfo.isNullOrBlank()
+    !it.category.encryptedCourseInfo.isNullOrBlank() ||
+        (!it.category.courseInfo.isNullOrBlank() && !it.category.encryptedIdealOrder.isNullOrBlank())
 }
 
 private fun RaceData.hasCourseDiagrams(): Boolean = categoriesWithResults().any {

@@ -14,14 +14,14 @@ Folder-based series using `*.series.radio-oracle.json` plus standalone Race File
 - Adding a standalone Race File copies it into the `.roseries` container. The source file remains unchanged.
 - Removing a race requires a standalone destination. Radio-Oracle writes and verifies that file before rewriting the container without the member.
 - Link or unlink the current Race File from Race File > Settings > Race Series.
-- When the current Race File has a series link, the bottom workflow bar can show a contextual Series workflow.
+- When the open race belongs to the loaded series, choose **Series** or another member race from the **Race/Series** selector at the top. The bottom buttons still apply to the current race. See [From launch to results](race-day-workflow.md).
 - Series tools cover race navigation, start fairness, competitor matching, validation, series settings, and clean export.
-- Edit the Series name from Race Series > Series Settings. Opening any member Race File resolves and displays the current manifest name.
+- Edit the series name under **Series → Series Settings**. Opening any member Race File resolves and displays the current manifest name.
 - Opening another series race must use the same unsaved-change protection as loading any other Race File.
 
 ## Clean Export
 
-`Export Series` can create a legacy folder copy containing the manifest and only the Race Files listed in that manifest. Saving or transferring a Radio-Oracle Series File uses the `.roseries` container itself.
+**Export Legacy Series Folder...** creates a folder copy containing the manifest and only the Race Files listed in that manifest. Saving or transferring a Radio-Oracle Series File uses the `.roseries` container itself.
 
 The export validates that required Race Files exist before writing the backup. Exported manifests keep their relative paths pointing at the copied Race Files.
 

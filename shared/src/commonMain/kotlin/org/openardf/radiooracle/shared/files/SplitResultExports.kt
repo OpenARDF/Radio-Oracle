@@ -26,9 +26,8 @@ package org.openardf.radiooracle.shared.files
 
 import org.openardf.radiooracle.shared.event.resultCompetitorData
 import org.openardf.radiooracle.shared.domain.PunchStatus
+import org.openardf.radiooracle.shared.results.ResultPunchLabels
 import org.openardf.radiooracle.shared.results.prescribedVisitNumbers
-import org.openardf.radiooracle.shared.results.prescribedPunchLabel
-import org.openardf.radiooracle.shared.domain.RaceType
 import org.openardf.radiooracle.shared.domain.SIRecordType
 import org.openardf.radiooracle.shared.event.EventAliasPunch
 import org.openardf.radiooracle.shared.event.EventAwardDisplayMode
@@ -73,7 +72,9 @@ data class SplitResultLeg(
     val legSeconds: Long,
     val cumulativeSeconds: Long,
     val punchStatus: PunchStatus,
-    val legPlace: Int? = null
+    val legPlace: Int? = null,
+    val sprintLoop: String? = null,
+    val wrongLoop: Boolean = false
 ) {
     val key: SplitResultLegKey = SplitResultLegKey(
         fromType = from.type,
@@ -83,7 +84,7 @@ data class SplitResultLeg(
         fromVisit = from.visitNumber,
         toVisit = control.visitNumber
     )
-    val legTime: String = DurationFormatter.secondsToFormattedString(legSeconds, useMinutes = false)
+    val legTime: String = if (legSeconds < 0) "" else DurationFormatter.secondsToFormattedString(legSeconds, useMinutes = false)
     val cumulativeTime: String = DurationFormatter.secondsToFormattedString(cumulativeSeconds, useMinutes = false)
     val punchStatusText: String = punchStatus.splitReportLabel()
     val legPlaceText: String = legPlace?.toString().orEmpty()
@@ -102,7 +103,8 @@ data class SplitResultCompetitor(
     val runTimeText: String,
     val transmittersText: String,
     val splits: List<SplitResultLeg>,
-    val routeLength: ResultRouteLength? = null
+    val routeLength: ResultRouteLength? = null,
+    val score: org.openardf.radiooracle.shared.event.ScoreBreakdown? = null
 )
 
 data class SplitResultCategory(
@@ -120,8 +122,11 @@ data class SplitResultReport(
     val startDateTimeIso: String,
     val raceLevel: String,
     val publicationNotice: String?,
-    val categories: List<SplitResultCategory>
+    val categories: List<SplitResultCategory>,
+    // The same report drives HTML, CSV and PDF. Only organizer reports need identity columns.
+    val includePersonalIdentifiers: Boolean = true
 ) {
+    val hasScores = categories.any { category -> category.results.any { it.score != null } }
     val resultsById: Map<String, SplitResultCompetitor> = categories
         .flatMap(SplitResultCategory::results)
         .associateBy(SplitResultCompetitor::resultId)
@@ -144,14 +149,16 @@ object SplitResultExports {
             }
             .toMap()
         val controlsByCode = raceData.controls.associateBy { it.siCode }
-        val useControlLabels = raceData.race.raceType != RaceType.ORIENTEERING
+        val labels = raceData.categories.associate {
+            it.category.id to ResultPunchLabels(raceData, it, controlsByCode)
+        }
+        val unassigned = ResultPunchLabels(raceData, null, controlsByCode)
         val unrankedResults = EventResultDetails.from(raceData).mapNotNull { result ->
             val competitorData = competitorsByResultId[result.id] ?: return@mapNotNull null
             result to competitorData.toSplitResultCompetitor(
                 result = result,
-                controlsByCode = controlsByCode,
-                visitNumbers = raceData.prescribedVisitNumbers(result.categoryId, competitorData.readoutData?.punches.orEmpty()),
-                useControlLabels = useControlLabels
+                labels = labels[result.categoryId] ?: unassigned,
+                visitNumbers = raceData.prescribedVisitNumbers(result.categoryId, competitorData.readoutData?.punches.orEmpty())
             ).copy(routeLength = routeLengths[result.id])
         }
         val categoryKeys = unrankedResults
@@ -191,16 +198,18 @@ object SplitResultExports {
     fun hasRouteLengthColumns(report: SplitResultReport): Boolean =
         report.resultsById.values.any { it.routeLength != null }
 
-    fun csvColumns(hasRouteLengths: Boolean = false): List<String> =
+    fun csvColumns(hasRouteLengths: Boolean = false, includePersonalIdentifiers: Boolean = true, hasScores: Boolean = false): List<String> =
         listOf(
-            "Race", "Start", "Category", "Place", "Bib", "Competitor", "Club", "Person ID", "SI",
-            "Status", "Points", "Total Time", "Transmitters", "Split #", "From", "Control", "SI Code",
+            "Race", "Start", "Category", "Place", "Bib", "Competitor", "Club",
+            *if (includePersonalIdentifiers) arrayOf("Person ID", "SI") else emptyArray(),
+            "Status", "Points", *if (hasScores) arrayOf("Gross", "Penalty", "Net") else emptyArray(),
+            "Total Time", if (hasScores) "Punch order" else "Transmitters", "Split #", "From", "Control", "SI Code",
             "Punch Status", "Leg Time", "Leg Seconds", "Cumulative Time", "Cumulative Seconds", "Leg Place"
         ) +
             if (hasRouteLengths) listOf("Estimated effective route length (m)", "Analysis ideal effective length (m)", "Route comparison") else emptyList()
 
     fun csv(report: SplitResultReport): String = buildString {
-        appendCsvRow(*csvColumns(hasRouteLengthColumns(report)).toTypedArray())
+        appendCsvRow(*csvColumns(hasRouteLengthColumns(report), report.includePersonalIdentifiers, report.hasScores).toTypedArray())
         report.categories.forEach { category ->
             category.results.forEach { result ->
                 if (result.splits.isEmpty()) {
@@ -216,12 +225,12 @@ object SplitResultExports {
 
     private fun EventCompetitorData.toSplitResultCompetitor(
         result: EventResultDetails,
-        controlsByCode: Map<Int, org.openardf.radiooracle.shared.event.EventControl>,
-        visitNumbers: List<Int?>,
-        useControlLabels: Boolean
+        labels: ResultPunchLabels,
+        visitNumbers: List<Int?>
     ): SplitResultCompetitor {
         val competitor = competitorCategory.competitor
         val readout = requireNotNull(readoutData)
+        val splits = readout.punches.toSplitResultLegs(labels, visitNumbers)
         return SplitResultCompetitor(
             resultId = result.id,
             placeText = result.placeText.ifBlank { result.statusLabel },
@@ -232,17 +241,21 @@ object SplitResultExports {
             siNumber = (readout.result.siNumber?.takeIf { it > 0 } ?: competitor.siNumber)?.toString().orEmpty(),
             statusText = result.statusLabel,
             pointsText = result.pointsText,
+            score = readout.result.score,
             runTimeText = result.runTimeText,
-            transmittersText = result.punchCodesText,
-            splits = readout.punches.toSplitResultLegs(controlsByCode, useControlLabels, visitNumbers)
+            // Use the resolved visits in both the route summary and the detailed From/Control cells.
+            transmittersText = splits.filter { it.control.type == SplitResultPointType.CONTROL }
+                .joinToString(", ") { it.control.label },
+            splits = splits
         )
     }
 
     private fun List<EventAliasPunch>.toSplitResultLegs(
-        controlsByCode: Map<Int, org.openardf.radiooracle.shared.event.EventControl>,
-        useControlLabels: Boolean,
+        labels: ResultPunchLabels,
         visitNumbers: List<Int?>
     ): List<SplitResultLeg> {
+        val sprint = labels.sprint
+        val transition = labels.transitionIndex(this)
         var previous = SplitResultPoint(SplitResultPointType.START, "Start")
         var cumulativeSeconds = 0L
         val splits = mutableListOf<SplitResultLeg>()
@@ -251,7 +264,19 @@ object SplitResultExports {
                 SIRecordType.CHECK -> Unit
                 SIRecordType.START -> previous = SplitResultPoint(SplitResultPointType.START, "Start")
                 SIRecordType.CONTROL, SIRecordType.FINISH -> {
-                    val destination = aliasPunch.destinationPoint(controlsByCode, useControlLabels, visitNumbers.getOrNull(index))
+                    val code = aliasPunch.punch.siCode
+                    val spectator = index == transition
+                    val beacon = code == sprint?.finishBeacon?.siCode
+                    val loop = when {
+                        transition < 0 || aliasPunch.punch.punchType == SIRecordType.FINISH -> null
+                        spectator -> "Spectator"
+                        beacon -> "Beacon"
+                        index < transition -> "Slow"
+                        else -> "Fast"
+                    }
+                    val destination = aliasPunch.destinationPoint(
+                        labels, visitNumbers.getOrNull(index), spectator
+                    )
                     cumulativeSeconds += aliasPunch.punch.splitSeconds
                     splits += SplitResultLeg(
                         sequence = splits.size + 1,
@@ -259,7 +284,10 @@ object SplitResultExports {
                         control = destination,
                         legSeconds = aliasPunch.punch.splitSeconds,
                         cumulativeSeconds = cumulativeSeconds,
-                        punchStatus = aliasPunch.punch.punchStatus
+                        punchStatus = aliasPunch.punch.punchStatus,
+                        sprintLoop = loop,
+                        wrongLoop = (loop == "Slow" && sprint?.fastControls?.any { it.siCode == code } == true) ||
+                            (loop == "Fast" && sprint?.slowControls?.any { it.siCode == code } == true)
                     )
                     previous = destination
                 }
@@ -269,22 +297,12 @@ object SplitResultExports {
     }
 
     private fun EventAliasPunch.destinationPoint(
-        controlsByCode: Map<Int, org.openardf.radiooracle.shared.event.EventControl>,
-        useControlLabels: Boolean,
-        visitNumber: Int?
-    ): SplitResultPoint =
-        if (punch.punchType == SIRecordType.FINISH) {
-            SplitResultPoint(SplitResultPointType.FINISH, "Finish")
-        } else {
-            val label = if (useControlLabels) {
-                controlsByCode[punch.siCode]?.let { control ->
-                    control.publicLabel?.takeIf(String::isNotBlank) ?: control.label
-                } ?: alias?.name ?: punch.siCode.toString()
-            } else {
-                prescribedPunchLabel(visitNumber, punch.siCode)
-            }
-            SplitResultPoint(SplitResultPointType.CONTROL, label, punch.siCode, visitNumber)
-        }
+        labels: ResultPunchLabels, visitNumber: Int?, spectator: Boolean
+    ): SplitResultPoint {
+        if (punch.punchType == SIRecordType.FINISH) return SplitResultPoint(SplitResultPointType.FINISH, "Finish")
+        val label = labels.controlLabel(this, visitNumber, spectator)
+        return SplitResultPoint(SplitResultPointType.CONTROL, label, punch.siCode, visitNumber)
+    }
 
     private fun List<SplitResultCompetitor>.withDirectedLegPlaces(): List<SplitResultCompetitor> {
         data class SplitReference(val resultId: String, val splitIndex: Int)
@@ -323,7 +341,8 @@ object SplitResultExports {
     }
 
     private fun SplitResultLeg.isRankable(): Boolean =
-        punchStatus != PunchStatus.INVALID && punchStatus != PunchStatus.DUPLICATE
+        // Additional visits remain visible, but only verified legs can win a comparison.
+        punchStatus == PunchStatus.VALID && legSeconds >= 0
 
     private fun StringBuilder.appendResultCsvRow(
         report: SplitResultReport,
@@ -339,10 +358,10 @@ object SplitResultExports {
             result.bibNumber,
             result.name,
             result.club,
-            result.personId,
-            result.siNumber,
+            *if (report.includePersonalIdentifiers) arrayOf(result.personId, result.siNumber) else emptyArray(),
             result.statusText,
             result.pointsText,
+            *if (report.hasScores) arrayOf(result.score?.gross, result.score?.penalty, result.score?.net) else emptyArray(),
             result.runTimeText,
             result.transmittersText,
             split?.sequence,
@@ -351,7 +370,7 @@ object SplitResultExports {
             split?.control?.siCode,
             split?.punchStatusText,
             split?.legTime,
-            split?.legSeconds,
+            split?.legSeconds?.takeIf { it >= 0 },
             split?.cumulativeTime,
             split?.cumulativeSeconds,
             split?.legPlace,

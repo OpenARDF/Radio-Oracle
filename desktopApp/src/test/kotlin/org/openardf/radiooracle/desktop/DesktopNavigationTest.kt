@@ -1030,6 +1030,7 @@ class DesktopNavigationTest {
                 "Export KML/KMZ...",
                 "Export GPX...",
                 "Export IOF CourseData XML...",
+                "Preview Livelox Export...",
                 "Export Course Overlays..."
             ),
             controlItems.first { it.label == "Export" }.children.map { it.label }
@@ -1039,6 +1040,7 @@ class DesktopNavigationTest {
             listOf(
                 "Import",
                 "Export",
+                "Organizer Check-in...",
                 "Delete All Competitors..."
             ),
             competitorItems.map { it.label }
@@ -1051,6 +1053,7 @@ class DesktopNavigationTest {
                 "Import Competitors From Race File...",
                 "Import Spreadsheet...",
                 "Import EventReg Website...",
+                "Import Competitors from WordPress...",
                 "Import IOF EntryList XML..."
             ),
             competitorItems.first { it.label == "Import" }.children.map { it.label }
@@ -1076,6 +1079,11 @@ class DesktopNavigationTest {
             DesktopNavAction.ExportIofCourseDataXml,
             controlItems.first { it.label == "Export" }.children.first { it.label == "Export IOF CourseData XML..." }.action
         )
+        // The Livelox action lives beside course export so organizers can find it from Setup → Courses.
+        assertEquals(
+            DesktopNavAction.PreviewLiveloxExport,
+            controlItems.first { it.label == "Export" }.children.first { it.label == "Preview Livelox Export..." }.action
+        )
         assertEquals(
             DesktopNavAction.DeleteAllCategoryAssignedControls,
             categoryItems.first { it.label == "Delete All Control Assignments..." }.action
@@ -1097,6 +1105,11 @@ class DesktopNavigationTest {
         )
         assertEquals(DesktopNavAction.ImportEventRegCompetitors, competitorImportItems.first { it.label == "Import EventReg Website..." }.action)
         assertTrue(competitorImportItems.first { it.label == "Import EventReg Website..." }.requiresEventFile)
+        val wordpress = competitorImportItems.first { it.label == "Import Competitors from WordPress..." }
+        // Private access has its own action, outside the import and export groups.
+        assertEquals("OrganizerCheckIn", competitorItems.first { it.label == "Organizer Check-in..." }.action?.name)
+        assertEquals(DesktopNavAction.ImportWordPressCompetitors, wordpress.action)
+        assertTrue(wordpress.requiresEventFile)
         assertEquals(DesktopNavAction.ImportIofEntryListXml, competitorImportItems.first { it.label == "Import IOF EntryList XML..." }.action)
         assertEquals(DesktopNavAction.ExportCompetitorsCsv, competitorExportItems.first { it.label == "Export Competitors CSV..." }.action)
         assertEquals(DesktopNavAction.ExportIofEntryListXml, competitorExportItems.first { it.label == "Export IOF EntryList XML..." }.action)

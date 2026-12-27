@@ -29,6 +29,8 @@ import org.openardf.radiooracle.shared.event.EventAwardDisplayMode
 import org.openardf.radiooracle.shared.event.EventProjectFile
 import org.openardf.radiooracle.shared.files.SplitResultExports
 import org.openardf.radiooracle.shared.files.SplitResultPdfExports
+import org.openardf.radiooracle.shared.event.ProtectedCourseInfo
+import org.openardf.radiooracle.shared.event.resultCourses
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -40,10 +42,12 @@ object DesktopSplitResultReportPdf {
     fun exportPdf(
         path: Path,
         projectFile: EventProjectFile,
-        awardDisplayMode: EventAwardDisplayMode = EventAwardDisplayMode.FIRST_TO_THIRD
+        awardDisplayMode: EventAwardDisplayMode = EventAwardDisplayMode.FIRST_TO_THIRD,
+        courses: Map<String, ProtectedCourseInfo> = emptyMap()
     ) {
         path.parent?.let(Files::createDirectories)
         val report = SplitResultExports.model(projectFile.raceData.forResultExport(), awardDisplayMode, routeLengths = DesktopClassicRouteAnalysis.projection(projectFile))
-        Files.write(path, SplitResultPdfExports.pdf(report))
+        // This standalone export bypasses the website's course selection.
+        Files.write(path, SplitResultPdfExports.pdf(report, projectFile.raceData.resultCourses(courses)))
     }
 }

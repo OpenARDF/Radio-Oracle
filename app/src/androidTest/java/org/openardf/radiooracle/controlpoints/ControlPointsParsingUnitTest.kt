@@ -119,16 +119,16 @@ class ControlPointsParsingUnitTest {
                 appContext
             )
         }.message)
+    }
 
-        cpString = "33 33" //Same control point in a row
-        System.err.println(assertThrows(IllegalArgumentException::class.java) {
-            ControlPointsHelper.getControlPointsFromString(
-                cpString,
-                categoryId,
-                RaceType.ORIENTEERING,
-                appContext
-            )
-        }.message)
+    @Test
+    fun preservesRepeatedOrienteeringVisits() {
+        // A prescribed course numbers visits, even when the physical SI station is the same.
+        val visits = ControlPointsHelper.getControlPointsFromString(
+            "33 33", categoryId, RaceType.ORIENTEERING, appContext
+        )
+        assertEquals(listOf(33, 33), visits.map { it.siCode })
+        assertEquals(listOf(1, 2), visits.map { it.order })
     }
 
     @Test

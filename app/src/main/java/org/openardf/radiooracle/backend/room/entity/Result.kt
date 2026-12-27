@@ -74,6 +74,9 @@ data class Result(
     @ColumnInfo(name = "modified") var modified: Boolean,
     @ColumnInfo(name = "sent") var sent: Boolean,
     @ColumnInfo(name = "card_name") var cardName: String? = null,
+    // Persist the published position independently of the transient local place.
+    @ColumnInfo(name = "source_position") var sourcePosition: Int? = null,
+    @ColumnInfo(name = "score_details") var scoreDetails: String? = null,
 
 ) : Serializable, Comparable<Result> {
     @Ignore

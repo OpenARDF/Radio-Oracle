@@ -45,6 +45,8 @@ class PublicResultsArtifactVerificationTest {
                     val bytes = if (current) files.getValue(uri.path.removePrefix("/")) else "previous deployment".toByteArray()
                     CloudflarePagesHttpResponse(200, "", bytes)
                 } else when {
+                    uri.path.endsWith("/projects/fixture") ->
+                        api("""{"production_branch":"main","subdomain":"fixture.pages.dev","canonical_deployment":null}""")
                     uri.path.endsWith("upload-token") -> api("""{"jwt":"fixture-upload"}""")
                     uri.path.endsWith("check-missing") -> api("[]")
                     uri.path.endsWith("upsert-hashes") -> api("null")

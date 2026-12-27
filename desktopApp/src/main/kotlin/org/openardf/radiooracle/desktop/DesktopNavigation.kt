@@ -67,6 +67,8 @@ enum class DesktopNavAction {
     ImportIofEntryListXml,
     ExportIofEntryListXml,
     ImportEventRegCompetitors,
+    ImportWordPressCompetitors,
+    OrganizerCheckIn,
     ImportCompetitorsSpreadsheet,
     SaveEventFile,
     CloseEventFile,
@@ -92,6 +94,7 @@ enum class DesktopNavAction {
     ReceiveFileFromAndroid,
     ExportCategoriesCsv,
     ExportIofCourseDataXml,
+    PreviewLiveloxExport,
     ExportControlsCsv,
     ExportCourseKmlKmz,
     ExportCourseGpx,
@@ -427,6 +430,12 @@ object DesktopNavigation {
                                     DesktopNavAction.ExportIofCourseDataXml
                                 ),
                                 action(
+                                    "setup.controls.preview-livelox-export",
+                                    "Preview Livelox Export...",
+                                    workflow,
+                                    DesktopNavAction.PreviewLiveloxExport
+                                ),
+                                action(
                                     "setup.controls.export-course-overlays",
                                     "Export Course Overlays...",
                                     workflow,
@@ -536,6 +545,12 @@ object DesktopNavigation {
                                     DesktopNavAction.ImportEventRegCompetitors
                                 ),
                                 action(
+                                    "setup.competitors.import-wordpress",
+                                    "Import Competitors from WordPress...",
+                                    workflow,
+                                    DesktopNavAction.ImportWordPressCompetitors
+                                ),
+                                action(
                                     "setup.competitors.import-iof-entry-list",
                                     "Import IOF EntryList XML...",
                                     workflow,
@@ -563,6 +578,13 @@ object DesktopNavigation {
                                 )
                             ),
                             DesktopSection.CompetitorsImportExport
+                        ),
+                        // Keep private event logistics separate from competitor imports and exports.
+                        action(
+                            "setup.competitors.organizer",
+                            "Organizer Check-in...",
+                            workflow,
+                            DesktopNavAction.OrganizerCheckIn
                         ),
                         action(
                             "setup.competitors.delete-all",
@@ -1399,6 +1421,8 @@ object DesktopNavigation {
             "Use Export GPX to export control and route geometry as standard GPX. A password-locked ZIP is used only when the Race File is encrypted.",
         "setup.controls.import-iof-course-data" to
             "Use Import IOF CourseData XML to import one complete, schema-valid file containing all controls, courses, and category assignments for this race. A corrected re-import replaces the prior IOF course set after review.",
+        "setup.controls.preview-livelox-export" to
+            "Select classes and check their station locations on a georeferenced map before saving Livelox CourseData XML.",
         "setup.controls.export-iof-course-data" to
             "Use Export IOF CourseData XML to write schema-valid IOF CourseData from Radio-Oracle controls, courses, and course assignments.",
         "setup.controls.export-course-overlays" to
@@ -1431,6 +1455,8 @@ object DesktopNavigation {
             "Use Import Spreadsheet to review spreadsheet race mappings and synchronize competitor lists and categories into the current race or Race Series.",
         "setup.competitors.import-eventreg" to
             "Use Import EventReg Website to bring competitor data from EventReg exports into the current Race File.",
+        "setup.competitors.import-wordpress" to
+            "Review registrations from WordPress and add approved competitors to a Race File or Race Series.",
         "setup.competitors.import-iof-entry-list" to
             "Use Import IOF EntryList XML to import schema-valid IOF EntryList registrations as competitors.",
         "setup.competitors.export" to
@@ -1439,6 +1465,8 @@ object DesktopNavigation {
             "Use Export Competitors CSV to write the current competitor list for review, backup, or external editing.",
         "setup.competitors.export-iof-entry-list" to
             "Use Export IOF EntryList XML to write schema-valid IOF EntryList registrations from current competitors.",
+        "setup.competitors.organizer" to
+            "Search private WordPress contact, vehicle and map information with an organizer token. Manage the encrypted offline copy here.",
         "setup.competitors.delete-all" to
             "Use Delete All Competitors to remove every competitor while preserving downloaded readouts as unmatched records for review.",
         "setup.start-list" to

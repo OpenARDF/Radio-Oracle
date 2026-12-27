@@ -94,7 +94,7 @@ class AndroidPublicResultsPublishingServiceTest {
             publicationLookup = lookup
         )
 
-        val target = service.target(race.id, "https://openardf-results.pages.dev")
+        val target = service.target(race.id) { "https://openardf-results.pages.dev" }
 
         assertEquals(PUBLICATION.url, target.savedUrl)
         assertEquals(PUBLICATION.publishedAtIso, target.publishedAtIso)
@@ -120,7 +120,7 @@ class AndroidPublicResultsPublishingServiceTest {
             publicationLookup = lookup
         )
 
-        val target = service.target(race.id, "https://openardf-results.pages.dev")
+        val target = service.target(race.id) { "https://openardf-results.pages.dev" }
 
         assertEquals(PUBLICATION.url, target.savedUrl)
         assertEquals(PUBLICATION.url, processor.getRace(race.id)?.publicResultsUrl)
@@ -142,7 +142,7 @@ class AndroidPublicResultsPublishingServiceTest {
             }
         )
 
-        val target = service.target(race.id, "https://openardf-results.pages.dev")
+        val target = service.target(race.id) { "https://openardf-results.pages.dev" }
 
         assertEquals(PUBLICATION.url, target.savedUrl)
         assertTrue(target.canViewPublicResults)

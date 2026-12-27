@@ -173,6 +173,10 @@ android-iof-smoke serial="" schema_path="":
     JAVA_HOME="{{java_home}}" ./scripts/gradle-sequential.sh :app:assembleDebug
     ./scripts/android-iof-smoke.sh {{quote(serial)}} {{quote(schema_path)}}
 
+# Accept the plugin repository's tests/fixtures/events directory of anonymized XML pairs.
+cloudflare-reference-check fixtures:
+    RADIO_ORACLE_PLUGIN_FIXTURES="$(cd {{quote(fixtures)}} && pwd)" just gradle :shared:desktopTest --tests '*PublicResultsSupportTest' --rerun --warning-mode all
+
 iof-schema-check schema_path="":
     @schema={{quote(schema_path)}}; \
     if [ -z "$schema" ]; then \
@@ -333,6 +337,14 @@ course-workflow-check:
 
 event-category-remove event category flags="":
     JAVA_HOME="{{java_home}}" ./scripts/gradle-sequential.sh :desktopApp:desktopAutomation --args='remove-category "{{event}}" "{{category}}" {{flags}}'
+
+# Use a private token file outside the checkout. Only its path reaches Gradle.
+wordpress-lab token_file:
+    just gradle :desktopApp:test --rerun --tests '*DesktopWordPressImportTest.grayOwlThroughWordPress' -PwordpressLabToken={{quote(token_file)}}
+
+# Both files must be private and outside this checkout. Use only the isolated Gray Owl lab.
+wordpress-organizer-lab roster_file organizer_file:
+    just gradle :desktopApp:test --rerun --tests '*DesktopWordPressImportTest.grayOwlThroughWordPress' --tests '*DesktopOrganizerTest.grayOwlOrganizerThroughWordPress' -PwordpressLabToken={{quote(roster_file)}} -PwordpressOrganizerToken={{quote(organizer_file)}}
 
 desktop-check: compile test
 

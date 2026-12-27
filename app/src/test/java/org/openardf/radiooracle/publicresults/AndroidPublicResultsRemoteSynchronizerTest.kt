@@ -38,9 +38,38 @@ import org.junit.Test
 import org.openardf.radiooracle.backend.publicresults.AndroidCloudflarePagesSiteReader
 import org.openardf.radiooracle.backend.publicresults.AndroidPublicResultsRemoteSynchronizer
 import org.openardf.radiooracle.shared.publicresults.PublicResultsArtifactVerification
+import org.openardf.radiooracle.backend.publicresults.AndroidCloudflarePagesPublisher
+import org.openardf.radiooracle.backend.publicresults.AndroidCloudflarePagesPublishSettings
+import org.openardf.radiooracle.backend.publicresults.OkHttpCloudflarePagesTransport
+import org.openardf.radiooracle.shared.publicresults.CloudflarePagesHttpResponse
+import java.io.File
+import java.net.URI
 import java.nio.file.Files
 
 class AndroidPublicResultsRemoteSynchronizerTest {
+    // Run the app's real staging path. Only redirect public snapshot requests to the local HTTP fixture.
+    private fun synchronize(server: MockWebServer, target: File) {
+        val http = OkHttpCloudflarePagesTransport()
+        val publisher = AndroidCloudflarePagesPublisher { request ->
+            val uri = URI(request.url)
+            if (uri.host == "api.cloudflare.com") {
+                CloudflarePagesHttpResponse(200,
+                    """{"success":true,"result":{"production_branch":"main","subdomain":"fixture.pages.dev","canonical_deployment":{"id":"old","url":"https://old.fixture.pages.dev"}}}""")
+            } else {
+                assertEquals("old.fixture.pages.dev", uri.host)
+                assertNull(request.headers["Authorization"])
+                http.send(request.copy(url = server.url(uri.rawPath).toString()))
+            }
+        }
+        val settings = AndroidCloudflarePagesPublishSettings(projectName = "fixture", accountId = "test", apiToken = "token")
+        val stage = publisher.stageForPublish(target, settings)
+        try {
+            stage.candidate.promote()
+        } finally {
+            stage.candidate.discard()
+        }
+    }
+
     @Test
     fun findsPublishedSeriesByStablePublicationId() {
         val server = MockWebServer()
@@ -138,11 +167,7 @@ class AndroidPublicResultsRemoteSynchronizerTest {
         try {
             val target = cache.resolve("mirror")
 
-            AndroidPublicResultsRemoteSynchronizer().synchronize(
-                baseUrl = server.url("/").toString(),
-                targetDirectory = target,
-                cacheDirectory = cache
-            )
+            synchronize(server, target)
 
             assertEquals(homepage, target.resolve("index.html").readText())
             assertFalse(target.resolve("series/downloads/printable-results.html").exists())
@@ -196,7 +221,7 @@ class AndroidPublicResultsRemoteSynchronizerTest {
                 val marker = target.resolve("keep.txt").also { it.writeText("keep") }
 
                 val failure = runCatching {
-                    AndroidPublicResultsRemoteSynchronizer().synchronize(server.url("/").toString(), target, cache)
+                    synchronize(server, target)
                 }.exceptionOrNull()
 
                 assertTrue(failure is IllegalArgumentException)
@@ -210,6 +235,26 @@ class AndroidPublicResultsRemoteSynchronizerTest {
     }
 
     @Test
+    fun missingCatalogOnAnExistingDeploymentCannotEraseHistory() {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(404))
+        server.start()
+        val cache = Files.createTempDirectory("existing-deployment").toFile()
+        try {
+            val target = cache.resolve("mirror").also { it.mkdir() }
+            val marker = target.resolve("keep.txt").also { it.writeText("keep") }
+            val failure = runCatching {
+                synchronize(server, target)
+            }.exceptionOrNull()
+            assertTrue(failure is IllegalArgumentException)
+            assertEquals("keep", marker.readText())
+        } finally {
+            cache.deleteRecursively()
+            server.shutdown()
+        }
+    }
+
+    @Test
     fun rejectsMalformedRemoteCatalogWithoutReplacingLocalMirror() {
         val server = MockWebServer()
         server.enqueue(ok("""{"races":not-valid-json}"""))
@@ -217,14 +262,9 @@ class AndroidPublicResultsRemoteSynchronizerTest {
         try {
             val target = Files.createTempDirectory("android-results-target").toFile()
             val marker = target.resolve("keep.txt").also { it.writeText("keep") }
-            val cache = Files.createTempDirectory("android-results-cache").toFile()
 
             val failure = runCatching {
-                AndroidPublicResultsRemoteSynchronizer().synchronize(
-                    baseUrl = server.url("/").toString(),
-                    targetDirectory = target,
-                    cacheDirectory = cache
-                )
+                synchronize(server, target)
             }.exceptionOrNull()
 
             assertTrue(failure is IllegalArgumentException)

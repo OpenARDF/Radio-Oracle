@@ -32,6 +32,7 @@ import org.openardf.radiooracle.shared.domain.RaceType
 import org.openardf.radiooracle.shared.event.CompetitorCorridorRules
 import org.openardf.radiooracle.shared.event.EventControlDetails
 import org.openardf.radiooracle.shared.event.CategoryGender
+import org.openardf.radiooracle.shared.event.RegistrationLink
 import org.openardf.radiooracle.shared.event.StandardCategoryRules
 import org.openardf.radiooracle.shared.event.defaultScored
 import org.openardf.radiooracle.shared.event.toDisplayLabel
@@ -65,7 +66,9 @@ data class CompetitorCsvImportRow(
     val email: String = "",
     val cellPhone: String = "",
     val usaChampEligible: Boolean? = null,
-    val region2ChampEligible: Boolean? = null
+    val region2ChampEligible: Boolean? = null,
+    // Set only by a reviewed online import. CSV has no field for this private linkage.
+    val registrationLink: RegistrationLink? = null
 ) {
     @Deprecated("Use personId; this is the IOF Person/Id-compatible identity field.")
     val index: String

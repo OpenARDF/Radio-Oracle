@@ -107,6 +107,15 @@ class RaceEditDialogFragment : DialogFragment() {
 
         populateFields()
         setButtons()
+        // Foot Sprint uses the Orienteering race type and has no radio frequency.
+        fun showBand(type: RaceType) {
+            view.findViewById<View>(R.id.race_dialog_band_layout).visibility =
+                if (type == RaceType.ORIENTEERING) View.GONE else View.VISIBLE
+        }
+        showBand(race.raceType)
+        raceTypePicker.setOnItemClickListener { _, _, _, _ ->
+            showBand(dataProcessor.raceTypeStringToEnum(raceTypePicker.text.toString()))
+        }
         setPickers()
         val protectionButton = view.findViewById<Button>(R.id.race_dialog_protection)
         protectionButton.visibility = if (args.action == RaceEditActions.EDIT) View.VISIBLE else View.GONE

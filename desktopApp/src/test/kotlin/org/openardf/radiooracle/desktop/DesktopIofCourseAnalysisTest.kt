@@ -426,8 +426,10 @@ class DesktopIofCourseAnalysisTest {
         assertTrue(result.reports.all { it.routeMap == null && it.prescribed })
         assertEquals(2, DesktopCourseReportCsv.rows(result.project).size)
         val score = input.replace("<Control>45</Control>", "<Control>45</Control><Score>20</Score>")
-        val error = runCatching { IofXmlImports.courseData(score, original.raceData.race) }.exceptionOrNull()
-        assertTrue(error?.message.orEmpty().contains("Blue uses score-O"))
+        // Partial point lists can be imported for a scored ResultList. Local scoring requires
+        // the organizer to fill the missing values before accepting the category settings.
+        val valued = IofXmlImports.courseData(score, original.raceData.race).parsedData
+        assertTrue(valued.categories.all { it.category.scoreValues == mapOf(45 to 20) })
     }
 
     @Test fun pointToPointExportsUseEachCoursesVisitsAndStationCodes() {

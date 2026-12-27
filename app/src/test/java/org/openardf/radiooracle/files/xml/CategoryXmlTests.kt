@@ -35,6 +35,9 @@ import org.openardf.radiooracle.backend.files.constants.DataType
 import org.openardf.radiooracle.backend.files.processors.IofXmlProcessor
 import org.openardf.radiooracle.backend.room.ARDFRepository
 import org.openardf.radiooracle.backend.room.entity.Race
+import org.openardf.radiooracle.shared.event.CourseFormat
+import org.openardf.radiooracle.shared.event.ScoreRules
+import org.openardf.radiooracle.backend.shared.toRoomCategory
 import org.openardf.radiooracle.backend.shared.toEventCategory
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -125,6 +128,39 @@ class CategoryXmlTests {
         val failure = runCatching { importCourse("New", "lat='36.10' lng='-79.02'") }.exceptionOrNull()
         assertEquals(IllegalArgumentException::class.java, failure?.javaClass)
         assertEquals(saved, processor.getCategoryDataForRace(race.id))
+    }
+
+    @Test
+    fun importedScoreSettingsSurviveEditingAndReopeningTheRoomCategory() = runTest {
+        val context = RuntimeEnvironment.getApplication()
+        ARDFRepository.initialize(context)
+        DataProcessor.initialize(context)
+        val processor = DataProcessor.get()
+        val race = Race().copy(raceType = RaceType.ORIENTEERING)
+        processor.createRace(race)
+        val xml = """<CourseData iofVersion="3.0"><Event><Name>Test</Name></Event><RaceCourseData>
+            <Course><Name>Score</Name><CourseControl><Control>45</Control><Score>10</Score></CourseControl></Course>
+            </RaceCourseData></CourseData>"""
+        processor.saveDataImportWrapper(IofXmlProcessor.importCategories(xml.byteInputStream(), race, context))
+        val stored = processor.getCategoryDataForRace(race.id).single()
+        val course = stored.category.toEventCategory()
+        assertEquals(CourseFormat.SCORE_O, course.format)
+        val edit = course.copy(scoreRules = ScoreRules(1800, 5), scoreValues = mapOf(45 to 15)).toRoomCategory()
+        processor.createOrUpdateCategory(stored.category.copy(scoreRules = edit.scoreRules, scoreValues = edit.scoreValues),
+            null, manualEdit = true)
+        val saved = processor.getCategoryDataForRace(race.id).single()
+        assertEquals(stored.controlPoints, saved.controlPoints)
+        assertEquals(ScoreRules(1800, 5), saved.category.toEventCategory().scoreRules)
+        assertEquals(mapOf(45 to 15), saved.category.toEventCategory().scoreValues)
+
+        val setup = ARDFRepository.get().raceSetup
+        val before = setup.stationCatalog(race.id)
+        val station = before.raceData.controls.single { it.siCode == 45 }
+        setup.applyStationCode(setup.reviewStationCode(before, station.id, 46, null))
+        val reopened = processor.getCategoryDataForRace(race.id).single()
+        assertEquals(46, reopened.controlPoints.single().siCode)
+        assertEquals(mapOf(46 to 15), reopened.category.toEventCategory().scoreValues)
+        assertEquals(ScoreRules(1800, 5), reopened.category.toEventCategory().scoreRules)
     }
 
     @Test
