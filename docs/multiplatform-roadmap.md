@@ -288,6 +288,17 @@ director a direct link to the list.
   to enter and validate the number locally, add without a number where
   permitted, or **Leave for later**. Explain how to resolve any issue that
   blocks approval. Show a pending payment separately.
+- Make choosing fields and approving a correction visibly distinct. Show
+  the race and registrant together, compare current and proposed values,
+  and spell out what clearing a field means, such as **Remove club**.
+  Beside the selected fields, show **Awaiting approval** and a button
+  such as **Approve club removal for Orienteering**. Explain which local
+  values will be kept. Offer **Keep local values** and **Leave for later**
+  as separate decisions.
+- On approval, show **Ready to apply** and update the count immediately.
+  Explain that **Apply** saves the approved changes to the Race Files.
+  If the director changes the field selection, return that entry to
+  **Awaiting approval** and explain why the count changed.
 - Reuse the shared import rules. Preview additions and corrections separately
   before **Apply**. **Cancel** leaves the roster unchanged. Keep deferred
   entries visible on reopening and refresh, with the same access checks as
@@ -297,6 +308,11 @@ director a direct link to the list.
   (3 in 80m, 3 in Sprint and 7 in Orienteering). Pine Owl's two issues count
   once per race. Approving only Aster Owl should preview one new entry.
   Cancel and reopen to verify that all 13 remain available for review.
+- In **Before refresh**, with Daisy included and Birch linked, selecting
+  Fern's club change alone must leave the preview at one addition and one
+  reviewed entry. Approving it for Orienteering raises the reviewed count
+  to two. Approving it for 80m and Sprint raises it to four. Preserve
+  Fern's local surname and SI card 654321 in all three races.
 
 ### Google Play production readiness
 
