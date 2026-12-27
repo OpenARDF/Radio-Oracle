@@ -27,6 +27,7 @@ package org.openardf.radiooracle.desktop
 import org.openardf.radiooracle.shared.event.resultCompetitorData
 import org.openardf.radiooracle.shared.event.registrations
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -110,6 +111,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -12765,7 +12768,7 @@ private fun RadioOManagerDesktopApp(
                             WorkflowBar(
                                 selectedWorkflow = navState.workflow,
                                 navigationReadiness = navigationReadiness,
-                                bypassedDisabledNavigation = activeBypassedDisabledNavigation,
+                                bypassedWorkflow = activeBypassedDisabledNavigation?.workflow,
                                 onWorkflowSelected = { workflow, bypassedDisabled ->
                                     requestNavigation(DesktopPendingNavigation.Workflow(workflow, bypassedDisabled))
                                 }
@@ -13495,12 +13498,12 @@ private fun navigationItemButtonColors(
     }
 
 @Composable
-private fun workflowButtonColors(workflow: DesktopWorkflow, isBypassedDisabled: Boolean) =
+private fun workflowButtonColors(workflow: DesktopWorkflow, isSelected: Boolean, isBypassedDisabled: Boolean) =
     ButtonDefaults.buttonColors(
-        backgroundColor = if (workflow == DesktopWorkflow.Series) {
-            DesktopPalette.SeriesNavigation
-        } else {
-            DesktopPalette.PrimaryVariant
+        backgroundColor = when {
+            workflow == DesktopWorkflow.Series -> DesktopPalette.SeriesNavigation
+            isSelected -> DesktopPalette.Primary
+            else -> DesktopPalette.PrimaryVariant
         },
         contentColor = if (workflow == DesktopWorkflow.Series) {
             DesktopPalette.Black
@@ -13784,10 +13787,10 @@ internal fun CourseAnalysisNavigationActions(
 
 /** Keeps the primary workflow groups visible as the desktop return-to-top path. */
 @Composable
-private fun WorkflowBar(
+internal fun WorkflowBar(
     selectedWorkflow: DesktopWorkflow,
     navigationReadiness: DesktopNavigationReadiness,
-    bypassedDisabledNavigation: BypassedDisabledNavigation?,
+    bypassedWorkflow: DesktopWorkflow?,
     onWorkflowSelected: (DesktopWorkflow, Boolean) -> Unit
 ) {
     Row(
@@ -13803,7 +13806,7 @@ private fun WorkflowBar(
             val isSelected = workflow == selectedWorkflow
             val isEnabled = DesktopNavigation.isWorkflowEnabled(workflow, navigationReadiness)
             val canLongClickOverride = DesktopNavigation.canLongClickOverrideDisabledWorkflow(workflow, navigationReadiness)
-            val isBypassedDisabled = bypassedDisabledNavigation?.workflow == workflow
+            val isBypassedDisabled = bypassedWorkflow == workflow
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
@@ -13819,11 +13822,16 @@ private fun WorkflowBar(
                         modifier = Modifier
                             .fillMaxWidth()
                             .fillMaxHeight()
+                            .semantics { selected = isSelected }
                             .border(
                                 width = if (isSelected) 2.dp else 1.dp,
-                                color = if (isSelected) DesktopPalette.Black else DesktopPalette.LightGrey
+                                color = if (isSelected) DesktopPalette.PrimaryVariant else DesktopPalette.LightGrey,
+                                shape = MaterialTheme.shapes.small
                             ),
-                        colors = workflowButtonColors(workflow, isBypassedDisabled),
+                        // The dark outer 2 dp keep the 4 dp white frame visible against the pale bar
+                        // without changing button bounds or moving the two-line race label.
+                        border = if (isSelected) BorderStroke(6.dp, DesktopPalette.White) else null,
+                        colors = workflowButtonColors(workflow, isSelected, isBypassedDisabled),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
                     ) {
                         Text(
