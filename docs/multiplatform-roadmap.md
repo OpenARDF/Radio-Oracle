@@ -1319,8 +1319,8 @@ and keep Ecwid credentials off race-day devices.
    registration API use the same event permissions. Members can check
    names and short event IDs before pairing. A member with no available
    event cannot pair. Each new token identifies the desktop menu to use.
-7. **Next plugin revision · Simplify event setup.** Address two findings
-   from the [Gray Owl director trial](gray-owl-director-trial.md).
+7. **Next plugin revision · Simplify event setup.** Apply feedback from
+   the [Gray Owl director trial](gray-owl-director-trial.md).
    - **Explain each field where it appears.** Add a short explanation
      beneath each setup field covering what to enter, how Radio-Oracle
      uses it and when it can be left blank. Use an example from the store
@@ -1335,9 +1335,23 @@ and keep Ecwid credentials off race-day devices.
      under a collapsed **Review or customize store mappings** section.
      Event overrides must leave the default unchanged. Changing the default
      must leave saved events intact.
+   - **Make equipment rentals configurable.** Let the webmaster use
+     **+ Add equipment** to name an item such as a bicycle or canoe, select
+     its store field, map the answers for requesting and declining a rental,
+     and choose whether to show it to organizers. Support checkboxes that
+     omit a negative answer. Flag unfamiliar answers for review. Inherit
+     equipment definitions from the store and let each event enable,
+     disable or add items. Keep the existing SI card and receiver mappings
+     working, including SI card checks for timing and scoring.
+   - Show authorized organizers each participant's requests and a total
+     for each equipment type in WordPress and Radio-Oracle check-in. Count
+     each request once even if the person enters several races. Keep
+     custom rentals out of scoring, public results and ordinary rosters.
    - Verify with a second Gray Owl draft that the common fields appear
      without **Apply to draft** and that overriding one field leaves both
-     the original event and the store default unchanged.
+     the original event and the store default unchanged. In a test fixture,
+     give one three-race entrant a bicycle rental. Expect one bicycle,
+     two SI cards and two receivers in the organizer totals.
 
 #### Radio-Oracle Client Milestones
 
