@@ -273,6 +273,31 @@ without counting rows by hand.
   Sprint and **11** for Orienteering. Check that each race in the untouched
   Championship series shows **0**.
 
+### Registrations Requiring Review
+
+In the next Radio-Oracle release, add **Registrations requiring review**
+to **Setup → Competitors** and the WordPress import window. After **Apply**,
+show how many people and race entries still need attention and give the
+director a direct link to the list.
+
+- Group entries by registrant and show the affected races. Let the director
+  filter by race or reason. Separate problems such as a missing SI number
+  from routine Championship approvals. Keep unchanged imports out of the list.
+- Give each entry a **Review** button. Show what needs attention, what the
+  director can do and what will happen next. For a missing SI number, offer
+  to enter and validate the number locally, add without a number where
+  permitted, or **Leave for later**. Explain how to resolve any issue that
+  blocks approval. Show a pending payment separately.
+- Reuse the shared import rules. Preview additions and corrections separately
+  before **Apply**. **Cancel** leaves the roster unchanged. Keep deferred
+  entries visible on reopening and refresh, with the same access checks as
+  the import. Never write these decisions back to the store.
+- In the [Gray Owl trial](gray-owl-director-trial.md), verify that after the
+  19 Practice additions the list shows **7 registrants · 13 race entries**
+  (3 in 80m, 3 in Sprint and 7 in Orienteering). Pine Owl's two issues count
+  once per race. Approving only Aster Owl should preview one new entry.
+  Cancel and reopen to verify that all 13 remain available for review.
+
 ### Google Play production readiness
 
 Complete these items before applying for production access for `org.openardf.radiooracle`.
@@ -1439,9 +1464,10 @@ In the next Radio-Oracle revision, apply the
 [plain-English guidance](#plain-english-throughout-both-products) to the
 whole app. For example, explain the effect of **Apply** using the current
 race level and counts. The Gray Owl Practice example would read “Choose
-**Apply** to add 19 race entries. The other 13 need your review.” For a
-Championship, tell the operator “Select each competitor you want to add,
-then choose **Apply**.”
+**Apply** to add 19 race entries. The other 13 need your review.” Link
+that count to [Registrations requiring review](#registrations-requiring-review).
+For a Championship, tell the operator “Select each competitor you want to
+add, then choose **Apply**.”
 
 1. **Desktop import, verified in the Gray Owl lab.** Use the
    [desktop import guide](wordpress-registration.md) to connect with an
