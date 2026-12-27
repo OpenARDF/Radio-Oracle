@@ -1347,6 +1347,23 @@ and keep Ecwid credentials off race-day devices.
      under a collapsed **Review or customize store mappings** section.
      Event overrides must leave the default unchanged. Changing the default
      must leave saved events intact.
+   - **Validate mappings** before registration opens. In **Event setup**,
+     compare inherited and edited mappings with each selected Ecwid
+     product's current field labels and available answers, including choices
+     nobody has selected. Use [Get product](https://docs.ecwid.com/api-reference/rest-api/products/get-product)
+     through WordPress with the additional read-only `read_catalog` permission.
+     - Show exact matches, possible wording changes, missing fields or
+       answers, and new unmapped options beside the affected rules. Show
+       the saved wording alongside suggested replacements. Let the webmaster
+       accept a suggestion or choose another match, then preview and save
+       the draft. Never silently replace a mapping.
+     - Keep checking incoming orders for later changes. Distinguish a field
+       missing from the product from one absent in orders so far. If catalog
+       access is unavailable, explain that only orders were checked and
+       keep **Find fields in orders** available.
+     - Test a cloned Gray Owl product with no orders. Rename one rental
+       answer, remove a field and add a new choice. Verify that all three
+       changes are flagged and that the original event stays unchanged.
    - **Make equipment rentals configurable.** Let the webmaster use
      **+ Add equipment** to name an item such as a bicycle or canoe, select
      its store field, map the answers for requesting and declining a rental,
