@@ -231,6 +231,26 @@ These are deliberate limits in the current app, not necessarily defects.
 
 ## Near-Term Roadmap
 
+### Plain English Throughout Both Products
+
+In the next revision of each product, add plain-English explanations to
+every section of the **Radio-Oracle Registration** WordPress plugin and the
+**Radio-Oracle** desktop and Android apps. Put each explanation where people
+make the decision.
+
+- Begin each section with what it helps the user accomplish. For each field
+  or choice, explain what to enter or select, when it can be left empty and
+  how the software will use it. Define unfamiliar terms in everyday words.
+- Explain what happens next in the user's own terms. Show the effect of a
+  rule using the current selections. Before a change, say what will be saved,
+  who can see it and whether the user can undo it, as applicable.
+- Write prompts, warnings and errors in the same language. Say what happened,
+  what is still safe and how to proceed. Use the exact names of controls
+  people can select. Keep the operator guides consistent with the screens.
+- Check each section with someone unfamiliar with it. They should be able
+  to predict the outcome of an action and resolve a warning from the text
+  on the screen alone.
+
 ### Google Play production readiness
 
 Complete these items before applying for production access for `org.openardf.radiooracle`.
@@ -1321,6 +1341,12 @@ and keep Ecwid credentials off race-day devices.
    event cannot pair. Each new token identifies the desktop menu to use.
 7. **Next plugin revision · Simplify event setup.** Apply feedback from
    the [Gray Owl director trial](gray-owl-director-trial.md).
+   - **Translate choices** should explain each rule in
+     [plain English](#plain-english-throughout-both-products) as the
+     webmaster edits it. For example, “When someone chooses **Tan~Expert**
+     under **Orienteering**, the plugin lists them for the **Orienteering**
+     race and records **Tan** as their requested course.” Verify that
+     changing **Course override** changes the explanation before saving.
    - **Explain each field where it appears.** Add a short explanation
      beneath each setup field covering what to enter, how Radio-Oracle
      uses it and when it can be left empty. Use an example from the store
@@ -1383,6 +1409,14 @@ and keep Ecwid credentials off race-day devices.
      two SI cards and two receivers in the organizer totals.
 
 #### Radio-Oracle Client Milestones
+
+In the next Radio-Oracle revision, apply the
+[plain-English guidance](#plain-english-throughout-both-products) to the
+whole app. For example, explain the effect of **Apply** using the current
+race level and counts. The Gray Owl Practice example would read “Choose
+**Apply** to add 19 race entries. The other 13 need your review.” For a
+Championship, tell the operator “Select each competitor you want to add,
+then choose **Apply**.”
 
 1. **Desktop import, verified in the Gray Owl lab.** Use the
    [desktop import guide](wordpress-registration.md) to connect with an
