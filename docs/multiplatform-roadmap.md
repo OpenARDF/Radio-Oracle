@@ -314,6 +314,29 @@ director a direct link to the list.
   to two. Approving it for 80m and Sprint raises it to four. Preserve
   Fern's local surname and SI card 654321 in all three races.
 
+### Print All Check-In Information
+
+In the next Radio-Oracle release, add **Print all check-in information** to
+[Organizer Check-in](wordpress-registration.md#organizer-check-in). Give the
+check-in team a complete paper list for the event, even when a search is
+active, a single person is expanded or the selected race has fewer entrants.
+
+- Preview every registrant with all available check-in fields, including
+  name, race links, SI number or rental status, other equipment requests,
+  email, phone, vehicle description, plate, make, model, extra maps and
+  notes. Keep people on a shared order distinct and count shared maps once.
+- Include the event name, last refresh time, participant and order totals,
+  page numbers and a check-in box per person. Repeat headings and wrap long
+  notes so no details are cut off. Confirm printing from the preview.
+- Require an unlocked, authorized Organizer session, including when using
+  an unexpired offline copy. Label every page **Private registrant information**
+  and remind organizers to secure and dispose of copies after the event.
+  Keep credentials out of the report and close the preview on lock or expiry.
+- Test with 80m selected and the search limited to Aster Owl in the
+  [Gray Owl trial](gray-owl-director-trial.md). Verify all **18 participants
+  across 17 orders** appear, including separate entries for Aster and Birch.
+  Verify that roster-only access cannot preview or print the report.
+
 ### Google Play production readiness
 
 Complete these items before applying for production access for `org.openardf.radiooracle`.
@@ -1624,9 +1647,10 @@ testing only. It is separate from the club's production store.
   immediate purge. WordPress denial clears the matching copy. Offline
   revocation takes effect on the next online check or local expiration.
 - Keep logistics independent of race eligibility, scoring and results.
-  Exclude them from routine rosters, public results, printouts, exports,
-  transferable race archives, diagnostics and logs. At event end, purge
-  each device and revoke the organizer token in WordPress.
+  Limit printing to the [organizer check-in report](#print-all-check-in-information).
+  Exclude private registrant information from routine rosters, public results,
+  other printouts, exports, transferable race archives, diagnostics and logs.
+  At event end, purge each device and revoke the organizer token in WordPress.
 
 #### Registration Mapping And Refresh
 
