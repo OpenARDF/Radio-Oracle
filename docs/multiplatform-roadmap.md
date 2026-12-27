@@ -247,6 +247,11 @@ make the decision.
 - Write prompts, warnings and errors in the same language. Say what happened,
   what is still safe and how to proceed. Use the exact names of controls
   people can select. Keep the operator guides consistent with the screens.
+- Use **Private registrant information** in both products and their guides
+  for information about entrants, such as phone numbers and vehicle details.
+  **Organizer** names the access level. Label that choice **Organizer
+  (includes private registrant information)** and explain that **Roster**
+  access excludes these fields.
 - Check each section with someone unfamiliar with it. They should be able
   to predict the outcome of an action and resolve a warning from the text
   on the screen alone.
@@ -1355,10 +1360,10 @@ and keep Ecwid credentials off race-day devices.
      where helpful. For **Participant name**, explain that the store's
      `Name` field identifies the entrant. One purchaser may register
      several people.
-   - **Use consistent wording for missing information.** Under **Organizer
-     only**, display “These are optional participant details. Only WordPress
-     administrators and authorized event organizers can view them. Leave
-     unused fields empty.”
+   - **Use consistent wording for missing information.** Under **Private
+     registrant information**, display “These are optional participant
+     details. Only WordPress administrators and authorized event organizers
+     can view them. Leave unused fields empty.”
      - **Empty (Unused)** is the light-gray placeholder for a mapping with
        no store field selected. Hide it when the webmaster enters a label.
        Never save the placeholder as a field name.
@@ -1369,10 +1374,11 @@ and keep Ecwid credentials off race-day devices.
        and whether anyone used the option.
    - **Set common mappings once per store.** Let the webmaster designate a
      saved mapping as the store default. **New event** should automatically
-     copy participant, club, category, equipment rental and organizer field
-     mappings, including rental answers. Keep the event name, product IDs,
-     dates, races and courses specific to each event. Put inherited settings
-     under a collapsed **Review or customize store mappings** section.
+     copy mappings for participants, clubs, categories, private registrant
+     information and equipment rentals, including rental answers. Keep the
+     event name, product IDs, dates, races and courses specific to each event.
+     Put inherited settings under a collapsed **Review or customize store
+     mappings** section.
      Event overrides must leave the default unchanged. Changing the default
      must leave saved events intact.
    - **Validate mappings** before registration opens. In **Event setup**,
@@ -1544,15 +1550,16 @@ testing only. It is separate from the club's production store.
   the operating system's secure storage. Keep credentials out of Race Files,
   Race Series archives, logs, and diagnostics.
 
-#### Organizer Information
+#### Private Registrant Information
 
 - Let the webmaster map optional participant email, phone, vehicle plate,
   make, model, extra maps and comments in the plugin. Preserve free text
   as entered and distinguish a missing map count from zero. Keep these
   fields in a separate event-scoped response keyed by registration ID.
   Existing device tokens must not acquire organizer access on upgrade.
-- Desktop shows private details one person at a time. Group by order before
-  totaling extra maps. Confirm shared quantities and conflicting answers.
+- Desktop shows private registrant information for one person at a time.
+  Group by order before totaling extra maps. Confirm shared quantities and
+  conflicting answers.
   Keep private access independent from roster polling. The optional local
   copy requires the organizer token, expires within 24 hours and supports
   immediate purge. WordPress denial clears the matching copy. Offline
@@ -1654,10 +1661,10 @@ to every preview, permission and recovery step.
   Give a WordPress member, including a Subscriber, **Event Director**
   permission once, with optional expiration. The director pairs each device
   once. Allow roster import for events the director creates or is assigned.
-  Require separate approval for private details. Keep existing Roster and
-  Organizer credentials read-only. Check the director's permission on every
-  change to an event, its posts and its products. Block changes to unrelated
-  items, deletion and access administration.
+  Require separate approval for private registrant information. Keep existing
+  Roster and Organizer credentials read-only. Check the director's permission
+  on every change to an event, its posts and its products. Block changes to
+  unrelated items, deletion and access administration.
   Record who changed what and save linked IDs so a failed step can be
   retried without creating duplicates or overwriting someone else's edits.
 - **Phase B · Draft the announcement.** Fill in a WordPress draft from the club
@@ -1690,7 +1697,7 @@ to every preview, permission and recovery step.
   and the IOF XML Results display where available. Preview standings, splits
   and an editable event report in the club's results section. Publish on
   confirmation and apply corrections to the same post. Exclude private
-  organizer details, credentials and Race Files.
+  registrant information, credentials and Race Files.
 - **Phase F · Copy a previous event.** Offer a previous event alongside club
   defaults and an existing store item. Copy the announcement layout, fees,
   questions, rentals, mappings and results layout. Confirm new dates,
