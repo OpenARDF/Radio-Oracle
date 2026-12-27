@@ -1319,6 +1319,25 @@ and keep Ecwid credentials off race-day devices.
    registration API use the same event permissions. Members can check
    names and short event IDs before pairing. A member with no available
    event cannot pair. Each new token identifies the desktop menu to use.
+7. **Next plugin revision · Simplify event setup.** Address two findings
+   from the [Gray Owl director trial](gray-owl-director-trial.md).
+   - **Explain each field where it appears.** Add a short explanation
+     beneath each setup field covering what to enter, how Radio-Oracle
+     uses it and when it can be left blank. Use an example from the store
+     where helpful. For **Participant name**, explain that the store's
+     `Name` field identifies the entrant. One purchaser may register
+     several people.
+   - **Set common mappings once per store.** Let the webmaster designate a
+     saved mapping as the store default. **New event** should automatically
+     copy participant, club, category, equipment rental and organizer field
+     mappings, including rental answers. Keep the event name, product IDs,
+     dates, races and courses specific to each event. Put inherited settings
+     under a collapsed **Review or customize store mappings** section.
+     Event overrides must leave the default unchanged. Changing the default
+     must leave saved events intact.
+   - Verify with a second Gray Owl draft that the common fields appear
+     without **Apply to draft** and that overriding one field leaves both
+     the original event and the store default unchanged.
 
 #### Radio-Oracle Client Milestones
 
