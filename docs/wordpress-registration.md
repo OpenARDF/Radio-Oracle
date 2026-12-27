@@ -4,9 +4,12 @@ Use the desktop app to add registrations and review changes in an existing
 Race File or Race Series. The [Radio-Oracle Registration plugin](https://github.com/OpenARDF/Radio-Oracle-Registration)
 handles the store connection and translates the club's field names.
 
+For a practice run with fictional registrations, follow the
+[Gray Owl director trial](gray-owl-director-trial.md).
+
 ## Authorize a director
 
-In the WordPress registration plugin (evaluation build 0.3.1b), open
+In the WordPress registration plugin (evaluation build 0.3.1c), open
 **Radio-Oracle → Authorized Users** as the site administrator. Select an
 existing member and choose **Review access**. New members start with no
 access. Their regular WordPress roles stay unchanged.
@@ -30,7 +33,9 @@ access. Their regular WordPress roles stay unchanged.
 1. Open the Race File or a member of the series. Prepare controls and
    categories first so the Competitors menu is enabled. Save any series edits.
 2. Sign in to WordPress with your own account. Open **Connect Radio-Oracle**,
-   name the computer, choose **Roster** if prompted and select **Pair device**.
+   check **Available events**, name the computer, choose **Roster** if prompted
+   and select **Pair device**. If the event is missing, ask the administrator
+   to check the mapping, dates and assignment.
    Copy the events URL. Expand **Show token to copy** and copy the token
    before leaving the page. Keep it private and close the disclosure.
    For a temporary volunteer, the administrator can still issue a 30-day
@@ -39,7 +44,9 @@ access. Their regular WordPress roles stay unchanged.
    from WordPress...**. Paste the events URL and token into their separate
    fields. Use HTTPS. The isolated lab also accepts HTTP on the loopback address.
 4. Select **Test connection**. If **Choose WordPress event** appears, pick
-   the right event and repeat the test. Check the name. **Retrieve registrations**
+   the right event. Use the short ID to distinguish similar names.
+   The action continues automatically. Testing checks the event without
+   fetching participants. **Retrieve registrations**
    reads the complete roster, including the totals for that same snapshot.
    Either action can save the connection if you check **Remember this
    connection in the OS keyring** first. Radio-Oracle never needs your
@@ -141,7 +148,7 @@ attendance, decide eligibility or edit competitors.
    that temporary token affects only the previous temporary organizer.
 2. In Radio-Oracle, choose **Setup → Competitors → Organizer Check-in...**.
    Enter the URL first, then the token. Choose **Load check-in**. If
-   prompted, choose an event and select **Load check-in** again. The
+   prompted, choose an event to continue loading check-in. The
    ordinary roster token cannot authorize this view. Radio-Oracle keeps
    the organizer token in memory only.
 3. Verify the event name and last refresh. Search by name, SI number,
@@ -208,13 +215,14 @@ for `LAB301` and verify Aster Owl. Birch Owl shares that order.
 
 The test verifies two independent reads and uses a third live read to
 refresh a simulated earlier roster. It advances the polling timer in the
-test. No order changes are needed. It writes four `.roseries` files under
+test. No order changes are needed. It writes five `.roseries` files under
 `desktopApp/build/reports/wordpress-lab/`. Use copies for evaluation.
 
-- **Prepared** and **Imported** show the original import and offline reopen.
-  With no individual approvals, Practice includes 4 Classic, 4 Sprint and
-  11 foot entries. The other 13 race entries require review. The same
-  registrations in championship races add zero without approval.
+- **Prepared** starts empty. With no individual approvals, Practice includes
+  4 Classic, 4 Sprint and 11 foot entries. The other 13 require review.
+- **Championship** starts empty at National level. The same registrations
+  add zero without approval.
+- **Imported** holds all 32 race entries after review. Reopen it offline.
 - **Before refresh** has 31 race entries. Daisy is absent, Birch has an
   earlier line ID and Fern has an old club, a local surname and SI card 654321.
 - **After refresh** has 32 entries. Practice automatically includes Daisy
@@ -223,8 +231,8 @@ test. No order changes are needed. It writes four `.roseries` files under
   and card in all three races. A repeat review proposes no changes.
 
 The lab uses a placeholder control, an Open category and fictional gender
-assignments. The prepared foot race allows roster testing while desktop
-creation of a new foot race remains unavailable. Additional in-memory cases
+assignments. The prepared foot race tests traditional orienteering alongside
+the two radio races. Additional in-memory cases
 cover a cancelled order, a partial refund, a missing participant and a
 dropped Sprint selection.
 

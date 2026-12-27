@@ -161,7 +161,8 @@ private fun OrganizerSignIn(desk: OrganizerDesk) {
     OutlinedTextField(desk.token, { desk.choice.reset(); desk.token = it; desk.message = "" },
         Modifier.fillMaxWidth().testTag("organizer-token"), enabled = !desk.busy, singleLine = true,
         visualTransformation = PasswordVisualTransformation(), label = { Text("Organizer token") })
-    desk.choice.Picker(!desk.busy)
+    // Only the online request opens a picker. Offline reads never contact WordPress.
+    desk.choice.Picker(!desk.busy) { desk.load(offlineOnly = false) }
     Text("The token stays in this session. To open a saved copy offline, enter just the same organizer token.")
     Text("Offline access lasts up to 24 hours and ends sooner if your grant expires.")
 }

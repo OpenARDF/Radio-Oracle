@@ -178,7 +178,7 @@ class DesktopWordPressImportTest {
         val work = series(root)
         val repeat = client.load()
         assertEquals(roster, repeat.copy(retrievedAt = roster.retrievedAt))
-        checkPracticeAndChampionshipImports(work, roster)
+        val formal = checkPracticeAndChampionshipImports(work, roster)
         val result = work.apply(roster, approve(roster)) {}
         assertEquals(3, result.size)
         // Reopen without making further network calls. Check each association against the
@@ -220,9 +220,9 @@ class DesktopWordPressImportTest {
         // Leave local evaluation files only for this explicitly selected fictional fixture.
         val reports = Files.createDirectories(Path.of("build/reports/wordpress-lab"))
         val output = Files.createTempDirectory(reports, "gray-owl-")
-        val manifest = DesktopEventSeriesFiles.read(requireNotNull(work.manifest)).copy(name = "Gray Owl registration lab")
-        for ((label, targets) in listOf("Prepared" to work.targets, "Imported" to offline) + refresh) {
-            val archive = EventSeriesArchive(manifest, targets.associate { it.targetId to it.projectFile })
+        val manifest = DesktopEventSeriesFiles.read(requireNotNull(work.manifest))
+        for ((label, targets) in listOf("Prepared" to work.targets, "Championship" to formal, "Imported" to offline) + refresh) {
+            val archive = EventSeriesArchive(manifest.copy(name = "Gray Owl · $label"), targets.associate { it.targetId to it.projectFile })
             val path = output.resolve("Gray Owl - $label.roseries")
             Files.write(path, EventSeriesArchiveZipCodec.encode(archive))
             val restored = EventSeriesArchiveZipCodec.decode(Files.readAllBytes(path))
@@ -233,12 +233,27 @@ class DesktopWordPressImportTest {
                 assertFalse(encoded.contains(token) || (privateToken != null && encoded.contains(privateToken)))
             }
         }
+        // A director must be able to compare the two approval policies without
+        // changing the level or competitor list of an existing race by hand.
+        val championshipPath = output.resolve("Gray Owl - Championship.roseries")
+        assertTrue("The trial needs a separate championship starter", Files.isRegularFile(championshipPath))
+        val restored = EventSeriesArchiveZipCodec.decode(Files.readAllBytes(championshipPath))
+        for (target in work.targets) {
+            val file = restored.member(target.targetId)
+            assertEquals(RaceLevel.NATIONAL, file.raceData.race.raceLevel)
+            assertTrue(file.raceData.competitorData.isEmpty())
+            val review = work.review(roster, target.targetId, target.copy(projectFile = file))
+            assertEquals(file, review.apply(emptyMap()) { error("Championship needs approval") })
+        }
     }
 
     // Use the same real registrations for both levels, without approving any individual row.
-    private fun checkPracticeAndChampionshipImports(work: DesktopWordPressImport, roster: RegistrationRoster) {
+    private fun checkPracticeAndChampionshipImports(
+        work: DesktopWordPressImport,
+        roster: RegistrationRoster
+    ): List<DesktopSpreadsheetCompetitorImportTarget> {
         val expected = mapOf("80m" to 4, "Sprint" to 4, "Orienteering" to 11)
-        for (target in work.targets) {
+        return work.targets.map { target ->
             val file = target.projectFile
             val race = target.targetId
             var id = 0
@@ -247,8 +262,8 @@ class DesktopWordPressImportTest {
             assertEquals(expected.getValue(race), people.size)
             assertTrue(people.all { it.categoryId == "open" && (it.siRent || it.siNumber != null) })
             val formal = file.copy(raceData = file.raceData.copy(race = file.raceData.race.copy(raceLevel = RaceLevel.NATIONAL)))
-            val championship = work.review(roster, race, target.copy(projectFile = formal))
-            assertEquals(formal, championship.apply(emptyMap()) { error("No approvals") })
+            // Export the same empty national-level members that the reopening check uses.
+            target.copy(projectFile = formal)
         }
     }
 

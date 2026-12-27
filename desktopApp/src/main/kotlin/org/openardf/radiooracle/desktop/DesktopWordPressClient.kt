@@ -49,13 +49,17 @@ internal class DesktopWordPressClient(address: String, private val token: String
         if (allowedEvents == null && catalog.accessLevel == "organizer") {
             throw WordPressFailure("Use a roster token here. Open Organizer Check-in for this token.")
         }
+        // Explain a swapped credential before offering events it cannot open privately.
+        if (allowedEvents != null && catalog.accessLevel == "roster") {
+            throw WordPressFailure("Access denied. Pair an Organizer token in WordPress → Connect Radio-Oracle.", denied = true)
+        }
         val id = pinnedEvent
         if (id != null && catalog.events.none { it.id == id }) {
             throw WordPressFailure("Access denied for the selected event. Reconnect to choose another.", denied = true)
         }
         val choices = catalog.choices(id, allowedEvents.orEmpty())
         if (choices.isEmpty()) throw WordPressFailure("This token belongs to a different event from the open race.")
-        val event = choices.singleOrNull() ?: throw WordPressFailure("Select an event and try again.", choices = choices)
+        val event = choices.singleOrNull() ?: throw WordPressFailure("Choose an event to continue.", choices = choices)
         // Pin even an initially single event. A later grant edit must never redirect polling.
         pinnedEvent = event.id
         event

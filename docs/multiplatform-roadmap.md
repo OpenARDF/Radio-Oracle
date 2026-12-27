@@ -231,6 +231,112 @@ These are deliberate limits in the current app, not necessarily defects.
 
 ## Near-Term Roadmap
 
+### Plain English Throughout Both Products
+
+In the next revision of each product, add plain-English explanations to
+every section of the **Radio-Oracle Registration** WordPress plugin and the
+**Radio-Oracle** desktop and Android apps. Put each explanation where people
+make the decision.
+
+- Begin each section with what it helps the user accomplish. For each field
+  or choice, explain what to enter or select, when it can be left empty and
+  how the software will use it. Define unfamiliar terms in everyday words.
+- Explain what happens next in the user's own terms. Show the effect of a
+  rule using the current selections. Before a change, say what will be saved,
+  who can see it and whether the user can undo it, as applicable.
+- Write prompts, warnings and errors in the same language. Say what happened,
+  what is still safe and how to proceed. Use the exact names of controls
+  people can select. Keep the operator guides consistent with the screens.
+- Use **Private registrant information** in both products and their guides
+  for information about entrants, such as phone numbers and vehicle details.
+  **Organizer** names the access level. Label that choice **Organizer
+  (includes private registrant information)** and explain that **Roster**
+  access excludes these fields.
+- Check each section with someone unfamiliar with it. They should be able
+  to predict the outcome of an action and resolve a warning from the text
+  on the screen alone.
+
+### Competitor Count For The Selected Race
+
+In the next Radio-Oracle release, show the selected race's total beside the
+**Competitors** heading on desktop and Android, for example **Competitors (11)**.
+Keep the count visible while scrolling so directors can check an import
+without counting rows by hand.
+
+- Count everyone on the current race's roster, including manual entries.
+  Exclude pending additions until applied. Show **Competitors (0)** for an
+  empty race. Update the count when the race or roster changes.
+- When a search or filter narrows the list, show both counts, for example
+  **Showing 3 of 11 competitors**.
+- Verify the [Gray Owl trial](gray-owl-director-trial.md) after the first
+  Practice import. Switching races should show **4** for 80m, **4** for
+  Sprint and **11** for Orienteering. Check that each race in the untouched
+  Championship series shows **0**.
+
+### Registrations Requiring Review
+
+In the next Radio-Oracle release, add **Registrations requiring review**
+to **Setup → Competitors** and the WordPress import window. After **Apply**,
+show how many people and race entries still need attention and give the
+director a direct link to the list.
+
+- Group entries by registrant and show the affected races. Let the director
+  filter by race or reason. Separate problems such as a missing SI number
+  from routine Championship approvals. Keep unchanged imports out of the list.
+- Give each entry a **Review** button. Show what needs attention, what the
+  director can do and what will happen next. For a missing SI number, offer
+  to enter and validate the number locally, add without a number where
+  permitted, or **Leave for later**. Explain how to resolve any issue that
+  blocks approval. Show a pending payment separately.
+- Make choosing fields and approving a correction visibly distinct. Show
+  the race and registrant together, compare current and proposed values,
+  and spell out what clearing a field means, such as **Remove club**.
+  Beside the selected fields, show **Awaiting approval** and a button
+  such as **Approve club removal for Orienteering**. Explain which local
+  values will be kept. Offer **Keep local values** and **Leave for later**
+  as separate decisions.
+- On approval, show **Ready to apply** and update the count immediately.
+  Explain that **Apply** saves the approved changes to the Race Files.
+  If the director changes the field selection, return that entry to
+  **Awaiting approval** and explain why the count changed.
+- Reuse the shared import rules. Preview additions and corrections separately
+  before **Apply**. **Cancel** leaves the roster unchanged. Keep deferred
+  entries visible on reopening and refresh, with the same access checks as
+  the import. Never write these decisions back to the store.
+- In the [Gray Owl trial](gray-owl-director-trial.md), verify that after the
+  19 Practice additions the list shows **7 registrants · 13 race entries**
+  (3 in 80m, 3 in Sprint and 7 in Orienteering). Pine Owl's two issues count
+  once per race. Approving only Aster Owl should preview one new entry.
+  Cancel and reopen to verify that all 13 remain available for review.
+- In **Before refresh**, with Daisy included and Birch linked, selecting
+  Fern's club change alone must leave the preview at one addition and one
+  reviewed entry. Approving it for Orienteering raises the reviewed count
+  to two. Approving it for 80m and Sprint raises it to four. Preserve
+  Fern's local surname and SI card 654321 in all three races.
+
+### Print All Check-In Information
+
+In the next Radio-Oracle release, add **Print all check-in information** to
+[Organizer Check-in](wordpress-registration.md#organizer-check-in). Give the
+check-in team a complete paper list for the event, even when a search is
+active, a single person is expanded or the selected race has fewer entrants.
+
+- Preview every registrant with all available check-in fields, including
+  name, race links, SI number or rental status, other equipment requests,
+  email, phone, vehicle description, plate, make, model, extra maps and
+  notes. Keep people on a shared order distinct and count shared maps once.
+- Include the event name, last refresh time, participant and order totals,
+  page numbers and a check-in box per person. Repeat headings and wrap long
+  notes so no details are cut off. Confirm printing from the preview.
+- Require an unlocked, authorized Organizer session, including when using
+  an unexpired offline copy. Label every page **Private registrant information**
+  and remind organizers to secure and dispose of copies after the event.
+  Keep credentials out of the report and close the preview on lock or expiry.
+- Test with 80m selected and the search limited to Aster Owl in the
+  [Gray Owl trial](gray-owl-director-trial.md). Verify all **18 participants
+  across 17 orders** appear, including separate entries for Aster and Birch.
+  Verify that roster-only access cannot preview or print the report.
+
 ### Google Play production readiness
 
 Complete these items before applying for production access for `org.openardf.radiooracle`.
@@ -1287,7 +1393,9 @@ Complete field acceptance before recommending the workflow for race day.
 
 Let organizers select a club event, check registration counts, and create or
 update competitor lists for one race or several races in a Race Series on
-desktop and Android.
+desktop and Android. For the proposed option to set up registration forms
+and publish to the club website, see
+[Online Event Management](#online-event-management).
 
 #### Implementation Order
 
@@ -1315,8 +1423,90 @@ and keep Ecwid credentials off race-day devices.
    access to existing WordPress users under **Authorized Users**. Members
    can pair and revoke their own devices in **Connect Radio-Oracle**.
    The original 30-day single-event tokens remain available for volunteers.
+6. **[Director pairing](https://github.com/OpenARDF/Radio-Oracle-Registration/pull/6), evaluation build 0.3.1c.** The pairing screen and
+   registration API use the same event permissions. Members can check
+   names and short event IDs before pairing. A member with no available
+   event cannot pair. Each new token identifies the desktop menu to use.
+7. **Next plugin revision · Simplify event setup.** Apply feedback from
+   the [Gray Owl director trial](gray-owl-director-trial.md).
+   - **Translate choices** should explain each rule in
+     [plain English](#plain-english-throughout-both-products) as the
+     webmaster edits it. For example, “When someone chooses **Tan~Expert**
+     under **Orienteering**, the plugin lists them for the **Orienteering**
+     race and records **Tan** as their requested course.” Verify that
+     changing **Course override** changes the explanation before saving.
+   - **Explain each field where it appears.** Add a short explanation
+     beneath each setup field covering what to enter, how Radio-Oracle
+     uses it and when it can be left empty. Use an example from the store
+     where helpful. For **Participant name**, explain that the store's
+     `Name` field identifies the entrant. One purchaser may register
+     several people.
+   - **Use consistent wording for missing information.** Under **Private
+     registrant information**, display “These are optional participant
+     details. Only WordPress administrators and authorized event organizers
+     can view them. Leave unused fields empty.”
+     - **Empty (Unused)** is the light-gray placeholder for a mapping with
+       no store field selected. Hide it when the webmaster enters a label.
+       Never save the placeholder as a field name.
+     - **Not provided** means the field is mapped and this participant
+       supplied no answer. Preserve explicit answers such as zero extra maps.
+     - **Not found** means the mapped field appeared in none of the
+       retrieved orders. Prompt the webmaster to check the store label
+       and whether anyone used the option.
+   - **Set common mappings once per store.** Let the webmaster designate a
+     saved mapping as the store default. **New event** should automatically
+     copy mappings for participants, clubs, categories, private registrant
+     information and equipment rentals, including rental answers. Keep the
+     event name, product IDs, dates, races and courses specific to each event.
+     Put inherited settings under a collapsed **Review or customize store
+     mappings** section.
+     Event overrides must leave the default unchanged. Changing the default
+     must leave saved events intact.
+   - **Validate mappings** before registration opens. In **Event setup**,
+     compare inherited and edited mappings with each selected Ecwid
+     product's current field labels and available answers, including choices
+     nobody has selected. Use [Get product](https://docs.ecwid.com/api-reference/rest-api/products/get-product)
+     through WordPress with the additional read-only `read_catalog` permission.
+     - Show exact matches, possible wording changes, missing fields or
+       answers, and new unmapped options beside the affected rules. Show
+       the saved wording alongside suggested replacements. Let the webmaster
+       accept a suggestion or choose another match, then preview and save
+       the draft. Never silently replace a mapping.
+     - Keep checking incoming orders for later changes. Distinguish a field
+       missing from the product from one absent in orders so far. If catalog
+       access is unavailable, explain that only orders were checked and
+       keep **Find fields in orders** available.
+     - Test a cloned Gray Owl product with no orders. Rename one rental
+       answer, remove a field and add a new choice. Verify that all three
+       changes are flagged and that the original event stays unchanged.
+   - **Make equipment rentals configurable.** Let the webmaster use
+     **+ Add equipment** to name an item such as a bicycle or canoe, select
+     its store field, map the answers for requesting and declining a rental,
+     and choose whether to show it to organizers. Support checkboxes that
+     omit a negative answer. Flag unfamiliar answers for review. Inherit
+     equipment definitions from the store and let each event enable,
+     disable or add items. Keep the existing SI card and receiver mappings
+     working, including SI card checks for timing and scoring.
+   - Show authorized organizers each participant's requests and a total
+     for each equipment type in WordPress and Radio-Oracle check-in. Count
+     each request once even if the person enters several races. Keep
+     custom rentals out of scoring, public results and ordinary rosters.
+   - Verify with a second Gray Owl draft that the common fields appear
+     without **Apply to draft** and that overriding one field leaves both
+     the original event and the store default unchanged. In a test fixture,
+     give one three-race entrant a bicycle rental. Expect one bicycle,
+     two SI cards and two receivers in the organizer totals.
 
 #### Radio-Oracle Client Milestones
+
+In the next Radio-Oracle revision, apply the
+[plain-English guidance](#plain-english-throughout-both-products) to the
+whole app. For example, explain the effect of **Apply** using the current
+race level and counts. The Gray Owl Practice example would read “Choose
+**Apply** to add 19 race entries. The other 13 need your review.” Link
+that count to [Registrations requiring review](#registrations-requiring-review).
+For a Championship, tell the operator “Select each competitor you want to
+add, then choose **Apply**.”
 
 1. **Desktop import, verified in the Gray Owl lab.** Use the
    [desktop import guide](wordpress-registration.md) to connect with an
@@ -1357,13 +1547,92 @@ and keep Ecwid credentials off race-day devices.
      from three authorized events reproduced 18 participants and 32 race
      links. The lab verified narrower series access, denial, suspension,
      individual revocation and account removal. Refreshes remain pinned to
-     the chosen event. The next field check is a club administrator and
-     director trying the pairing steps together on a staging site.
-4. **Android.** Reuse the shared snapshot, identity, validation, import,
+     the chosen event.
+   - **Phase 3.2 · Guided [Gray Owl director trial](gray-owl-director-trial.md)
+     completed locally.** One operator followed the checklist with separate
+     webmaster and Subscriber accounts. The director could build and update
+     competitor lists without store credentials. See the [trial results and
+     remaining tests](#gray-owl-director-trial-results). Independent use and
+     hosted operation still need verification.
+   - **Phase 3.3 · Traditional orienteering registrations.** Align the
+     plugin and shared importer with the newer race editor and scoring
+     support. Test two foot Sprint selections at Lake Crabtree and the
+     two-hour and four-hour Eno River Score-O options. Distinguish radio
+     Sprint, foot Sprint and Score-O by mapped format and category.
+     Keep unsupported selections such as Memory-O visible for review and
+     rerun Gray Owl as the mixed-event regression.
+4. **Phase 4 · Android.** Reuse the shared snapshot, identity, validation, import,
    private search and shared-order map rules. Verify Race File transfers,
    device-specific credential storage and organizer cache cleanup.
-5. **Club staging trial.** With BOK approval, verify HTTPS, event scope,
+5. **Phase 5 · Club staging trial.** With BOK approval, verify HTTPS, event scope,
    actual field mappings and count reconciliation on a controlled site.
+   Use a separate BOK read-only app and reconcile counts with the club.
+6. **Phase 6 · Production readiness.** Have the club sign off on access,
+   support and cleanup procedures. Rehearse rollback, verify the install
+   and upgrade packages and document how to run a race without network
+   access before any production deployment.
+
+#### Gray Owl Director Trial Results
+
+The guided trial used Radio-Oracle Desktop **1.0.60g**, Radio-Oracle
+Registration **0.3.1c**, WordPress **7.2** and Ecwid Shopping Cart **7.0.11**.
+The private local site used OpenARDF's Ecwid development store and anonymized
+registrations. The Store page stayed in draft. The cart used the store
+number and only the registration plugin needed the order credential.
+Choosing an event completed the requested connection test, roster retrieval
+or check-in. A connection test read no participant records. No live BOK
+orders or payments were involved.
+
+**17 orders represented 18 people and 32 race entries.** Two people shared
+an order. Everyone entered Orienteering and seven also entered both radio
+races. The last column shows the separate, fully reviewed series.
+
+| Race | Added on first Practice import | Held for review | Fully reviewed |
+| --- | ---: | ---: | ---: |
+| 80m Classic | 4 | 3 | 7 |
+| Radio Sprint | 4 | 3 | 7 |
+| Orienteering | 11 | 7 | 18 |
+| **Total entries** | **19** | **13** | **32** |
+
+- **Approval.** Practice included clean entries automatically on **Apply**.
+  Open required no gender selection. Seven people lacked SI numbers and one
+  also had payment pending. Championship proposed zero automatic additions.
+  Approving one entry and cancelling left all three Championship lists empty.
+- **Refresh.** Radio-Oracle remembered the three race matches. In a separate
+  exercise, one late entry brought the total from 31 to 32. Relinking a
+  replacement kept the competitor's ID. Three club corrections preserved
+  the local SI assignment. After the operator restored a manually edited
+  surname, all 32 entries matched the reference apart from locally assigned
+  IDs. Another refresh proposed no changes or duplicates.
+- **Private registrant information.** A Roster token could not open Organizer
+  Check-in. Organizer access showed all 18 people. Vehicle lookup worked
+  online and after locking and reopening the encrypted offline copy. The
+  operator deleted that copy and verified it could no longer be opened.
+- **Access changes.** Restricting access reduced three events to one.
+  Suspension blocked both tokens on the next request. The open private view
+  remained visible until refresh, then cleared. Restoring access allowed the
+  same tokens to work again. Revocation blocked both and removed the pairing
+  menu. Saved competitors were still available after disconnecting and
+  signing out.
+
+**Before repeating the trial**
+
+1. Address the steps that needed coaching. Show the [competitor count](#competitor-count-for-the-selected-race)
+   and [registrations requiring review](#registrations-requiring-review).
+   Distinguish selecting a field from approving its correction. Explain
+   store mappings in [plain English](#plain-english-throughout-both-products).
+2. Label which token each window needs. Show how to replace a lost token
+   and retire the old one. Display the full expiration date, local time
+   and time remaining. Add [printing for authorized organizers](#print-all-check-in-information).
+3. Have a webmaster and a new director start without preassigned access
+   and use the five sample series without coaching. Test token replacement,
+   natural expiration and a computer disconnected from the network. Verify
+   what stays available offline and what clears on reconnection. Record
+   where help was needed and add regression tests for fixes.
+4. Repeat on a **separate private OpenARDF WordPress staging site** using
+   only the development store. Verify HTTPS, sign-in, protected requests,
+   cache behavior, field mappings and revocation. Keep the storefront and
+   checkout closed to visitors. A BOK trial still requires club approval.
 
 #### Ecwid Development Store
 
@@ -1410,23 +1679,25 @@ testing only. It is separate from the club's production store.
   the operating system's secure storage. Keep credentials out of Race Files,
   Race Series archives, logs, and diagnostics.
 
-#### Organizer Information
+#### Private Registrant Information
 
 - Let the webmaster map optional participant email, phone, vehicle plate,
   make, model, extra maps and comments in the plugin. Preserve free text
   as entered and distinguish a missing map count from zero. Keep these
   fields in a separate event-scoped response keyed by registration ID.
   Existing device tokens must not acquire organizer access on upgrade.
-- Desktop shows private details one person at a time. Group by order before
-  totaling extra maps. Confirm shared quantities and conflicting answers.
+- Desktop shows private registrant information for one person at a time.
+  Group by order before totaling extra maps. Confirm shared quantities and
+  conflicting answers.
   Keep private access independent from roster polling. The optional local
   copy requires the organizer token, expires within 24 hours and supports
   immediate purge. WordPress denial clears the matching copy. Offline
   revocation takes effect on the next online check or local expiration.
 - Keep logistics independent of race eligibility, scoring and results.
-  Exclude them from routine rosters, public results, printouts, exports,
-  transferable race archives, diagnostics and logs. At event end, purge
-  each device and revoke the organizer token in WordPress.
+  Limit printing to the [organizer check-in report](#print-all-check-in-information).
+  Exclude private registrant information from routine rosters, public results,
+  other printouts, exports, transferable race archives, diagnostics and logs.
+  At event end, purge each device and revoke the organizer token in WordPress.
 
 #### Registration Mapping And Refresh
 
@@ -1501,6 +1772,75 @@ Count race selections before applying payment or check-in rules.
   and have the store owner configure a separate read-only app. Verify the
   installed permissions and compare the order item identifiers, options,
   variations, and counts retrieved through the plugin with BOK's records.
+
+### Online Event Management
+
+Let a director set up a race or series once in Radio-Oracle and manage it
+through the club's WordPress plugin. After initial setup, a typical event
+should require no help from a website or store administrator. Keep today's
+manual setup and read-only registration import available independently.
+
+Complete the [independent and hosted Gray Owl tests](#gray-owl-director-trial-results)
+and the next plugin revision's mapping improvements first. Use these phases for
+event management, separate from the numbered registration import milestones.
+Apply the [plain-English guidance](#plain-english-throughout-both-products)
+to every preview, permission and recovery step.
+
+- **Phase A · Director access and club defaults.** A webmaster sets up the
+  club's templates, fees, policies, WordPress categories and time zone.
+  Give a WordPress member, including a Subscriber, **Event Director**
+  permission once, with optional expiration. The director pairs each device
+  once. Allow roster import for events the director creates or is assigned.
+  Require separate approval for private registrant information. Keep existing
+  Roster and Organizer credentials read-only. Check the director's permission
+  on every change to an event, its posts and its products. Block changes to
+  unrelated items, deletion and access administration.
+  Record who changed what and save linked IDs so a failed step can be
+  retried without creating duplicates or overwriting someone else's edits.
+- **Phase B · Draft the announcement.** Fill in a WordPress draft from the club
+  template and the race or series name, date, venue, courses and registration
+  deadline. Let directors edit directions, instructions and other details
+  and preview the post in Radio-Oracle. Show where the registration link
+  will go and keep the draft private until the link works.
+- **Phase C · Set up registration.** Let directors adjust fees, pass discounts,
+  course choices, rentals, questions and approved waiver options. Use those
+  same choices to create a disabled [Ecwid product](https://docs.ecwid.com/api-reference/rest-api/products/create-product)
+  and a matching plugin event with the product ID, registration window and
+  field mappings. Also support linking an existing product assigned to the
+  director. Validate the mappings and preview the form and resulting race
+  entries before opening.
+  Keep the existing order reader intact. Use a separate server-side Ecwid
+  app with [catalog permissions](https://docs.ecwid.com/develop-apps/app-settings)
+  (`read_catalog`, `create_catalog`, `update_catalog`) and no order writes.
+  Block deletion in the plugin because `update_catalog` also permits it.
+  Radio-Oracle talks only to the plugin and never receives the store key.
+- **Phase D · Publish and close on schedule.** On the director's confirmation,
+  enable registration, verify the link opens the correct product and publish
+  the announcement. At the deadline, disable that product and verify that
+  checkout stops, including for items already in a cart. After the event,
+  hide or archive the announcement separately. Preserve orders and results.
+  Use a [server schedule](https://developer.wordpress.org/plugins/cron/hooking-wp-cron-into-the-system-task-scheduler/)
+  in the club's time zone so neither a running laptop nor site visits are
+  required. Alert the director if a step fails and offer retry, manual
+  closure and reopening.
+- **Phase E · Publish results.** Reuse Radio-Oracle's shared public results export
+  and the IOF XML Results display where available. Preview standings, splits
+  and an editable event report in the club's results section. Publish on
+  confirmation and apply corrections to the same post. Exclude private
+  registrant information, credentials and Race Files.
+- **Phase F · Copy a previous event.** Offer a previous event alongside club
+  defaults and an existing store item. Copy the announcement layout, fees,
+  questions, rentals, mappings and results layout. Confirm new dates,
+  recheck changed wording and create fresh records with new IDs. Never
+  copy participants, orders, results, personal information or credentials.
+- **Phase G · Club acceptance.** Rehearse the full process on private OpenARDF
+  WordPress staging with the Ecwid development store and anonymized Gray
+  Owl entries. Test revoked access, an interrupted publication, a deadline
+  with the laptop off, corrections and rollback. Keep production untouched.
+  Obtain separate approval for a supervised BOK trial. The acceptance test
+  is whether a Subscriber granted Event Director access can announce an
+  event, collect registrations, import competitors, run and score the races,
+  publish results and close the event without administrator intervention.
 
 ### Livelox Event Export And Integration
 
