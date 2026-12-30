@@ -314,6 +314,39 @@ when repeating the trial.
   to two. Approving it for 80m and Sprint raises it to four. Preserve
   Fern's local surname and SI card 654321 in all three races.
 
+#### Separate Retrieval From Review
+
+In the Phase 3.2.1 trial, both review buttons opened a connection window
+before the first download. Give each control one job in the next desktop
+revision.
+
+- **Left column under Setup → Competitors** — Replace the review command
+  with **Retrieve registrations from WordPress...**. Remove the duplicate
+  WordPress command from **Import**. Use this one command to connect,
+  download or refresh the roster and preview changes before **Apply**.
+- **Right side beside Competitors** — Keep **Registrations requiring review**
+  here. Open the outstanding entries from the latest successful download
+  immediately, without signing in or fetching again. Show the time of that
+  download and keep the list scoped to the authorized event and open series
+  or Race File. Clear it on disconnect or loss of access.
+
+| Status | Right-hand button |
+| --- | --- |
+| No download available | Gray and disabled. Explain how to retrieve registrations. |
+| Download checked and nothing pending | Gray and disabled. Show that review is complete. |
+| Entries need review | Red and enabled. Include the count in the label, for example **Registrations requiring review (13)**. |
+
+Count outstanding race entries across the series. A person with two warnings
+in one race counts once for that race. Update the count after **Apply** or
+a successful refresh. **Cancel** and **Leave for later** keep unresolved
+entries in the count.
+
+In Gray Owl, verify that the button starts disabled and turns red with
+**(13)** after the 19 automatic Practice additions. Opening it should show
+seven people across three races. Applying only Aster Owl's addition should
+lower the count to **(12)**. Resolving the last entry should disable the
+button again.
+
 ### Print All Check-In Information
 
 In the next Radio-Oracle release, add **Print all check-in information** to
@@ -1572,6 +1605,8 @@ add, then choose **Apply**.”
         Championship additions and a repeat refresh with no duplicates.
         The three matching club corrections preserved local names and cards.
 
+     In the next desktop revision, [separate retrieval from review](#separate-retrieval-from-review)
+     and show the outstanding race entry count on the review button.
      Follow with clearer pairing and access recovery, organizer printing,
      and the plugin's inherited mappings, validation and configurable rentals.
      Repeat the trial on private staging before club use.
