@@ -1040,6 +1040,7 @@ class DesktopNavigationTest {
             listOf(
                 "Import",
                 "Export",
+                "Registrations requiring review...",
                 "Organizer Check-in...",
                 "Delete All Competitors..."
             ),
@@ -1092,6 +1093,12 @@ class DesktopNavigationTest {
             DesktopNavAction.DeleteAllCategories,
             categoryItems.first { it.label == "Delete All Categories..." }.action
         )
+        assertCompetitorActions(competitorItems)
+        assertFalse(setupItems.any { it.label == "Imports" })
+        assertFalse(setupItems.any { it.label == "Setup Exports" })
+    }
+
+    private fun assertCompetitorActions(competitorItems: List<DesktopNavItem>) {
         val competitorImportItems = competitorItems.first { it.label == "Import" }.children
         val competitorExportItems = competitorItems.first { it.label == "Export" }.children
         assertEquals(DesktopNavAction.ImportCompetitorsCsv, competitorImportItems.first { it.label == "Import Competitors CSV..." }.action)
@@ -1106,6 +1113,9 @@ class DesktopNavigationTest {
         assertEquals(DesktopNavAction.ImportEventRegCompetitors, competitorImportItems.first { it.label == "Import EventReg Website..." }.action)
         assertTrue(competitorImportItems.first { it.label == "Import EventReg Website..." }.requiresEventFile)
         val wordpress = competitorImportItems.first { it.label == "Import Competitors from WordPress..." }
+        val review = competitorItems.single { it.label == "Registrations requiring review..." }
+        assertTrue(review.requiresEventFile)
+        assertEquals(DesktopNavAction.ReviewWordPressRegistrations, review.action)
         // Private access has its own action, outside the import and export groups.
         assertEquals("OrganizerCheckIn", competitorItems.first { it.label == "Organizer Check-in..." }.action?.name)
         assertEquals(DesktopNavAction.ImportWordPressCompetitors, wordpress.action)
@@ -1114,8 +1124,6 @@ class DesktopNavigationTest {
         assertEquals(DesktopNavAction.ExportCompetitorsCsv, competitorExportItems.first { it.label == "Export Competitors CSV..." }.action)
         assertEquals(DesktopNavAction.ExportIofEntryListXml, competitorExportItems.first { it.label == "Export IOF EntryList XML..." }.action)
         assertEquals(DesktopNavAction.DeleteAllCompetitors, competitorItems.first { it.label == "Delete All Competitors..." }.action)
-        assertFalse(setupItems.any { it.label == "Imports" })
-        assertFalse(setupItems.any { it.label == "Setup Exports" })
     }
 
     @Test

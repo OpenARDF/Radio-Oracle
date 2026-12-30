@@ -14,8 +14,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.openardf.radiooracle.R
 import org.openardf.radiooracle.backend.DataProcessor
+import org.openardf.radiooracle.backend.room.entity.Competitor
 import org.openardf.radiooracle.backend.room.entity.Race
 import org.openardf.radiooracle.ui.competitors.CompetitorFragment
+import org.openardf.radiooracle.ui.competitors.CompetitorTableDisplayType
 import org.openardf.radiooracle.ui.readouts.ReadoutFragment
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -96,6 +98,26 @@ class MainActivityNavigationTest {
             )
             val restoredModel = ViewModelProvider(restored.get())[SelectedRaceViewModel::class.java]
             awaitUi { restoredModel.getCurrentRace()?.id == race.id }
+            // The count belongs to the selected race and must remain above the scrolling rows.
+            val root = restoredHost.childFragmentManager.primaryNavigationFragment!!.requireView()
+            val labels = arrayListOf<android.view.View>()
+            root.findViewsWithText(labels, "Competitors (0)", android.view.View.FIND_VIEWS_WITH_TEXT)
+            assertEquals(1, labels.size)
+            val heading = labels.single() as TextView
+            DataProcessor.get().createOrUpdateCompetitor(Competitor(java.util.UUID.randomUUID(), race.id,
+                firstName = "Birch", lastName = "Owl", club = "", index = "", startNumber = 1))
+            awaitUi { heading.text.toString() == "Competitors (1)" }
+            val picker = root.findViewById<android.widget.AutoCompleteTextView>(R.id.competitor_fragment_display_type)
+            fun select(type: CompetitorTableDisplayType) {
+                picker.onItemClickListener!!.onItemClick(android.widget.ListView(root.context), picker,
+                    type.value, type.value.toLong())
+            }
+            select(CompetitorTableDisplayType.FINISH_REACHED)
+            DataProcessor.get().createOrUpdateCompetitor(Competitor(java.util.UUID.randomUUID(), race.id,
+                firstName = "Aster", lastName = "Owl", club = "", index = "", startNumber = 2))
+            awaitUi { heading.text.toString() == "Showing 0 of 2 competitors" }
+            select(CompetitorTableDisplayType.OVERVIEW)
+            awaitUi { heading.text.toString() == "Competitors (2)" }
         } finally {
             restored.pause().stop().destroy()
         }

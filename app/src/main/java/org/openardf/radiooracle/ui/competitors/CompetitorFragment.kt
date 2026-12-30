@@ -60,6 +60,7 @@ import org.openardf.radiooracle.ui.FabListClearance
 import org.openardf.radiooracle.ui.SelectedRaceViewModel
 import org.openardf.radiooracle.ui.serializableCompat
 import org.openardf.radiooracle.ui.races.RaceEditDialogFragment
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.text.Collator
 
@@ -76,6 +77,7 @@ class CompetitorFragment : Fragment() {
     private lateinit var competitorDisplayTypePicker: MaterialAutoCompleteTextView
     private lateinit var competitorAddFab: FloatingActionButton
     private var mLastClickTime: Long = 0
+    private var displayJob: Job? = null
 
     // This property is only valid between onCreateView and
     // onDestroyView.
@@ -330,13 +332,22 @@ class CompetitorFragment : Fragment() {
     }
 
     private fun setRecyclerAdapter(displayType: CompetitorTableDisplayType) {
-        viewLifecycleOwner.lifecycleScope.launch {
+        // A previous filter must never replace the latest rows or count on a race change.
+        displayJob?.cancel()
+        displayJob = viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 selectedRaceViewModel.competitorData.collect { competitorData ->
+                    // The view model already collapses repeat Practice readouts by competitor ID.
+                    val visible = filterCompetitorData(competitorData, displayType)
+                    binding.competitorRosterCount.text = if (visible.size == competitorData.size) {
+                        getString(R.string.competitor_roster_total, getString(R.string.general_competitors), competitorData.size)
+                    } else {
+                        getString(R.string.competitor_roster_filtered, visible.size, competitorData.size)
+                    }
                     selectedRaceViewModel.getCurrentRace()?.let {
                         competitorTableView.dataAdapter =
                             CompetitorTableViewAdapter(
-                                filterCompetitorData(competitorData, displayType),
+                                visible,
                                 displayType,
                                 requireContext(), it
                             ) { action, position, competitor ->
@@ -458,6 +469,8 @@ class CompetitorFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        displayJob?.cancel()
+        displayJob = null
         super.onDestroyView()
         _binding = null
     }

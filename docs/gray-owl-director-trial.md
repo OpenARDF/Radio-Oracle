@@ -57,21 +57,34 @@ foot course. The exercise needs no checkout or edits to orders.
 
 - [ ] **Prepared** is an empty Practice series. Before approving anyone, check
   that **Apply** shows 19 additions across the three races. Open needs no
-  gender selection. Apply the batch. Use the top selector to check each count.
-  Leave the exceptions for review.
+  gender selection. Apply the batch. Compare the summary with the table.
+  Expect **7 registrants · 13 race entries** still to review.
+- [ ] Choose **Review registrations**. Expect seven people. Filter by Sprint
+  to see three, then search for `payment` to find Pine Owl. Check both the
+  missing SI number and pending payment. Choose **Leave for later**.
+- [ ] Return to **All races** and clear the search. Review Aster Owl,
+  leave the SI number empty and approve the Orienteering addition. Expect
+  **1 new · 0 reviewed**. Cancel. Use the race selector to check that the
+  **Competitors** counts are 4, 4 and 11. Reopen **Registrations requiring
+  review** from Competitors, reconnect if prompted and verify all 13 are
+  still pending. Cancel.
 - [ ] Load a copy of **Championship**. Choose the same three destinations.
   All three races are National. Expect zero additions until individual
   approval. Choose Open and a fictional gender for one eligible test
   entrant. Check the box and verify one proposed addition.
-  Cancel and confirm the roster stays empty.
+  Cancel and confirm **Competitors (0)** for each race.
 - [ ] Load **Imported** to see all 32 reviewed race entries. Reopen the
   import and match all races. Expect zero duplicates. Use **Show unchanged**
   to inspect linked names.
 - [ ] Load a copy of **Before refresh**. It simulates an earlier list with 31
   entries. Refresh from WordPress. Check Daisy's automatic Practice entry,
-  confirm Birch's replacement and approve Fern's club change in each affected
-  race. Keep Fern's local surname and card 654321. Apply and compare with
-  **After refresh**. Expect 32 entries and no further changes on repeat.
+  confirm Birch's replacement and select Fern's club change for Orienteering.
+  Expect **Awaiting approval** and **1 new · 1 reviewed**. Approve the club
+  removal for Orienteering alone. Expect **1 new · 2 reviewed**. Select the
+  club change for 80m and approve it for the two remaining named races, 80m
+  and Sprint. Expect **1 new · 4 reviewed**. Apply, finish and compare with
+  **After refresh**. Verify Fern's local surname and card 654321 in all
+  three races. Expect 32 entries and no further changes on repeat.
 
 ## 4. Director · check in and clean up
 

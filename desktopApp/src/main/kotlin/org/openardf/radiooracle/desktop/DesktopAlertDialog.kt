@@ -3,6 +3,7 @@ package org.openardf.radiooracle.desktop
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -17,7 +18,8 @@ internal fun DesktopAlertDialog(
     dismissButton: (@Composable () -> Unit)? = null,
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    scrollKey: Any? = null
 ) {
     Dialog(onDismissRequest = onDismissRequest) {
         Surface(
@@ -28,8 +30,11 @@ internal fun DesktopAlertDialog(
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 title?.let { ProvideTextStyle(MaterialTheme.typography.subtitle1, it) }
                 text?.let { body ->
-                    DesktopWorkspaceScroll(Modifier.weight(1f, fill = false).fillMaxWidth()) {
-                        ProvideTextStyle(MaterialTheme.typography.body2, body)
+                    // Switching views starts at the new heading without closing the modal.
+                    key(scrollKey) {
+                        DesktopWorkspaceScroll(Modifier.weight(1f, fill = false).fillMaxWidth()) {
+                            ProvideTextStyle(MaterialTheme.typography.body2, body)
+                        }
                     }
                 }
                 FlowRow(

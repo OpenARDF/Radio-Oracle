@@ -5,17 +5,16 @@ import java.nio.file.Path
 import java.util.UUID
 import org.openardf.radiooracle.shared.event.*
 
-internal data class RaceApproval(
-    val targetId: String,
-    val rows: Map<String, RegistrationAssignment>,
-    val edits: Map<String, RegistrationEdit> = emptyMap()
-)
+// Retain matches for races with no additions yet, but only while reviewing this download.
+internal data class WordPressRaceMatches(val eventId: String, val snapshotId: String, val files: Map<String, String>)
 
 /** The modal preview owns a fixed set of targets. A refresh or target change discards approvals. */
 internal class DesktopWordPressImport(
     val targets: List<DesktopSpreadsheetCompetitorImportTarget>,
     val manifest: Path?,
-    private val store: EventSeriesStore = DesktopEventSeriesFiles
+    private val store: EventSeriesStore = DesktopEventSeriesFiles,
+    val reviewOnly: Boolean = false,
+    val priorMatches: WordPressRaceMatches? = null
 ) {
     // Pair the reviewed in-memory model with the actual file contents. Reject an older unsaved
     // view of a series member before recording its fingerprint for the transactional writer.

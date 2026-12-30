@@ -5491,6 +5491,20 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
             )
         }
 
+        // A second Apply must compare against the newly saved files and fingerprints.
+        // Only race matches survive the handoff from the receipt, never approvals.
+        fun openWordPressImport(reviewOnly: Boolean, matches: WordPressRaceMatches? = null) {
+            runCatching {
+                val manifest = currentSeriesManifestPath()
+                require(manifest == null || !projectSession.hasUnsavedChanges)
+                wordPressImport = DesktopWordPressImport(spreadsheetCompetitorImportTargets(), manifest,
+                    reviewOnly = reviewOnly, priorMatches = matches)
+            }.onFailure {
+                closeWordPressImport()
+                projectStatusText = "Save or reload the Race File and check the series before importing from WordPress."
+            }
+        }
+
         fun importEventRegWebsite(url: String) {
             if (isImportingEventRegWebsite) {
                 return
@@ -6250,6 +6264,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                 DesktopNavAction.ImportEventRegCompetitors,
                 DesktopNavAction.OrganizerCheckIn,
                 DesktopNavAction.ImportWordPressCompetitors,
+                DesktopNavAction.ReviewWordPressRegistrations,
                 DesktopNavAction.ImportCompetitorsSpreadsheet -> projectFile != null
                 DesktopNavAction.ShowDebugLogHelp,
                 DesktopNavAction.ShowAbout -> true
@@ -6303,6 +6318,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                 DesktopNavAction.ImportEventRegCompetitors,
                 DesktopNavAction.OrganizerCheckIn,
                 DesktopNavAction.ImportWordPressCompetitors,
+                DesktopNavAction.ReviewWordPressRegistrations,
                 DesktopNavAction.ImportCompetitorsSpreadsheet,
                 DesktopNavAction.ImportIofEntryListXml,
                 DesktopNavAction.ExportIofEntryListXml,
@@ -6472,14 +6488,8 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                     showGoogleSheetImportDialog()
                     true
                 }
-                DesktopNavAction.ImportWordPressCompetitors -> {
-                    runCatching {
-                        val manifest = currentSeriesManifestPath()
-                        require(manifest == null || !projectSession.hasUnsavedChanges)
-                        wordPressImport = DesktopWordPressImport(spreadsheetCompetitorImportTargets(), manifest)
-                    }.onFailure {
-                        projectStatusText = "Save or reload the Race File and check the series before importing from WordPress."
-                    }
+                DesktopNavAction.ImportWordPressCompetitors, DesktopNavAction.ReviewWordPressRegistrations -> {
+                    openWordPressImport(action == DesktopNavAction.ReviewWordPressRegistrations)
                     true
                 }
                 DesktopNavAction.ImportEventRegCompetitors -> {
@@ -7108,14 +7118,14 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                     if (work.manifest == null) projectSession.updateCurrentProject { updated }
                     else projectSession.open(requireNotNull(active.path))
                 }
-                closeWordPressImport()
                 syncProjectState()
                 val count = approvals.values.sumOf { it.rows.size }
                 val reviewed = approvals.values.sumOf { it.edits.size }
                 projectStatusText = "WordPress · $count added · $reviewed reviewed. " +
                     if (work.manifest == null) "Save the Race File to retain the import." else "Saved ${changed.size} Race Files."
                 recentImportReport = DesktopImportReport(title = title, lines = listOf(projectStatusText) + backups)
-            }, onCancel = { closeWordPressImport() }, monitor = wordPressMonitor)
+            }, onCancel = { closeWordPressImport() }, monitor = wordPressMonitor,
+                onReview = { matches -> openWordPressImport(true, matches) })
         }
         competitorSpreadsheetImportDraft?.let { draft ->
             DesktopCompetitorSpreadsheetImportDialog(
@@ -12617,6 +12627,12 @@ private fun RadioOManagerDesktopApp(
                             }
                         )
                         Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            // Keep the selected race total visible above the scrollable editor.
+                            if (navState.selectedSection == DesktopSection.Competitors && projectFile != null) {
+                                CompetitorRosterHeader(requireNotNull(projectFile).raceData) {
+                                    onNavAction(DesktopNavAction.ReviewWordPressRegistrations)
+                                }
+                            }
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -14096,7 +14112,7 @@ private fun SectionWorkspace(
         SectionWorkspaceHeader(
             breadcrumb = breadcrumb,
             onBreadcrumbClick = onBreadcrumbClick,
-            title = title,
+            title = if (section == DesktopSection.Competitors && projectFile != null) "" else title,
             menuDescription = menuDescription
         )
         DesktopFileFormatPanels(fileFormatGuides)
@@ -14450,7 +14466,7 @@ private fun SectionWorkspaceHeader(
             }
         }
     }
-    Text(
+    if (title.isNotEmpty()) Text(
         text = title,
         fontSize = 24.sp,
         fontWeight = FontWeight.Bold,

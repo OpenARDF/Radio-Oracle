@@ -253,6 +253,22 @@ class DesktopWordPressImportTest {
         roster: RegistrationRoster
     ): List<DesktopSpreadsheetCompetitorImportTarget> {
         val expected = mapOf("80m" to 4, "Sprint" to 4, "Orienteering" to 11)
+        val plans = work.targets.associate { it.targetId to work.review(roster, it.targetId, it) }
+        val included = plans.mapValues { (race, plan) -> RaceApproval(race, plan.automatic) }
+        val queue = RegistrationQueue(roster, plans)
+        val totals = queue.totals(included)
+        assertEquals(expected, totals.mapValues { it.value.added })
+        assertEquals(mapOf("80m" to 3, "Sprint" to 3, "Orienteering" to 7), totals.mapValues { it.value.pending })
+        val pending = queue.pending(included)
+        assertEquals("7 registrants · 13 race entries", reviewCount(pending))
+        assertTrue(pending.any { it.name == "Pine Owl" && "Payment pending" in it.reasons })
+        // No extra server flags or cached approvals are needed to find deferred entries again.
+        val reopened = plans.mapValues { (race, plan) ->
+            var id = 0
+            RegistrationReview(roster.event, roster.entries, race, plan.apply(emptyMap()) { "id-" + ++id })
+        }
+        assertEquals(pending.map { it.id to it.race }.toSet(),
+            RegistrationQueue(roster, reopened).tasks.map { it.id to it.race }.toSet())
         return work.targets.map { target ->
             val file = target.projectFile
             val race = target.targetId
@@ -313,6 +329,12 @@ class DesktopWordPressImportTest {
         monitor.openLatest()
         val live = requireNotNull(monitor.current)
         assertTrue(monitor.canApply(live))
+        val plans = before.associate { it.targetId to work.review(live, it.targetId, it) }
+        val queue = RegistrationQueue(live, plans)
+        val fern = plans.getValue("80m").changes.single()
+        val matching = queue.matchingCorrections(fern, setOf(RegistrationField.CLUB), emptyMap())
+        assertEquals(types.keys, matching.keys)
+        assertEquals("2 registrants · 4 race entries", reviewCount(queue.tasks))
         val approvals = before.associate { target ->
             val race = target.targetId
             val review = work.review(live, race, target)

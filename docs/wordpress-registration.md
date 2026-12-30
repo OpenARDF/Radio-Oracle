@@ -93,6 +93,37 @@ separate. Changing a category or gender clears a manual approval.
 race. **Cancel** leaves the competitor lists untouched. Radio-Oracle saves
 the selected series members together. Save standalone Race Files yourself.
 
+## Registrations requiring review
+
+After **Apply**, each race has three counts. **Added** counts new competitors.
+**Reviewed** counts decisions about existing competitors, including a decision
+to keep a local value. **Pending** counts entries that still need attention.
+One person can have several race entries. For example, Gray Owl has 18 people
+and 32 race entries. After the first Practice import, seven people still need
+review across 13 race entries. A missing card and pending payment for the same
+race count as one entry.
+
+1. Choose **Review registrations** on the summary. To come back later, use
+   **Setup → Competitors → Registrations requiring review** or the button
+   beside **Competitors**. Reconnect with your roster token if prompted.
+   Radio-Oracle compares the download with the open Race Files each time.
+2. Choose a race or type a name or reason, such as `payment`. Choose
+   **Review** beside the person's name. Check the race on each decision.
+   **All registrations** takes you back to race matching and the full list.
+3. For a missing SI number, enter a card for this race or leave it empty
+   to add the competitor without one. Radio-Oracle checks the number against
+   existing and incoming cards for this race. It leaves WordPress unchanged.
+   Check any payment warning separately with the organizer.
+4. Choose **Approve addition** for the race or **Leave for later**. A
+   deferred entry stays available for review. **Close** collapses the details.
+   **Apply** includes every approval and all automatic Practice additions,
+   even when a filter hides them. **Cancel** discards the current choices.
+   An earlier import remains in place.
+
+Choose **Finish** to return to the race. The **Competitors** heading shows
+the roster size for the selected race on desktop and Android. On Android a
+filter that hides competitors shows both the visible and total counts.
+
 ## Refresh and review changes
 
 Reopen **Import Competitors from WordPress...** to fetch a new roster, or
@@ -108,12 +139,24 @@ and blocks changes until a successful refresh. Saved races work offline.
 
 | What you see | What to do |
 | --- | --- |
-| Updated registration | Check the first name, last name, club or unassigned SI details you want to change. Then approve the row. Unchecked fields keep their local values. |
+| Updated registration | Compare the local and WordPress values. Check only the fields you want to replace. Then approve the change for the named race. |
 | Keep race-day edit | The local value differs from the last reviewed source. Use the competitor editor if a correction is still needed. An assigned SI number or a readout also protects the card. |
 | Possible replacement | A line disappeared and another appeared on the same order. Confirm the person before linking the new line. A family order can have several candidates. Add separately only for a distinct entrant. |
 | Cancelled, refunded or other payment issue | Check with the organizer. Marking it reviewed records the revision and keeps the competitor. A refund can concern a different person on the order. |
 | Missing or no longer entered | Verify the registration and race mapping. Even a complete empty response leaves the roster intact. |
 | Older import | Phase 1 links lack field and order comparisons. Verify the data, mark it reviewed and save to establish the reference for future refreshes. Until then, check differences manually. |
+
+**Awaiting approval** means the selected change will stay out of the batch
+until you approve it. For example, if the club is now empty in WordPress,
+**Approve club removal for Orienteering** clears the club in that race.
+When the same correction is safe in several races, a second button lists
+those races. Read the names before using it. Card assignments, replacements
+and individual Championship additions need separate decisions.
+
+**Ready to apply** means the decision is included in the count on **Apply**.
+Changing the field selection withdraws that approval. **Keep local values**
+accepts the new registration without replacing those fields. **Leave for
+later** keeps the decision open and excludes that race from a group approval.
 
 **Apply** records the reviewed revision, requested course and rental
 information. Category changes require separate review in the local race.

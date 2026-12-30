@@ -68,6 +68,7 @@ enum class DesktopNavAction {
     ExportIofEntryListXml,
     ImportEventRegCompetitors,
     ImportWordPressCompetitors,
+    ReviewWordPressRegistrations,
     OrganizerCheckIn,
     ImportCompetitorsSpreadsheet,
     SaveEventFile,
@@ -578,6 +579,12 @@ object DesktopNavigation {
                                 )
                             ),
                             DesktopSection.CompetitorsImportExport
+                        ),
+                        action(
+                            "setup.competitors.review-wordpress",
+                            "Registrations requiring review...",
+                            workflow,
+                            DesktopNavAction.ReviewWordPressRegistrations
                         ),
                         // Keep private event logistics separate from competitor imports and exports.
                         action(
@@ -1465,6 +1472,8 @@ object DesktopNavigation {
             "Use Export Competitors CSV to write the current competitor list for review, backup, or external editing.",
         "setup.competitors.export-iof-entry-list" to
             "Use Export IOF EntryList XML to write schema-valid IOF EntryList registrations from current competitors.",
+        "setup.competitors.review-wordpress" to
+            "Find unresolved WordPress registrations by person, review corrections and decide what to add to each race.",
         "setup.competitors.organizer" to
             "Search private WordPress contact, vehicle and map information with an organizer token. Manage the encrypted offline copy here.",
         "setup.competitors.delete-all" to

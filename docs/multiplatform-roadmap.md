@@ -258,10 +258,9 @@ make the decision.
 
 ### Competitor Count For The Selected Race
 
-In the next Radio-Oracle release, show the selected race's total beside the
-**Competitors** heading on desktop and Android, for example **Competitors (11)**.
-Keep the count visible while scrolling so directors can check an import
-without counting rows by hand.
+Phase 3.2.1 shows the selected race's total beside the **Competitors**
+heading on desktop and Android, for example **Competitors (11)**. The
+count stays visible while scrolling. Check the following on each platform.
 
 - Count everyone on the current race's roster, including manual entries.
   Exclude pending additions until applied. Show **Competitors (0)** for an
@@ -275,10 +274,11 @@ without counting rows by hand.
 
 ### Registrations Requiring Review
 
-In the next Radio-Oracle release, add **Registrations requiring review**
-to **Setup → Competitors** and the WordPress import window. After **Apply**,
-show how many people and race entries still need attention and give the
-director a direct link to the list.
+Phase 3.2.1 adds [Registrations requiring review](wordpress-registration.md#registrations-requiring-review)
+to **Setup → Competitors**, the desktop Competitors heading and the
+WordPress import window. After **Apply**, the summary links directly to
+the remaining people and race entries. Use the following acceptance checks
+when repeating the trial.
 
 - Group entries by registrant and show the affected races. Let the director
   filter by race or reason. Separate problems such as a missing SI number
@@ -1554,6 +1554,27 @@ add, then choose **Apply**.”
      competitor lists without store credentials. See the [trial results and
      remaining tests](#gray-owl-director-trial-results). Independent use and
      hosted operation still need verification.
+   - **Phase 3.2.1 · Registration import usability, verified in the local
+     development-store replay.** The plugin and its read-only feed stay
+     unchanged. A new director still needs to repeat the trial without coaching.
+     1. After applying an import, show additions and remaining entries
+        by race. Link directly to [Registrations requiring review](#registrations-requiring-review)
+        here and from Competitors. Group by person and explain how to fix
+        each issue or leave it for later.
+     2. Preview the effects of accepting corrections or keeping local
+        values. Offer one decision for matching corrections across named
+        races only when it preserves race-specific edits. Keep Championship
+        additions subject to individual approval.
+     3. Show the [selected race's competitor count](#competitor-count-for-the-selected-race)
+        on desktop and Android. Keep the import itself on desktop until Phase 4.
+     4. The anonymized Gray Owl replay verified 19 Practice additions,
+        13 entries for seven people awaiting review, zero automatic
+        Championship additions and a repeat refresh with no duplicates.
+        The three matching club corrections preserved local names and cards.
+
+     Follow with clearer pairing and access recovery, organizer printing,
+     and the plugin's inherited mappings, validation and configurable rentals.
+     Repeat the trial on private staging before club use.
    - **Phase 3.3 · Traditional orienteering registrations.** Align the
      plugin and shared importer with the newer race editor and scoring
      support. Test two foot Sprint selections at Lake Crabtree and the
@@ -1617,10 +1638,11 @@ races. The last column shows the separate, fully reviewed series.
 
 **Before repeating the trial**
 
-1. Address the steps that needed coaching. Show the [competitor count](#competitor-count-for-the-selected-race)
-   and [registrations requiring review](#registrations-requiring-review).
-   Distinguish selecting a field from approving its correction. Explain
-   store mappings in [plain English](#plain-english-throughout-both-products).
+1. Check whether a new director can use the [competitor count](#competitor-count-for-the-selected-race)
+   and [registrations requiring review](#registrations-requiring-review)
+   to explain the 13 remaining entries, review one and cancel, then approve
+   a correction across named races. Explain store mappings in
+   [plain English](#plain-english-throughout-both-products).
 2. Label which token each window needs. Show how to replace a lost token
    and retire the old one. Display the full expiration date, local time
    and time remaining. Add [printing for authorized organizers](#print-all-check-in-information).
