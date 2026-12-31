@@ -11,14 +11,24 @@ import androidx.compose.ui.unit.dp
 import org.openardf.radiooracle.shared.event.*
 
 @Composable
-internal fun CompetitorRosterHeader(data: EventRaceData, onReview: () -> Unit) {
+internal fun CompetitorRosterHeader(data: EventRaceData, pending: Int? = null, onReview: () -> Unit) {
     // The editor and this heading both count registrations, including manual additions.
     val count = remember(data.competitorData) { data.competitorData.registrations().size }
     Surface(color = MaterialTheme.colors.surface, elevation = 2.dp) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text("Competitors ($count)", Modifier.weight(1f), style = MaterialTheme.typography.h6)
-            OutlinedButton(onClick = onReview) { Text("Registrations requiring review") }
+            Column(horizontalAlignment = Alignment.End) {
+                // Keep the action visible in every state. Text conveys status without relying on red.
+                val enabled = pending != null && pending > 0
+                Button(onClick = onReview, enabled = enabled, colors = ButtonDefaults.buttonColors(
+                    backgroundColor = MaterialTheme.colors.error, contentColor = MaterialTheme.colors.onError
+                )) {
+                    Text(RegistrationLabels.REVIEW + if (enabled) " ($pending)" else "")
+                }
+                if (!enabled) Text(if (pending == null) "Use " + RegistrationLabels.RETRIEVE else "Review complete",
+                    style = MaterialTheme.typography.caption)
+            }
         }
     }
 }
@@ -75,7 +85,7 @@ internal fun WordPressImportReceipt(
         },
         dismissButton = { TextButton(onClick = finish) { Text("Finish") } },
         confirmButton = {
-            if (receipt.pending.isNotEmpty()) Button(onClick = review) { Text("Review registrations") }
+            if (receipt.pending.isNotEmpty()) Button(onClick = review) { Text(RegistrationLabels.REVIEW) }
         }
     )
 }

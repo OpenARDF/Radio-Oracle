@@ -68,7 +68,9 @@ data class RegistrationRoster(
     @SerialName("payment_counts") val payments: Map<String, Int>,
     @SerialName("unobserved_fields") val unobserved: List<String>,
     val summary: RegistrationSummary,
-    val entries: List<RegistrationEntry>
+    val entries: List<RegistrationEntry>,
+    // Older servers and indefinite member grants omit the deadline.
+    @SerialName("access_expires_at") val accessExpiresAt: Long? = null
 )
 
 object WordPressRegistrations {
@@ -131,6 +133,7 @@ object WordPressRegistrations {
     fun validate(roster: RegistrationRoster, expectedId: String): RegistrationRoster {
         with(roster) {
             require(version == 1 && event.valid() && event.id == expectedId && complete)
+            require(accessExpiresAt == null || accessExpiresAt in 1..Long.MAX_VALUE / 1000)
             require(snapshotId.isNotBlank() && retrievedAt.isNotBlank() && count == entries.size)
             require(entries.distinctBy { it.id }.size == count)
             val orders = mutableMapOf<String, String>()

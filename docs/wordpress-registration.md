@@ -9,13 +9,13 @@ For a practice run with fictional registrations, follow the
 
 ## Authorize a director
 
-In the WordPress registration plugin (evaluation build 0.3.1c), open
+In the WordPress registration plugin (evaluation build 0.3.1d), open
 **Radio-Oracle → Authorized Users** as the site administrator. Select an
 existing member and choose **Review access**. New members start with no
 access. Their regular WordPress roles stay unchanged.
 
 1. Choose **Roster** for registration counts and competitor imports.
-   Choose **Organizer** for someone who also needs private check-in details.
+   Choose **Organizer (includes private registrant information)** for check-in.
 2. Select **All current and future events** for a club director, **Selected
    events** for specific assignments, or **Named series**. To create a
    series first, open **New series**, name it, check its events and save.
@@ -29,31 +29,41 @@ access. Their regular WordPress roles stay unchanged.
    requires pairing again. A **Roster token** never grants access to private
    registrant information.
 
+## Give a volunteer temporary access
+
+In **Radio-Oracle → Device access**, choose the event. **Issue 30-day Roster token**
+allows competitor retrieval. **Issue 30-day Organizer token** also allows
+access to private registrant information. Check the estimated expiration
+before issuing and the actual date, time and time zone afterward.
+
+**Renew** creates a different token valid for 30 days from renewal.
+Replace it on each computer using that token. The old token stops working
+immediately. **Revoke** ends access without issuing a replacement. Both
+leave the **Events URL**, the other token and existing competitors unchanged.
+Personal tokens from **Connect Radio-Oracle** follow the member's access dates.
+
 ## Connect
 
 1. Open the Race File or a member of the series. Prepare controls and
    categories first so the Competitors menu is enabled. Save any series edits.
-2. Sign in to WordPress with your own account. Open **Connect Radio-Oracle**,
-   check **Available events**, name the computer, choose **Roster** if prompted
-   and select **Pair device**. If the event is missing, ask the administrator
-   to check the mapping, dates and assignment.
-   Keep the page open while you copy the **Events URL** and **Roster token**
-   one at a time. For a temporary volunteer, the administrator can issue a
-   **Roster token** for one event under **Radio-Oracle → Device access**.
-   In version 0.3.1c that page leaves the **Events URL** unlabeled. Look
-   under **Registration device** for the address ending in `/v1/events`.
-3. In Radio-Oracle, choose **Setup → Competitors → Import → Import Competitors
-   from WordPress...**. Paste the **Events URL** first. In WordPress, expand
-   **Show token to copy**. Copy the **Roster token**, paste it into the
-   **Roster token** field in Radio-Oracle and hide it again in WordPress.
+2. In WordPress, open **Connect Radio-Oracle**, check **Available events**,
+   enter the **Device name**, choose **Roster token** if prompted and select
+   **Pair device**. If the event is missing, ask the administrator to check
+   your assignment. If you are using **Device access**, use the **Roster token**
+   for your event. Choose **Copy connection** before leaving the page.
+3. In Radio-Oracle, open **Setup → Competitors → Retrieve registrations from
+   WordPress...** and choose **Paste connection**. This fills in **Events URL**
+   and **Roster token** together. Check the address before connecting. Clear
+   your clipboard afterward. To enter them separately, paste **Events URL**,
+   then select **Show token to copy** and paste the value into **Roster token**.
    Use HTTPS. The isolated lab also accepts HTTP on the loopback address.
 4. Select **Test connection**. If **Choose WordPress event** appears, pick
-   the right event. Use the short ID to distinguish similar names.
+   the right event. Compare the first eight characters of the **Event ID** to distinguish similar names.
    The action continues automatically. Testing checks the event without
    fetching participants. **Retrieve registrations**
    reads the complete roster, including the totals for that same snapshot.
-   Either action can save the connection if you check **Remember this
-   connection in the OS keyring** first. Radio-Oracle never needs your
+   Either action can save the connection if you check **Save the Roster token in this computer’s
+   password manager** first. Radio-Oracle never needs your
    WordPress password. Use a separate **Roster token** for each paired computer.
 
 The connection can be reused across events. The active session keeps
@@ -62,7 +72,7 @@ refreshing only the event selected for that session. To switch, choose
 polling stops and the existing Race File stays intact.
 
 A saved **Roster token** belongs to one exact address. Leave the field blank
-to use it again. If the operating system's keyring is unavailable, enter
+to use it again. If the computer’s password manager is unavailable, enter
 the **Roster token** and leave the box unchecked. **Disconnect** removes local saved
 access. Revoke the **Roster token** in WordPress to stop its use on other
 computers. Neither action deletes competitors already in a Race File.
@@ -107,9 +117,11 @@ and 32 race entries. After the first Practice import, seven people still need
 review across 13 race entries. A missing card and pending payment for the same
 race count as one entry.
 
-1. Choose **Review registrations** on the summary. To come back later, use
-   **Setup → Competitors → Registrations requiring review** or the button
-   beside **Competitors**. Reconnect with your **Roster token** if prompted.
+1. Choose **Registrations requiring review** on the summary. To come back later, use
+   the red **Registrations requiring review** button beside **Competitors**.
+   Its number counts remaining race entries across the series. It opens the
+   last download immediately. A gray button means you need to retrieve
+   registrations or that review is complete.
    Radio-Oracle compares the download with the open Race Files each time.
 2. Choose a race or type a name or reason, such as `payment`. Choose
    **Review** beside the person's name. Check the race on each decision.
@@ -130,7 +142,7 @@ filter that hides competitors shows both the visible and total counts.
 
 ## Refresh and review changes
 
-Reopen **Import Competitors from WordPress...** to fetch a new roster, or
+Reopen **Retrieve registrations from WordPress...** to fetch a new roster, or
 use **Refresh now** in an open review. A saved registration ID identifies
 the same entrant in each race. Radio-Oracle recognizes previously linked
 Race Files even when a race no longer appears in WordPress. **Show unchanged**
@@ -170,15 +182,16 @@ edits before closing the race.
 
 ### Optional polling
 
-**Polling off** is the default. Choose an interval of 1, 5, 15 or 30 minutes
+**Automatic checks off** is the default. Choose an interval of 1, 5, 15 or 30 minutes
 to keep checking while working in the open race. Close the dialog with
 **Cancel** to discard approvals and leave enabled polling running. The
 status line shows the last successful check and flags changes. Reopen the
 import to review them. A timer never applies changes.
 
-Choose **Polling off** to stop the timer, or **Stop and disconnect session**
-to clear the in-memory roster and **Roster token**. Changing the open race or closing
-the app also ends the session. Access denial stops polling. To remove a
+Choose **Automatic checks off** to stop the timer, or **Stop and disconnect session**
+to clear the in-memory roster and **Roster token**. Changing races stops automatic checks. Within the same
+series you can still review the last download. Closing the app, switching
+series, losing access or reaching the known expiration clears that review. To remove a
 saved **Roster token** as well, use **Disconnect** on the connection screen.
 The private check-in view uses its own connection. Android import remains
 [a later phase](multiplatform-roadmap.md#radio-oracle-client-milestones).
@@ -189,13 +202,15 @@ Use a trusted desktop with the appropriate Race File open. This read-only
 view helps the check-in team look up participants. It does not record
 attendance, decide eligibility or edit competitors.
 
-1. In WordPress, open **Connect Radio-Oracle** and choose **Organizer**
+1. In WordPress, open **Connect Radio-Oracle** and choose **Organizer token**
    when pairing to get an **Organizer token**. Use the same **Events URL**.
    An administrator can also issue a temporary **Organizer token** under
    **Radio-Oracle → Device access**. This replaces only the previous
    temporary **Organizer token** for that event.
 2. In Radio-Oracle, choose **Setup → Competitors → Organizer Check-in...**.
-   Enter the **Events URL** first, then the **Organizer token**. Choose
+   Use **Copy connection** for **Organizer token** in WordPress, then
+   **Paste connection** here. Radio-Oracle also reuses the **Events URL** from
+   the last successful connection if you prefer to enter just the token. Choose
    **Load check-in**. If prompted, choose an event to continue loading
    check-in. A **Roster token** cannot authorize this view. Radio-Oracle
    keeps the **Organizer token** in memory only.

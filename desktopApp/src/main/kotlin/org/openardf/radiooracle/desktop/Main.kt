@@ -1176,17 +1176,39 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
         var isImportingCompetitorSpreadsheet by remember { mutableStateOf(false) }
         var isImportingEventRegCompetitors by remember { mutableStateOf(false) }
         var isImportingCourseKmlKmz by remember { mutableStateOf(false) }
-        // Scope the grant and background reader to the open race, outside the review dialog.
-        val wordPressMonitor = remember(projectSession.currentPath, projectFile?.raceData?.race?.id) {
-            DesktopWordPressMonitor()
+        fun currentSeriesManifestPath(): Path? {
+            val currentPath = projectSession.currentPath ?: return null
+            return DesktopEventSeriesActions.findManifestNearEvent(
+                eventPath = currentPath,
+                seriesLink = projectSession.currentProject?.seriesLink,
+                store = DesktopEventSeriesFiles
+            )
         }
+
+        // Switching races in the same series preserves review, but always drops the
+        // old race's reader. A standalone file, even with the same race ID, is separate.
+        val reviewScope = remember(projectSession.currentPath, projectFile?.seriesLink, projectFile?.raceData?.race?.id) {
+            runCatching { currentSeriesManifestPath() }.getOrNull()
+                ?: (projectSession.currentPath to projectFile?.raceData?.race?.id)
+        }
+        val addressBook = remember { RegistrationAddress(WordPressConnections.desktop().address) }
+        val wordPressMonitor = remember(reviewScope) { DesktopWordPressMonitor() }
         DisposableEffect(wordPressMonitor) { onDispose { wordPressMonitor.stop() } }
+        DisposableEffect(wordPressMonitor, projectSession.currentPath, projectFile?.raceData?.race?.id) {
+            onDispose { wordPressMonitor.detach() }
+        }
+        LaunchedEffect(wordPressMonitor, wordPressMonitor.deadline) {
+            while (wordPressMonitor.deadline != null) {
+                wordPressMonitor.expire()
+                kotlinx.coroutines.delay(1000)
+            }
+        }
         LaunchedEffect(wordPressMonitor, wordPressMonitor.minutes) { wordPressMonitor.poll() }
         var wordPressImport by remember(wordPressMonitor) { mutableStateOf<DesktopWordPressImport?>(null) }
         var organizerOpen by remember(wordPressMonitor) { mutableStateOf(false) }
         fun closeWordPressImport() {
             wordPressImport = null
-            if (wordPressMonitor.minutes == 0) wordPressMonitor.stop()
+            wordPressMonitor.closeDialog()
         }
         var pendingSpreadsheetCompetitorImportReview by remember {
             mutableStateOf<PendingSpreadsheetCompetitorImportReview?>(null)
@@ -1244,15 +1266,6 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                 ticketPrinter.listPrinters()
             }
             printerDiagnostics = DesktopPrinterDiagnostics.from(printers)
-        }
-
-        fun currentSeriesManifestPath(): Path? {
-            val currentPath = projectSession.currentPath ?: return null
-            return DesktopEventSeriesActions.findManifestNearEvent(
-                eventPath = currentPath,
-                seriesLink = projectSession.currentProject?.seriesLink,
-                store = DesktopEventSeriesFiles
-            )
         }
 
         LaunchedEffect(projectFile?.raceData?.race?.id, projectSession.currentPath) {
@@ -5495,13 +5508,30 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
         // Only race matches survive the handoff from the receipt, never approvals.
         fun openWordPressImport(reviewOnly: Boolean, matches: WordPressRaceMatches? = null) {
             runCatching {
+                wordPressMonitor.expire()
+                if (reviewOnly && wordPressMonitor.current == null) return
+                wordPressMonitor.openLatest()
                 val manifest = currentSeriesManifestPath()
                 require(manifest == null || !projectSession.hasUnsavedChanges)
                 wordPressImport = DesktopWordPressImport(spreadsheetCompetitorImportTargets(), manifest,
-                    reviewOnly = reviewOnly, priorMatches = matches)
+                    reviewOnly = reviewOnly, priorMatches = matches ?: wordPressMonitor.matches)
             }.onFailure {
                 closeWordPressImport()
                 projectStatusText = "Save or reload the Race File and check the series before importing from WordPress."
+            }
+        }
+
+        // A poll may finish after the director closes the window. Count against the
+        // saved files again, without disturbing any approvals in an open preview.
+        LaunchedEffect(wordPressMonitor, wordPressMonitor.pending, wordPressImport) {
+            val latest = wordPressMonitor.pending
+            if (latest != null && wordPressImport == null && wordPressMonitor.failure.isEmpty()) {
+                val count = runCatching {
+                    DesktopWordPressImport(spreadsheetCompetitorImportTargets(), currentSeriesManifestPath())
+                        .countPending(latest)
+                }
+                count.onSuccess { wordPressMonitor.countLatest(latest, it) }
+                    .onFailure { projectStatusText = "Check the Race Files and retrieve registrations again." }
             }
         }
 
@@ -7095,7 +7125,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
             )
         }
         if (organizerOpen) projectFile?.raceData?.let { race ->
-            DesktopOrganizerDialog(race, organizerCache) { organizerOpen = false }
+            DesktopOrganizerDialog(race, organizerCache, addressBook) { organizerOpen = false }
         }
         wordPressImport?.let { work ->
             DesktopWordPressDialog(work, onApply = { roster, approvals ->
@@ -7124,7 +7154,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                 projectStatusText = "WordPress · $count added · $reviewed reviewed. " +
                     if (work.manifest == null) "Save the Race File to retain the import." else "Saved ${changed.size} Race Files."
                 recentImportReport = DesktopImportReport(title = title, lines = listOf(projectStatusText) + backups)
-            }, onCancel = { closeWordPressImport() }, monitor = wordPressMonitor,
+            }, onCancel = { closeWordPressImport() }, monitor = wordPressMonitor, addressBook = addressBook,
                 onReview = { matches -> openWordPressImport(true, matches) })
         }
         competitorSpreadsheetImportDraft?.let { draft ->
@@ -7722,6 +7752,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
             seriesCompetitorMatchSummaries = seriesCompetitorMatchSummaries,
             seriesCompetitorIdentityCoverageSummaries = seriesCompetitorIdentityCoverageSummaries,
             eventSeriesValidationState = eventSeriesValidationState,
+            registrationReviewCount = wordPressMonitor.reviewCount,
             projectStatusText = wordPressMonitor.statusPrefix + projectStatusText,
             hasUnsavedChanges = hasUnsavedChanges,
             siReaderState = siReaderState,
@@ -12283,6 +12314,7 @@ internal fun DesktopAppShellPreview(projectFile: EventProjectFile?, onNavAction:
  */
 @Composable
 private fun RadioOManagerDesktopApp(
+    registrationReviewCount: Int? = null,
     projectFile: EventProjectFile? = null,
     csvExportProjectFile: EventProjectFile? = null,
     eventFilePath: Path? = null,
@@ -12629,7 +12661,7 @@ private fun RadioOManagerDesktopApp(
                         Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                             // Keep the selected race total visible above the scrollable editor.
                             if (navState.selectedSection == DesktopSection.Competitors && projectFile != null) {
-                                CompetitorRosterHeader(requireNotNull(projectFile).raceData) {
+                                CompetitorRosterHeader(requireNotNull(projectFile).raceData, registrationReviewCount) {
                                     onNavAction(DesktopNavAction.ReviewWordPressRegistrations)
                                 }
                             }

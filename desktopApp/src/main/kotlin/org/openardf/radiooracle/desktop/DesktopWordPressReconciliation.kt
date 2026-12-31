@@ -16,6 +16,7 @@ import org.openardf.radiooracle.shared.event.*
 @Composable
 internal fun WordPressRefreshControls(monitor: DesktopWordPressMonitor) {
     val scope = rememberCoroutineScope()
+    Text("Refresh now checks WordPress once. Choose an interval for automatic checks. You decide which changes to apply.")
     Text("Last successful refresh · ${monitor.lastSuccess}")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedButton(enabled = !monitor.busy, onClick = { scope.launch { monitor.refresh() } }) {
@@ -23,13 +24,13 @@ internal fun WordPressRefreshControls(monitor: DesktopWordPressMonitor) {
         }
         EnumPicker(monitor.minutes, listOf(0, 1, 5, 15, 30), {
             when (it) {
-                0 -> "Polling off"
+                0 -> "Automatic checks off"
                 1 -> "Every minute"
                 else -> "Every $it minutes"
             }
         }, { monitor.minutes = it }, Modifier.weight(1f))
     }
-    if (monitor.minutes > 0) Text("Polling continues after closing this dialog for the current race. Changes require review.")
+    if (monitor.minutes > 0) Text("Automatic checks continue while this race is open. Changes require review.")
     TextButton(onClick = { monitor.stop() }) { Text("Stop and disconnect session") }
 }
 

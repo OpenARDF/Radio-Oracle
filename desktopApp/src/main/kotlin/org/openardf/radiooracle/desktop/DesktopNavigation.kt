@@ -68,6 +68,7 @@ enum class DesktopNavAction {
     ExportIofEntryListXml,
     ImportEventRegCompetitors,
     ImportWordPressCompetitors,
+    // Header-only action, available once this series has downloaded registrations.
     ReviewWordPressRegistrations,
     OrganizerCheckIn,
     ImportCompetitorsSpreadsheet,
@@ -546,12 +547,6 @@ object DesktopNavigation {
                                     DesktopNavAction.ImportEventRegCompetitors
                                 ),
                                 action(
-                                    "setup.competitors.import-wordpress",
-                                    "Import Competitors from WordPress...",
-                                    workflow,
-                                    DesktopNavAction.ImportWordPressCompetitors
-                                ),
-                                action(
                                     "setup.competitors.import-iof-entry-list",
                                     "Import IOF EntryList XML...",
                                     workflow,
@@ -581,10 +576,10 @@ object DesktopNavigation {
                             DesktopSection.CompetitorsImportExport
                         ),
                         action(
-                            "setup.competitors.review-wordpress",
-                            "Registrations requiring review...",
+                            "setup.competitors.import-wordpress",
+                            RegistrationLabels.RETRIEVE + "...",
                             workflow,
-                            DesktopNavAction.ReviewWordPressRegistrations
+                            DesktopNavAction.ImportWordPressCompetitors
                         ),
                         // Keep private event logistics separate from competitor imports and exports.
                         action(
@@ -1463,7 +1458,7 @@ object DesktopNavigation {
         "setup.competitors.import-eventreg" to
             "Use Import EventReg Website to bring competitor data from EventReg exports into the current Race File.",
         "setup.competitors.import-wordpress" to
-            "Review registrations from WordPress and add approved competitors to a Race File or Race Series.",
+            "Download registrations or check for changes. Preview additions and corrections before you select Apply.",
         "setup.competitors.import-iof-entry-list" to
             "Use Import IOF EntryList XML to import schema-valid IOF EntryList registrations as competitors.",
         "setup.competitors.export" to
@@ -1472,10 +1467,8 @@ object DesktopNavigation {
             "Use Export Competitors CSV to write the current competitor list for review, backup, or external editing.",
         "setup.competitors.export-iof-entry-list" to
             "Use Export IOF EntryList XML to write schema-valid IOF EntryList registrations from current competitors.",
-        "setup.competitors.review-wordpress" to
-            "Find unresolved WordPress registrations by person, review corrections and decide what to add to each race.",
         "setup.competitors.organizer" to
-            "Search private WordPress contact, vehicle and map information with an organizer token. Manage the encrypted offline copy here.",
+            "Search private WordPress contact, vehicle and map information with an Organizer token. Manage the encrypted offline copy here.",
         "setup.competitors.delete-all" to
             "Use Delete All Competitors to remove every competitor while preserving downloaded readouts as unmatched records for review.",
         "setup.start-list" to

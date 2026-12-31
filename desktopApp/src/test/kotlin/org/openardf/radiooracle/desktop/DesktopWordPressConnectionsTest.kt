@@ -11,6 +11,21 @@ class DesktopWordPressConnectionsTest {
     private val token = "c".repeat(64)
 
     @Test
+    fun pasteRequiresTheRightTokenAndNeverConnectsOnItsOwn() {
+        val address = "$url/wp-json/radio-oracle/v1/events"
+        val clipboard = "Radio-Oracle · Roster token\n$address\n$token"
+        var pasted = false
+        val accept: (String, String) -> Unit = { site, key -> pasted = site == address && key == token }
+        assertTrue(readConnection(clipboard, "Roster token", accept).isEmpty())
+        assertTrue(pasted)
+        for (invalid in listOf(clipboard.replace("Roster", "Organizer"), "$clipboard\nextra",
+            clipboard.replace("https:", "http:"), clipboard.replace(address, "$address?$token"), token)) {
+            val error = readConnection(invalid, "Roster token") { _, _ -> error("Unexpected paste") }
+            assertTrue(error.isNotBlank() && !error.contains(token))
+        }
+    }
+
+    @Test
     fun bindsTheRememberedTokenToOneAddressAndForgetsIt() {
         val prefs = Preferences.userRoot().node("test-" + UUID.randomUUID())
         val secrets = mutableMapOf<String, String>()

@@ -256,6 +256,28 @@ make the decision.
   to predict the outcome of an action and resolve a warning from the text
   on the screen alone.
 
+#### Gray Owl restart with consistent names
+
+Radio-Oracle Registration **0.3.1d** and the revised desktop build apply
+these rules to the WordPress registration workflow. The automated replay
+through the local plugin verified 17 orders, 18 participants and 32 race
+entries. The two access levels, offline check-in and cleanup also passed.
+The repeat walkthrough with a director is still pending. Repeat the [Gray Owl quick start](gray-owl-director-trial.md#quick-start-with-device-access)
+with a clean Practice series. Check both the combined connection and manual
+entry. Confirm that the same Events URL works for both types of access.
+
+- **Copy connection** in WordPress and **Paste connection** in Radio-Oracle
+  transfer the Events URL and one token together. Paste fills the fields
+  without connecting. A token from the other window must be rejected.
+- **Device access** shows the estimated expiration before issuing and the
+  actual expiration afterward. **Renew** replaces only that event's token of
+  the selected type. Test the effect on another computer using the old token.
+  Personal devices follow the dates in **Authorized Users**. Configurable
+  temporary durations remain a separate change.
+- Verify the page introductions, rule explanations, review counts and
+  matching labels with a first-time director before extending this wording
+  review to unrelated desktop and Android workflows.
+
 #### One Item, One Name
 
 Give each item exactly one name. Use the same words, spelling and
@@ -273,6 +295,10 @@ name changes, update both products and their documentation together.
 | **Events URL** | The address Radio-Oracle uses to find the WordPress events available to you. |
 | **Roster token** | The token that lets Radio-Oracle read registrations to build competitor lists. |
 | **Organizer token** | The token that also lets Organizer Check-in display private registrant information. |
+| **Copy connection** | The WordPress button that copies the Events URL and one token together. |
+| **Paste connection** | The Radio-Oracle button that fills in both fields for the chosen task. |
+| **Event ID** | The identifier WordPress assigns to an event. Radio-Oracle displays its first eight characters. |
+| **Private registrant information** | Contact details, vehicles, extra maps and comments used at check-in. |
 
 For the next revision, follow the **Events URL** from WordPress through
 import and Organizer Check-in. Check that each field label, copy action,
@@ -366,8 +392,7 @@ count stays visible while scrolling. Check the following on each platform.
 ### Registrations Requiring Review
 
 Phase 3.2.1 adds [Registrations requiring review](wordpress-registration.md#registrations-requiring-review)
-to **Setup → Competitors**, the desktop Competitors heading and the
-WordPress import window. After **Apply**, the summary links directly to
+to the desktop Competitors heading and the WordPress import window. After **Apply**, the summary links directly to
 the remaining people and race entries. Use the following acceptance checks
 when repeating the trial.
 
@@ -408,8 +433,8 @@ when repeating the trial.
 #### Separate Retrieval From Review
 
 In the Phase 3.2.1 trial, both review buttons opened a connection window
-before the first download. Give each control one job in the next desktop
-revision.
+before the first download. The revised desktop build separates the two actions.
+Verify these behaviors during the repeat trial.
 
 - **Left column under Setup → Competitors** — Replace the review command
   with **Retrieve registrations from WordPress...**. Remove the duplicate
@@ -1566,7 +1591,7 @@ and keep Ecwid credentials off race-day devices.
      - **Organizer token** — “Choose this for **Organizer Check-in**.
        It also lets you see private registrant information, including
        contact details and vehicle descriptions.”
-     - Replace “Use Bearer authorization.” with instructions beside the
+     - Use **Copy connection** and **Paste connection** first. For manual entry, replace “Use Bearer authorization.” with instructions beside the
        **Events URL** and **Show token to copy**. Name the matching window
        and fields in Radio-Oracle. Explain that the URL tells Radio-Oracle
        where to connect. “Paste the Events URL into Radio-Oracle first.
@@ -1734,8 +1759,8 @@ add, then choose **Apply**.”
         Championship additions and a repeat refresh with no duplicates.
         The three matching club corrections preserved local names and cards.
 
-     In the next desktop revision, [separate retrieval from review](#separate-retrieval-from-review)
-     and show the outstanding race entry count on the review button.
+     The revised desktop build [separates retrieval from review](#separate-retrieval-from-review)
+     and shows the outstanding race entry count on the review button.
      Follow with clearer pairing and access recovery, organizer printing,
      and the plugin's inherited mappings, validation and configurable rentals.
      Repeat the trial on private staging before club use.

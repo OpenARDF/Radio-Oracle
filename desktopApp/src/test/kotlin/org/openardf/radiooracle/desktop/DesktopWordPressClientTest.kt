@@ -23,14 +23,16 @@ internal object WordPressTestSite {
     // Personal devices see a changing list. Test both orders without changing any roster data.
     val multiple = """{"api_version":1,"events":[{"id":"other","name":"Winter"},{"id":"lab","name":"Test event"}]}"""
     fun serve(organizerAllowed: () -> Boolean = { true }, events: () -> String = { listing },
-              test: (String, List<String>) -> Unit) {
+              extraMapsMissing: Boolean = false, test: (String, List<String>) -> Unit) {
         val paths = java.util.concurrent.CopyOnWriteArrayList<String>()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/") { exchange ->
             val path = exchange.requestURI.toString()
             paths.add(path)
             val private = path.endsWith("/organizer")
-            val bytes = (when { path.endsWith("/events") -> events(); private -> privateView; else -> roster }).toByteArray()
+            // The store can omit a question entirely. A recorded zero must still display as zero.
+            val details = if (extraMapsMissing) privateView.replace("\"extra_maps\":\"0\",", "") else privateView
+            val bytes = (when { path.endsWith("/events") -> events(); private -> details; else -> roster }).toByteArray()
             val bearer = exchange.requestHeaders.getFirst("Authorization")
             val valid = exchange.requestMethod == "GET" &&
                 ((bearer == "Bearer $organizerToken" && (!private || organizerAllowed())) ||

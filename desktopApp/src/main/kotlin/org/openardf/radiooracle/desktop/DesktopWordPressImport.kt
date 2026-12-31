@@ -35,6 +35,27 @@ internal class DesktopWordPressImport(
             .filter { it.eventId == event.id }.map { it.race }.distinct().map { it to target }
     }.groupBy({ it.first }, { it.second })
 
+    // Background refresh and the interactive review must resolve the same targets.
+    // A stored link takes precedence over choices from a previous dialog.
+    fun initialFiles(roster: RegistrationRoster, linked: Map<String, List<DesktopSpreadsheetCompetitorImportTarget>>) =
+        buildMap<String, String> {
+            val prior = priorMatches?.takeIf { it.eventId == roster.event.id && it.snapshotId == roster.snapshotId }
+            prior?.files?.forEach { (race, id) ->
+                val target = targets.singleOrNull { it.targetId == id }
+                if (race !in linked && target != null && roster.entries.any { row ->
+                    row.selections.any { it.race == race && it.raceType == target.projectFile.raceData.race.raceType }
+                }) put(race, id)
+            }
+            linked.forEach { (race, files) -> files.singleOrNull()?.let { put(race, it.targetId) } }
+        }
+
+    fun countPending(roster: RegistrationRoster): Int {
+        val plans = initialFiles(roster, linkedTargets(roster.event)).mapValues { (race, id) ->
+            review(roster, race, targets.single { it.targetId == id })
+        }
+        return RegistrationQueue(roster, plans).tasks.size
+    }
+
     fun review(roster: RegistrationRoster, race: String, target: DesktopSpreadsheetCompetitorImportTarget) =
         RegistrationReview(roster.event, roster.entries, race, target.projectFile)
 

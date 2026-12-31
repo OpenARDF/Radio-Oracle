@@ -77,6 +77,13 @@ class DesktopWordPressReviewUiTest {
         rule.onNodeWithText("Apply · 19 new · 0 reviewed").performClick()
         rule.onNodeWithText("Still to review · 7 registrants · 13 race entries").assertIsDisplayed()
         capture("gray-owl-summary")
+        rule.runOnIdle {
+            assertEquals(13, monitor.reviewCount)
+            monitor.closeDialog()
+            assertFalse(monitor.connected)
+            assertEquals(matches, monitor.matches)
+            assertSame(roster, monitor.current)
+        }
     }
 
     @Test
@@ -84,12 +91,18 @@ class DesktopWordPressReviewUiTest {
         val empty = EventProjectFactory.createEmptyProject("p", "Radio", "2026-12-12T10:00:00")
         val manual = EventProjectEditor.addCompetitor(empty, "id", "Aster", "Owl", "", "").raceData
         val race = mutableStateOf(empty.raceData)
+        val pending = mutableStateOf<Int?>(null)
         var clicked = false
-        rule.setContent { MaterialTheme { CompetitorRosterHeader(race.value) { clicked = true } } }
+        rule.setContent { MaterialTheme { CompetitorRosterHeader(race.value, pending.value) { clicked = true } } }
         rule.onNodeWithText("Competitors (0)").assertIsDisplayed()
+        rule.onNodeWithText("Registrations requiring review").assertIsNotEnabled()
         rule.runOnIdle { race.value = manual.copy(competitorData = manual.competitorData + manual.competitorData) }
         rule.onNodeWithText("Competitors (1)").assertIsDisplayed()
-        rule.onNodeWithText("Registrations requiring review").performClick()
+        rule.runOnIdle { pending.value = 0 }
+        rule.onNodeWithText("Review complete").assertExists()
+        rule.onNodeWithText("Registrations requiring review").assertIsNotEnabled()
+        rule.runOnIdle { pending.value = 13 }
+        rule.onNodeWithText("Registrations requiring review (13)").performClick()
         assertTrue(clicked)
     }
 
@@ -138,7 +151,7 @@ class DesktopWordPressReviewUiTest {
         rule.onNodeWithText("1 registrant · 1 race entry", substring = true).assertExists()
         capture("receipt")
         rule.onNodeWithText("Finish").assertIsDisplayed()
-        rule.onNodeWithText("Review registrations").assertIsDisplayed().performClick()
+        rule.onNodeWithText("Registrations requiring review").assertIsDisplayed().performClick()
         rule.onNodeWithText("Birch Owl").assertExists()
         rule.onNodeWithText("Aster Owl", substring = true).assertDoesNotExist()
         rule.onNodeWithText("Review").performScrollTo().performClick()
@@ -326,6 +339,11 @@ class DesktopWordPressReviewUiTest {
         val project = EventProjectFactory.createEmptyProject("target", "Radio", "2026-12-12T10:00:00")
         val work = DesktopWordPressImport(listOf(DesktopSpreadsheetCompetitorImportTarget("target", "Radio", null, project)), null)
         rule.setContent { MaterialTheme { DesktopWordPressDialog(work, { _, _ -> error("Unexpected apply") }, {}) } }
+        rule.onNodeWithText("Events URL").assertExists()
+        rule.onNodeWithText("Paste connection").assertExists()
+        rule.onNodeWithText("Roster token").assertExists()
+        rule.onNodeWithText("Retrieve registrations from WordPress").assertExists()
+        rule.onNodeWithText("Device access", substring = true).assertExists()
         val fields = rule.onAllNodes(hasSetTextAction())
         val url = fields[0]
         val token = fields[1]
@@ -336,6 +354,10 @@ class DesktopWordPressReviewUiTest {
         url.performTextReplacement("https://other.invalid")
         retain.assertIsOff()
         token.assertTextContains("")
+        // A connection intended for Paste connection must never appear in the visible address.
+        url.performTextReplacement("Radio-Oracle · Roster token\nhttps://club.invalid/wp-json/radio-oracle/v1/events\n" + "a".repeat(64))
+        url.assertTextContains("https://other.invalid")
+        rule.onNodeWithText("Use Paste connection", substring = true).assertExists()
     }
 
     @Test
@@ -393,7 +415,7 @@ class DesktopWordPressReviewUiTest {
         assertEquals(mapOf("runner" to RegistrationEdit("a", "v2", setOf(RegistrationField.CLUB))),
             applied?.get("80m")?.edits)
         rule.onNodeWithText("Finish").performClick()
-        rule.onNodeWithText("Polling off").performScrollTo().performClick()
+        rule.onNodeWithText("Automatic checks off").performScrollTo().performClick()
         rule.onNodeWithText("Every 5 minutes").performClick()
         rule.runOnIdle { assertEquals(5, monitor.minutes) }
         rule.onNodeWithText("Refresh now").performScrollTo().performClick()

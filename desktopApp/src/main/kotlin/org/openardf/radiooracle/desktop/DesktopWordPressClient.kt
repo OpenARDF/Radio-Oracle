@@ -19,7 +19,7 @@ internal class DesktopWordPressClient(address: String, private val token: String
     private var pinnedEvent: String?
 
     init {
-        require(token.matches(Regex("[a-fA-F0-9]{64}"))) { "Enter the 64-character roster token from Device access." }
+        require(token.matches(Regex("[a-fA-F0-9]{64}"))) { "Check the token you copied from WordPress." }
         val url = address.trim().trimEnd('/')
         val uri = runCatching { URI(url) }.getOrNull()
         require(uri != null && uri.host != null && uri.userInfo == null && uri.fragment == null &&
@@ -33,7 +33,7 @@ internal class DesktopWordPressClient(address: String, private val token: String
             .matchEntire(url)
         require(uri.query == null || route != null && uri.rawQuery.matches(
             Regex("""rest_route=/radio-oracle/v1/events(?:/[a-z0-9-]+/(?:summary|registrations|organizer))?""")
-        )) { "Use the site URL or the events URL from Device access." }
+        )) { "Use the Events URL from WordPress." }
         endpoint = route?.groupValues?.get(1) ?: "$url/index.php?rest_route=/radio-oracle/v1/events"
         pinnedEvent = route?.groups?.get(2)?.value
         require(pinnedEvent == null || selection == null || selection == pinnedEvent)
@@ -47,7 +47,7 @@ internal class DesktopWordPressClient(address: String, private val token: String
         // Only the check-in flow may accept a known organizer secret. Early v1
         // servers omitted the level, so the private route still enforces permission.
         if (allowedEvents == null && catalog.accessLevel == "organizer") {
-            throw WordPressFailure("Use a roster token here. Open Organizer Check-in for this token.")
+            throw WordPressFailure("Use a Roster token here. Use the Organizer token in Organizer Check-in.")
         }
         // Explain a swapped credential before offering events it cannot open privately.
         if (allowedEvents != null && catalog.accessLevel == "roster") {
@@ -103,8 +103,8 @@ internal class DesktopWordPressClient(address: String, private val token: String
             connection.setRequestProperty("Accept", "application/json")
             when (connection.responseCode) {
                 200 -> Unit
-                401, 403 -> throw WordPressFailure("Access denied. Check the event token or issue a new one.", denied = true)
-                in 300..399 -> throw WordPressFailure("Use the final site URL. Redirects are disabled.")
+                401, 403 -> throw WordPressFailure("Access denied. Check your access to this event in WordPress and copy a current token.", denied = true)
+                in 300..399 -> throw WordPressFailure("Copy the Events URL again from WordPress. Radio-Oracle cannot follow redirects.")
                 else -> throw WordPressFailure("Registration service unavailable. Check the site and try again.")
             }
             val limit = 16 * 1024 * 1024

@@ -28,7 +28,7 @@ internal class WordPressEventChoice {
     fun Picker(enabled: Boolean, onChoice: () -> Unit) {
         if (options.isEmpty()) return
         EnumPicker<RegistrationEvent?>(selected, options, {
-            if (it == null) "Choose WordPress event" else "${it.name} · ${it.id.take(8)}"
+            if (it == null) "Choose WordPress event" else "${it.name} · Event ID ${it.id.take(8)}"
         }, { event ->
             if (event != null) {
                 selected = event
@@ -44,6 +44,7 @@ internal fun DesktopWordPressDialog(
     onApply: (RegistrationRoster, Map<String, RaceApproval>) -> Unit,
     onCancel: () -> Unit,
     monitor: DesktopWordPressMonitor = remember { DesktopWordPressMonitor() },
+    addressBook: RegistrationAddress = remember { RegistrationAddress() },
     onReview: (WordPressRaceMatches) -> Unit = { onCancel() }
 ) {
     val settings = remember { WordPressConnections.desktop() }
@@ -53,7 +54,7 @@ internal fun DesktopWordPressDialog(
     var testing by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
     var saved by remember { mutableStateOf(settings.address) }
-    var url by remember { mutableStateOf(saved) }
+    var url by remember { mutableStateOf(addressBook.value.ifEmpty { saved }) }
     var token by remember { mutableStateOf("") }
     var retain by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
@@ -68,9 +69,10 @@ internal fun DesktopWordPressDialog(
                 operation()
             } catch (problem: WordPressFailure) {
                 if (problem.choices.isNotEmpty() || problem.denied) choice.reset(problem.choices)
+                if (problem.denied) monitor.denied(problem.message ?: "Access denied.")
                 status = problem.message.orEmpty()
             } catch (_: IllegalArgumentException) {
-                status = "Check the site URL and 64-character roster token. Use HTTPS outside the local lab."
+                status = "Check the Events URL and Roster token. Use HTTPS outside the local lab."
             } catch (_: Exception) {
                 status = "Connection failed. Your competitor lists are unchanged."
             } finally {
@@ -97,6 +99,7 @@ internal fun DesktopWordPressDialog(
             token = ""
             retain = false
         }
+        addressBook.value = address
         choice.selected = event
         status = if (test) "Connected to ${event.name}" else ""
         if (roster != null) {
@@ -106,7 +109,7 @@ internal fun DesktopWordPressDialog(
         }
     }
 
-    val current = monitor.current
+    val current = monitor.current.takeIf { work.reviewOnly || monitor.connected }
     var receipt by remember(work) { mutableStateOf<ImportReceipt?>(null) }
     val completed = receipt
     if (completed != null) {
@@ -114,11 +117,22 @@ internal fun DesktopWordPressDialog(
     } else if (current == null) {
         DesktopAlertDialog(
             onDismissRequest = { if (!busy) onCancel() },
-            title = { Text(if (work.reviewOnly) "Registrations requiring review" else "Import Competitors from WordPress") },
+            title = { Text(RegistrationLabels.RETRIEVE) },
             text = {
-                if (work.reviewOnly) Text("Retrieve the latest registrations to compare them with your saved competitors.")
-                Text("Copy the events URL and roster token from Connect Radio-Oracle in WordPress or use a temporary Device access token.")
-                OutlinedTextField(url, {
+                Text("Download registrations and preview changes before adding competitors. Your Race Files stay unchanged until you select Apply.")
+                Text("In WordPress, open Connect Radio-Oracle or Device access. Select Copy connection for the Roster token, then select Paste connection here.")
+                PasteConnection(RegistrationLabels.ROSTER, !busy, { status = it }) { site, secret ->
+                    choice.reset()
+                    url = site
+                    token = secret
+                    retain = false
+                }
+                Text("The Events URL tells Radio-Oracle where to find your events. You can also enter the two fields separately.")
+                OutlinedTextField(url, edit@{
+                    if (containsCredential(it)) {
+                        status = RegistrationLabels.WRONG_FIELD
+                        return@edit
+                    }
                     // A pasted grant must not follow a changed destination, even before saving it.
                     if (url.trim() != it.trim()) {
                         choice.reset()
@@ -128,20 +142,24 @@ internal fun DesktopWordPressDialog(
                     url = it
                     status = ""
                 }, Modifier.fillMaxWidth(), enabled = !busy,
-                    label = { Text("WordPress site or events URL") }, singleLine = true)
+                    label = { Text(RegistrationLabels.URL) }, singleLine = true)
                 OutlinedTextField(token, { choice.reset(); token = it; status = "" }, Modifier.fillMaxWidth(), enabled = !busy,
-                    label = { Text(if (saved.isNotEmpty() && saved == url.trim()) "Saved token · leave blank to use" else "Roster token") },
+                    label = { Text(RegistrationLabels.ROSTER) },
                     visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                if (saved.isNotEmpty() && saved == url.trim()) Text("Roster token · Saved. Leave the field empty to use it or paste a replacement.")
+                if (monitor.failure.isNotEmpty() && status.isBlank()) Text(monitor.failure, color = MaterialTheme.colors.error)
                 choice.Picker(!busy) { connect(testing) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(retain, { retain = it }, enabled = !busy && (saved.isEmpty() || saved == url.trim()))
-                    Text("Remember this connection in the OS keyring")
+                    Text("Save the Roster token in this computer’s password manager")
                 }
                 if (saved.isNotEmpty()) {
-                    Text("Saved site · $saved")
+                    Text("Events URL · Saved · $saved")
                     TextButton(enabled = !busy, onClick = {
                         runRequest {
                             withContext(Dispatchers.IO) { settings.disconnect() }
+                            monitor.stop()
+                            addressBook.value = ""
                             saved = ""
                             choice.reset()
                             url = ""
@@ -151,6 +169,7 @@ internal fun DesktopWordPressDialog(
                         }
                     }) { Text("Disconnect") }
                 }
+                Text("Test connection checks which events you can open. Retrieve registrations downloads the selected event for review.")
                 if (status.isNotBlank()) Text(status)
             },
             dismissButton = { TextButton(onClick = onCancel, enabled = !busy) { Text("Cancel") } },
@@ -162,7 +181,10 @@ internal fun DesktopWordPressDialog(
     } else {
         // Reset every row choice when the operator explicitly switches snapshots.
         key(work, current.snapshotId) {
-            WordPressReviewPanel(work, current, { onApply(current, it) }, onCancel, monitor) { receipt = it }
+            WordPressReviewPanel(work, current, { onApply(current, it) }, onCancel, monitor) {
+                monitor.record(it.roster, it.matches, it.pending.size)
+                receipt = it
+            }
         }
     }
 }
@@ -177,16 +199,9 @@ internal fun WordPressReviewPanel(
     onComplete: (ImportReceipt) -> Unit = {}
 ) {
     val linked = remember(work, roster.event) { work.linkedTargets(roster.event) }
-    val mapped = remember(roster, linked) {
+    val mapped = remember(work, roster, linked) {
         mutableStateMapOf<String, String>().apply {
-            val prior = work.priorMatches?.takeIf { it.eventId == roster.event.id && it.snapshotId == roster.snapshotId }
-            prior?.files?.forEach { (race, id) ->
-                val target = work.targets.singleOrNull { it.targetId == id }
-                if (race !in linked && target != null && roster.entries.any { row ->
-                    row.selections.any { it.race == race && it.raceType == target.projectFile.raceData.race.raceType }
-                }) put(race, id)
-            }
-            linked.forEach { (race, files) -> files.singleOrNull()?.let { put(race, it.targetId) } }
+            putAll(work.initialFiles(roster, linked))
         }
     }
     var focused by remember(work, roster) { mutableStateOf(work.reviewOnly) }
@@ -204,6 +219,12 @@ internal fun WordPressReviewPanel(
     val deferred = remember(roster) { mutableStateMapOf<Pair<String, String>, Boolean>() }
     val reviewState = ReviewDecisions(queue, plans, mapped, approvals, decisions, deferred)
     val pending = queue.pending(approvals)
+    // A checkmark is only a proposal. Until Apply succeeds the header must count
+    // every unresolved entry, including tentative approvals and Leave for later.
+    val selectedFiles = mapped.toMap()
+    SideEffect {
+        monitor?.record(roster, WordPressRaceMatches(roster.event.id, roster.snapshotId, selectedFiles), queue.tasks.size)
+    }
     var problem by remember { mutableStateOf("") }
     val additions = approvals.values.sumOf { it.rows.size }
     val updates = approvals.values.sumOf { it.edits.size }
@@ -218,7 +239,7 @@ internal fun WordPressReviewPanel(
         onDismissRequest = onCancel,
         scrollKey = focused,
         title = {
-            Text(if (focused) "Registrations requiring review" else roster.event.name, style = MaterialTheme.typography.h6)
+            Text(if (focused) RegistrationLabels.REVIEW else roster.event.name, style = MaterialTheme.typography.h6)
             Text(if (focused) roster.event.name else
                 registrationSummary(summary))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -236,18 +257,24 @@ internal fun WordPressReviewPanel(
             if (problem.isNotEmpty()) Text(problem, color = MaterialTheme.colors.error)
         },
         text = {
+            monitor?.deadline?.let {
+                Text("Roster token · Expires " + localTime(java.time.Instant.ofEpochSecond(it)))
+            }
             if (focused) {
+                Text("Downloaded · ${monitor?.lastSuccess ?: roster.retrievedAt}")
+                Text("Select Review to decide what to do for each race. Leave for later keeps the entry here. Apply saves approved changes.")
                 WordPressReviewList(work, reviewState) { focused = false }
                 return@DesktopAlertDialog
             }
-            if (monitor != null) WordPressRefreshControls(monitor)
-            Text("Reviewing ${roster.retrievedAt} · " + roster.payments.entries.joinToString(" · ") { "${it.value} ${it.key}" })
+            if (monitor?.connected == true) WordPressRefreshControls(monitor)
+            else if (monitor != null) Text("Use Retrieve registrations from WordPress to check for changes.")
+            Text("Downloaded · ${roster.retrievedAt} · " + roster.payments.entries.joinToString(" · ") { "${it.value} ${it.key}" })
             Text("${summary.foot} foot · ${summary.radio} radio · " +
                 quantity(summary.missingSi, "missing SI number") + " · ${summary.review} flagged by WordPress")
             Text("Choose a Race File. Practice includes new entries automatically when no issues are found. " +
                 "Other races require approval for each addition. Approve corrections separately. " +
                 "Missing entries, cancellations and refunds never remove competitors.")
-            if (roster.unobserved.isNotEmpty()) Text("Check missing WordPress fields · " + roster.unobserved.joinToString())
+            if (roster.unobserved.isNotEmpty()) Text("Not found in these orders · " + roster.unobserved.joinToString())
             WordPressRaceMatchesPanel(work, roster, linked, reviewState) { race, selected ->
                 // A previous approval is valid only for the Race File shown at the time.
                 decisions.remove(race)
@@ -299,7 +326,7 @@ private fun WordPressRaceMatchesPanel(
         val compatible = linked[race] ?: work.targets.filter { it.projectFile.raceData.race.raceType == type }
         val target = compatible.singleOrNull { it.targetId == mapped[race] }
         Divider()
-        Text("$race · $count", style = MaterialTheme.typography.subtitle1)
+        Text("$race · " + quantity(count, "race entry", "race entries"), style = MaterialTheme.typography.subtitle1)
         when {
             compatible.size == 1 && race in linked -> Text("Linked Race File · ${compatible.single().displayName}")
             choices.isEmpty() && compatible.isEmpty() -> Text("No entries")
@@ -355,10 +382,11 @@ private fun WordPressRaceDecisions(
 @Composable
 internal fun RegistrationDetails(entry: RegistrationEntry, selection: RegistrationSelection, notes: List<String>) {
     val details = listOfNotNull(
-        entry.name.ifBlank { "Unnamed entry" }, entry.club,
-        entry.payment.replace('_', ' ').takeUnless { "Payment $it" in notes }, selection.course,
+        entry.name.ifBlank { "Unnamed entry" }, entry.club.takeIf { it.isNotBlank() }?.let { "Club · $it" },
+        entry.payment.replace('_', ' ').takeUnless { "Payment $it" in notes }?.let { "Payment $it" },
+        selection.course.takeIf { it.isNotBlank() }?.let { "Course · $it" },
         selection.category.takeIf { it.isNotEmpty() }?.let { "Category $it" },
-        if (entry.siRent) "SI rental" else if (entry.si.isBlank()) "Missing SI number" else "SI ${entry.si}",
+        if (entry.siRent) "SI card rental" else if (entry.si.isBlank()) "Missing SI number" else "SI ${entry.si}",
         if (entry.receiverRent) "Receiver rental" else null,
         if (entry.quantity != 1) "Quantity ${entry.quantity}" else null,
         selection.warning

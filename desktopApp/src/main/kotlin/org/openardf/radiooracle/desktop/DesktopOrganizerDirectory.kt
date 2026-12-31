@@ -45,7 +45,7 @@ internal fun OrganizerDirectory(
                 val label = when {
                     local == null -> "Not linked here"
                     local.siNumber != null -> "SI ${local.siNumber}"
-                    local.siRent -> "SI rental"
+                    local.siRent -> "SI card rental"
                     else -> "No SI number"
                 }
                 Text(label, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.caption)
@@ -60,15 +60,15 @@ internal fun OrganizerDirectory(
 
 @Composable
 private fun OrganizerFields(details: OrganizerDetails) {
-    // Retain original captions and free text. A missing quantity is different from zero.
+    // Match the WordPress field labels while preserving free text. A missing quantity is different from zero.
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for ((label, value) in listOf(
-            "Email" to details.email, "Phone" to details.phone, "Vehicle" to details.vehicle,
-            "Plate" to details.plate, "Make" to details.make, "Model" to details.model,
-            "Extra maps" to details.extraMaps, "Notes" to details.comments
+            "Email" to details.email, "Telephone" to details.phone, "Car description and license" to details.vehicle,
+            "License plate" to details.plate, "Vehicle make" to details.make, "Vehicle model" to details.model,
+            "Extra maps" to details.extraMaps, "Comments" to details.comments
         )) {
             if (value.isNotBlank() || label == "Extra maps") {
-                Text("$label · " + value.ifBlank { "Not supplied" })
+                Text("$label · " + value.ifBlank { "Not provided" })
             }
         }
     }

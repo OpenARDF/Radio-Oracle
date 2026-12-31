@@ -9,19 +9,36 @@ controls and an Open category. Keep the originals for another run.
 entered both radio races and a foot course. The other 11 entered only a
 foot course. The exercise needs no checkout or edits to orders.
 
+## Quick start with Device access
+
+- [ ] Open a fresh copy of **Gray Owl - Prepared.roseries**. Under **Setup →
+  Competitors**, check **Competitors (0)**. **Registrations requiring review**
+  is disabled. Locate **Retrieve registrations from WordPress...** on the left.
+- [ ] In WordPress, open **Radio-Oracle → Device access** and select **Gray
+  Owl registration lab**. Check the **Events URL** and the estimated expiration.
+  **Issue 30-day Roster token** creates the first token. If you see **Renew
+  30-day Roster token**, proceed only if it is safe to replace that lab token.
+  Check **Expires** and verify that the **Events URL** stayed the same.
+- [ ] Select **Copy connection**. In **Retrieve registrations from WordPress...**,
+  choose **Paste connection**. Check **Events URL** and the masked **Roster token**.
+  Clear the clipboard. Choose **Test connection**, then **Retrieve registrations**.
+  Match all three races to their Race Files and continue with section 3.
+- [ ] Revoke the temporary **Roster token** after the trial. Use sections 1
+  and 2 for the separate member access exercise before testing section 4.
+
 ## 1. Webmaster · confirm the event and grant access
 
 - [ ] Open the [local WordPress dashboard](http://127.0.0.1:8787/wp-admin/).
   In **Radio-Oracle → Event setup**, select **Gray Owl registration lab**.
   Check the five expert colors under Orienteering, 80m Classic, radio Sprint,
-  both equipment rental answers and separate organizer fields. Leave the
+  both equipment rental answers and Private registrant information. Leave the
   Store page in draft.
 - [ ] Open **Registrations**. Expect 16 paid orders and one pending, two SI
   rentals, two receiver rentals and seven people missing SI numbers. Aster
   and Birch share one order. Keep both people.
 - [ ] In [Authorized Users](http://127.0.0.1:8787/wp-admin/admin.php?page=ror-authorized-users),
   select **gray-owl-director**, then **Review access**. Start with no access.
-  Choose **Organizer including private details** and **All current and future
+  Choose **Organizer (includes private registrant information)** and **All current and future
   events**. Set **Through** to the last trial day in the site time zone and
   choose **Save access**. Leave the WordPress role at Subscriber.
 
@@ -29,18 +46,17 @@ foot course. The exercise needs no checkout or edits to orders.
 
 - [ ] Use a private window for the director. Sign in and open
   [Connect Radio-Oracle](http://127.0.0.1:8787/wp-admin/admin.php?page=ror-connect).
-  Look for three events, including **Gray Owl registration lab**. Note its
-  short ID in case two names look alike.
-- [ ] Name the device, choose **Roster** and **Pair device**. Keep this tab
-  open. Copy the **Events URL** first. The **Roster token** under
-  **Show token to copy** appears only once. Keep it out of screenshots, feedback and files.
-  Only WordPress needs a password.
+  Look for three events, including **Gray Owl registration lab**. Note the first eight characters
+  of its **Event ID** in case two names look alike.
+- [ ] Enter **Device name**, choose **Roster token** and **Pair device**.
+  Confirm **Token expiration**, then select **Copy connection**. Keep the
+  clipboard contents out of screenshots, feedback and files.
 - [ ] In the evaluation app use **Setup → Race File → Load Race File...** to
   open a copy of **Gray Owl - Prepared.roseries**. Choose a member race in
-  the top selector. Open **Setup → Competitors → Import → Import Competitors
-  from WordPress...**. Paste the **Events URL**, then copy and paste the
-  **Roster token**. Leave the keyring unchecked for this exercise.
-- [ ] Choose **Test connection**, then Gray Owl. Check the name and short ID.
+  the top selector. Open **Setup → Competitors → Retrieve registrations from
+  WordPress...**. Select **Paste connection** and check the **Events URL**.
+  Leave the option to save the **Roster token** unchecked for this exercise.
+- [ ] Choose **Test connection**, then Gray Owl. Check the name and **Event ID**.
   The test finishes on selection without reading participants. Choose
   **Retrieve registrations**. If prompted to choose an event, selecting it
   completes the action. Match each selection to the Race File of the same
@@ -59,14 +75,14 @@ foot course. The exercise needs no checkout or edits to orders.
   that **Apply** shows 19 additions across the three races. Open needs no
   gender selection. Apply the batch. Compare the summary with the table.
   Expect **7 registrants · 13 race entries** still to review.
-- [ ] Choose **Review registrations**. Expect seven people. Filter by Sprint
+- [ ] Choose **Registrations requiring review**. Expect seven people. Filter by Sprint
   to see three, then search for `payment` to find Pine Owl. Check both the
   missing SI number and pending payment. Choose **Leave for later**.
 - [ ] Return to **All races** and clear the search. Review Aster Owl,
   leave the SI number empty and approve the Orienteering addition. Expect
   **1 new · 0 reviewed**. Cancel. Use the race selector to check that the
   **Competitors** counts are 4, 4 and 11. Reopen **Registrations requiring
-  review** from Competitors, reconnect if prompted and verify all 13 are
+  review (13)** beside Competitors and verify that without reconnecting all 13 are
   still pending. Cancel.
 - [ ] Load a copy of **Championship**. Choose the same three destinations.
   All three races are National. Expect zero additions until individual
@@ -91,7 +107,7 @@ foot course. The exercise needs no checkout or edits to orders.
 - [ ] With **Imported** open, use **Setup → Competitors → Organizer Check-in...**.
   Enter the **Events URL** and try the **Roster token**. Choose **Load check-in**
   and verify access is denied. Pair a device in a second director tab with
-  **Organizer** selected. Load check-in with the **Organizer token**. Search
+  **Organizer token** selected. Use **Copy connection**, then **Paste connection** and **Load check-in**. Search
   for `LAB301` and open Aster Owl.
 - [ ] Choose **Save offline up to 24 hours**, then **Lock**. Skip this save
   if it would replace an unrelated offline copy. Enter only the

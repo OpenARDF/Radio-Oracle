@@ -1,0 +1,56 @@
+// MIT License - Copyright (c) 2026 OpenARDF contributors
+package org.openardf.radiooracle.desktop
+
+import androidx.compose.material.OutlinedButton
+import androidx.compose.material.Text
+import androidx.compose.runtime.Composable
+import java.awt.Toolkit
+import java.awt.datatransfer.DataFlavor
+
+// Use the same visible names when showing help, masking a saved value and
+// identifying the two different clipboard payloads issued by WordPress.
+internal object RegistrationLabels {
+    const val URL = "Events URL"
+    const val ROSTER = "Roster token"
+    const val ORGANIZER = "Organizer token"
+    const val RETRIEVE = "Retrieve registrations from WordPress"
+    const val REVIEW = "Registrations requiring review"
+    const val WRONG_FIELD = "Use Paste connection for both fields or enter only the Events URL here."
+}
+
+// The only state shared by check-in and retrieval is the last successful address.
+// A new address must never inherit a token or a decision to save it.
+internal class RegistrationAddress(var value: String = "")
+
+// Keep accidentally pasted credentials out of the unmasked address field.
+private val tokenInAddress = Regex("[a-fA-F0-9]{64}")
+internal fun containsCredential(value: String) =
+    value.contains("Radio-Oracle · ") || tokenInAddress.containsMatchIn(value)
+
+// Validate both fields before updating either. Building the client checks its normal
+// address restrictions without making a request. Never echo the clipboard in errors.
+internal fun readConnection(text: String, label: String, accept: (String, String) -> Unit): String {
+    val parts = text.trim().lines()
+    val problem = "Choose Copy connection for the $label in WordPress, then select Paste connection."
+    if (parts.size != 3 || parts.first() != "Radio-Oracle · $label") return problem
+    val (_, url, token) = parts
+    if (containsCredential(url) || !url.endsWith("/radio-oracle/v1/events") ||
+        runCatching { DesktopWordPressClient(url, token) }.isFailure) return problem
+    accept(url, token)
+    return ""
+}
+
+@Composable
+internal fun PasteConnection(
+    label: String, enabled: Boolean, report: (String) -> Unit, accept: (String, String) -> Unit
+) {
+    // Access the system clipboard only in response to an explicit click. Manual entry
+    // remains available on systems where the clipboard cannot be read.
+    OutlinedButton(enabled = enabled, onClick = {
+        val text = runCatching {
+            Toolkit.getDefaultToolkit().systemClipboard.getData(DataFlavor.stringFlavor) as? String
+        }.getOrNull()
+        report(if (text == null) "Cannot read the clipboard. Enter the Events URL and $label separately."
+            else readConnection(text, label, accept))
+    }) { Text("Paste connection") }
+}

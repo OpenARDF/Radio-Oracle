@@ -1040,7 +1040,7 @@ class DesktopNavigationTest {
             listOf(
                 "Import",
                 "Export",
-                "Registrations requiring review...",
+                "Retrieve registrations from WordPress...",
                 "Organizer Check-in...",
                 "Delete All Competitors..."
             ),
@@ -1054,7 +1054,6 @@ class DesktopNavigationTest {
                 "Import Competitors From Race File...",
                 "Import Spreadsheet...",
                 "Import EventReg Website...",
-                "Import Competitors from WordPress...",
                 "Import IOF EntryList XML..."
             ),
             competitorItems.first { it.label == "Import" }.children.map { it.label }
@@ -1112,10 +1111,7 @@ class DesktopNavigationTest {
         )
         assertEquals(DesktopNavAction.ImportEventRegCompetitors, competitorImportItems.first { it.label == "Import EventReg Website..." }.action)
         assertTrue(competitorImportItems.first { it.label == "Import EventReg Website..." }.requiresEventFile)
-        val wordpress = competitorImportItems.first { it.label == "Import Competitors from WordPress..." }
-        val review = competitorItems.single { it.label == "Registrations requiring review..." }
-        assertTrue(review.requiresEventFile)
-        assertEquals(DesktopNavAction.ReviewWordPressRegistrations, review.action)
+        val wordpress = competitorItems.single { it.label == "Retrieve registrations from WordPress..." }
         // Private access has its own action, outside the import and export groups.
         assertEquals("OrganizerCheckIn", competitorItems.first { it.label == "Organizer Check-in..." }.action?.name)
         assertEquals(DesktopNavAction.ImportWordPressCompetitors, wordpress.action)
@@ -1462,6 +1458,8 @@ class DesktopNavigationTest {
             .mapNotNull { it.action }
             .toSet()
         val panelLocalActions = setOf(
+            // The roster header opens the downloaded review without a second menu command.
+            DesktopNavAction.ReviewWordPressRegistrations,
             // Series Validation owns the results display, so its command belongs in that panel
             // instead of duplicating the same action in the left menu.
             DesktopNavAction.ValidateEventSeries,

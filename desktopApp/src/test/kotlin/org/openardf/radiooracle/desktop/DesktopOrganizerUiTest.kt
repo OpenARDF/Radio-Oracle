@@ -24,8 +24,14 @@ class DesktopOrganizerUiTest {
     @Test
     fun organizerChoosesAnEventBeforeRetrievingPrivateDetails() {
         // Until the operator chooses, only the catalog may leave the server.
-        WordPressTestSite.serve(events = { WordPressTestSite.multiple }) { site, paths ->
+        WordPressTestSite.serve(events = { WordPressTestSite.multiple }, extraMapsMissing = true) { site, paths ->
             rule.setContent { MaterialTheme { DesktopOrganizerDialog(race, DesktopOrganizerCache(file)) {} } }
+            rule.onNodeWithText("Events URL").assertExists()
+            rule.onNodeWithText("Paste connection").assertExists()
+            rule.onNodeWithText("Organizer token").assertExists()
+            rule.onNodeWithText("Private registrant information", substring = true).assertExists()
+            rule.onNodeWithTag("organizer-address").performTextReplacement(WordPressTestSite.organizerToken)
+            rule.onNodeWithTag("organizer-address").assertTextContains("")
             rule.onNodeWithTag("organizer-address").performTextInput(site)
             rule.onNodeWithTag("organizer-token").performTextInput(WordPressTestSite.organizerToken)
             rule.onNodeWithText("Load check-in").performClick()
@@ -35,6 +41,8 @@ class DesktopOrganizerUiTest {
             rule.onNodeWithText("Test event", substring = true).performClick()
             // Selecting the event completes the explicitly requested private read.
             awaitText("Test Runner")
+            rule.onNodeWithText("Extra maps · Not provided", substring = true).assertExists()
+            rule.onNodeWithText("Search registrations").assertExists()
             assertTrue(paths.last().endsWith("/lab/organizer"))
         }
     }
@@ -48,6 +56,7 @@ class DesktopOrganizerUiTest {
             rule.onNodeWithTag("organizer-token").performTextInput(WordPressTestSite.organizerToken)
             rule.onNodeWithText("Load check-in").performClick()
             awaitText("Test Runner")
+            rule.onNodeWithText("0 extra maps", substring = true).assertExists()
             rule.onNodeWithText("Test Runner").performScrollTo().performClick()
             rule.onNodeWithText("LAB-301", substring = true).assertExists()
             rule.onNodeWithText("Save offline up to 24 hours").performClick()
