@@ -1460,8 +1460,22 @@ and keep Ecwid credentials off race-day devices.
    registration API use the same event permissions. Members can check
    names and short event IDs before pairing. A member with no available
    event cannot pair. Each new token identifies the desktop menu to use.
-7. **Next plugin revision · Simplify event setup.** Apply feedback from
+7. **Next plugin revision · Simplify event setup and device access.** Apply feedback from
    the [Gray Owl director trial](gray-owl-director-trial.md).
+   - **Choose when a temporary token expires.** Under **Device access**,
+     let the webmaster choose **30 days** (default), **60 days**, **90 days**,
+     **180 days** or **a specific end date** when issuing a single-event
+     roster or organizer token. For a championship with months of advance
+     registration, the webmaster can choose the last day the team needs
+     access. Show the exact expiration date, time and WordPress site time
+     zone before issuing the token and while it is active. A chosen end
+     date includes that entire local day.
+     - Keep existing tokens on their original schedules. Preserve separate
+       roster and organizer permissions and immediate revocation. Leave
+       **Authorized Users** and its **No expiration** option unchanged.
+     - Test every preset and a custom date. Verify that a 90-day roster
+       token still works after 30 days, excludes private registrant
+       information and stops working at expiration or earlier revocation.
    - **Translate choices** should explain each rule in
      [plain English](#plain-english-throughout-both-products) as the
      webmaster edits it. For example, “When someone chooses **Tan~Expert**
@@ -1715,7 +1729,8 @@ testing only. It is separate from the club's production store.
 - Grant no registration access by default. Use existing WordPress identities
   and plugin capabilities without changing a member's site role. Keep store
   configuration, access administration and participant access separate.
-  Offer a one-year default with an explicit end date or no expiration.
+  For **Authorized Users**, offer a one-year default with an explicit end
+  date or no expiration. Temporary **Device access** tokens always expire.
 - Let each member pair and revoke personal devices. Recheck site membership,
   permissions, event scope, suspension and expiration on every read. A roster
   credential must never acquire private access implicitly. A series groups
