@@ -15,7 +15,12 @@ internal object RegistrationLabels {
     const val ORGANIZER = "Organizer token"
     const val RETRIEVE = "Retrieve registrations from WordPress"
     const val REVIEW = "Registrations requiring review"
-    const val WRONG_FIELD = "Use Paste connection for both fields or enter only the Events URL here."
+
+    // Keep the button name identical in the instructions and in any recovery message.
+    fun paste(tokenName: String) = "Paste $URL and $tokenName"
+    fun steps(tokenName: String) =
+        "Select Copy $URL and $tokenName in WordPress, then select " + paste(tokenName) + " here."
+    fun wrongField(tokenName: String) = "Use " + paste(tokenName) + " or enter only the $URL here."
 }
 
 // The only state shared by check-in and retrieval is the last successful address.
@@ -31,7 +36,7 @@ internal fun containsCredential(value: String) =
 // address restrictions without making a request. Never echo the clipboard in errors.
 internal fun readConnection(text: String, label: String, accept: (String, String) -> Unit): String {
     val parts = text.trim().lines()
-    val problem = "Choose Copy connection for the $label in WordPress, then select Paste connection."
+    val problem = RegistrationLabels.steps(label)
     if (parts.size != 3 || parts.first() != "Radio-Oracle · $label") return problem
     val (_, url, token) = parts
     if (containsCredential(url) || !url.endsWith("/radio-oracle/v1/events") ||
@@ -52,5 +57,5 @@ internal fun PasteConnection(
         }.getOrNull()
         report(if (text == null) "Cannot read the clipboard. Enter the Events URL and $label separately."
             else readConnection(text, label, accept))
-    }) { Text("Paste connection") }
+    }) { Text(RegistrationLabels.paste(label)) }
 }

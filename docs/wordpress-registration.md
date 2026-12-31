@@ -9,7 +9,7 @@ For a practice run with fictional registrations, follow the
 
 ## Authorize a director
 
-In the WordPress registration plugin (evaluation build 0.3.1d), open
+In the WordPress registration plugin (evaluation build 0.3.1e), open
 **Radio-Oracle → Authorized Users** as the site administrator. Select an
 existing member and choose **Review access**. New members start with no
 access. Their regular WordPress roles stay unchanged.
@@ -31,6 +31,10 @@ access. Their regular WordPress roles stay unchanged.
 
 ## Give a volunteer temporary access
 
+**Device access** is optional. Use it for an assistant who needs temporary,
+read-only access to one event. A director with access through **Authorized Users**
+can go straight to **Connect Radio-Oracle**.
+
 In **Radio-Oracle → Device access**, choose the event. **Issue 30-day Roster token**
 allows competitor retrieval. **Issue 30-day Organizer token** also allows
 access to private registrant information. Check the estimated expiration
@@ -50,12 +54,12 @@ Personal tokens from **Connect Radio-Oracle** follow the member's access dates.
    enter the **Device name**, choose **Roster token** if prompted and select
    **Pair device**. If the event is missing, ask the administrator to check
    your assignment. If you are using **Device access**, use the **Roster token**
-   for your event. Choose **Copy connection** before leaving the page.
+   for your event. Choose **Copy Events URL and Roster token** before leaving the page.
 3. In Radio-Oracle, open **Setup → Competitors → Retrieve registrations from
-   WordPress...** and choose **Paste connection**. This fills in **Events URL**
-   and **Roster token** together. Check the address before connecting. Clear
+   WordPress...** and choose **Paste Events URL and Roster token**.
+   This fills in both fields. Check the address before connecting. Clear
    your clipboard afterward. To enter them separately, paste **Events URL**,
-   then select **Show token to copy** and paste the value into **Roster token**.
+   then select **Show Roster token** and paste the value into **Roster token**.
    Use HTTPS. The isolated lab also accepts HTTP on the loopback address.
 4. Select **Test connection**. If **Choose WordPress event** appears, pick
    the right event. Compare the first eight characters of the **Event ID** to distinguish similar names.
@@ -208,9 +212,10 @@ attendance, decide eligibility or edit competitors.
    **Radio-Oracle → Device access**. This replaces only the previous
    temporary **Organizer token** for that event.
 2. In Radio-Oracle, choose **Setup → Competitors → Organizer Check-in...**.
-   Use **Copy connection** for **Organizer token** in WordPress, then
-   **Paste connection** here. Radio-Oracle also reuses the **Events URL** from
-   the last successful connection if you prefer to enter just the token. Choose
+   Use **Copy Events URL and Organizer token** in WordPress, then
+   **Paste Events URL and Organizer token** here. For manual entry, use
+   **Show Organizer token**. You can reuse the **Events URL** from the last
+   successful connection and enter only the **Organizer token**. Choose
    **Load check-in**. If prompted, choose an event to continue loading
    check-in. A **Roster token** cannot authorize this view. Radio-Oracle
    keeps the **Organizer token** in memory only.

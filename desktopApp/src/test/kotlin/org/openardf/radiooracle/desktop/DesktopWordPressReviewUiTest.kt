@@ -340,9 +340,11 @@ class DesktopWordPressReviewUiTest {
         val work = DesktopWordPressImport(listOf(DesktopSpreadsheetCompetitorImportTarget("target", "Radio", null, project)), null)
         rule.setContent { MaterialTheme { DesktopWordPressDialog(work, { _, _ -> error("Unexpected apply") }, {}) } }
         rule.onNodeWithText("Events URL").assertExists()
-        rule.onNodeWithText("Paste connection").assertExists()
+        rule.onNodeWithText("Paste Events URL and Roster token").assertExists()
+        rule.onNodeWithText("Copy Events URL and Roster token", substring = true).assertExists()
         rule.onNodeWithText("Roster token").assertExists()
         rule.onNodeWithText("Retrieve registrations from WordPress").assertExists()
+        rule.onNodeWithText("Test connection").assertExists()
         rule.onNodeWithText("Device access", substring = true).assertExists()
         val fields = rule.onAllNodes(hasSetTextAction())
         val url = fields[0]
@@ -354,10 +356,10 @@ class DesktopWordPressReviewUiTest {
         url.performTextReplacement("https://other.invalid")
         retain.assertIsOff()
         token.assertTextContains("")
-        // A connection intended for Paste connection must never appear in the visible address.
+        // A combined clipboard value must never appear in the visible address.
         url.performTextReplacement("Radio-Oracle · Roster token\nhttps://club.invalid/wp-json/radio-oracle/v1/events\n" + "a".repeat(64))
         url.assertTextContains("https://other.invalid")
-        rule.onNodeWithText("Use Paste connection", substring = true).assertExists()
+        rule.onNodeWithText("Use Paste Events URL and Roster token", substring = true).assertExists()
     }
 
     @Test

@@ -27,11 +27,13 @@ class DesktopOrganizerUiTest {
         WordPressTestSite.serve(events = { WordPressTestSite.multiple }, extraMapsMissing = true) { site, paths ->
             rule.setContent { MaterialTheme { DesktopOrganizerDialog(race, DesktopOrganizerCache(file)) {} } }
             rule.onNodeWithText("Events URL").assertExists()
-            rule.onNodeWithText("Paste connection").assertExists()
+            rule.onNodeWithText("Paste Events URL and Organizer token").assertExists()
+            rule.onNodeWithText("Copy Events URL and Organizer token", substring = true).assertExists()
             rule.onNodeWithText("Organizer token").assertExists()
             rule.onNodeWithText("Private registrant information", substring = true).assertExists()
             rule.onNodeWithTag("organizer-address").performTextReplacement(WordPressTestSite.organizerToken)
             rule.onNodeWithTag("organizer-address").assertTextContains("")
+            rule.onNodeWithText("Use Paste Events URL and Organizer token", substring = true).assertExists()
             rule.onNodeWithTag("organizer-address").performTextInput(site)
             rule.onNodeWithTag("organizer-token").performTextInput(WordPressTestSite.organizerToken)
             rule.onNodeWithText("Load check-in").performClick()

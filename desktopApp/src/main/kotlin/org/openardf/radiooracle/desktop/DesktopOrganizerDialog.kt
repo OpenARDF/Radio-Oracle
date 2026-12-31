@@ -155,7 +155,7 @@ internal fun DesktopOrganizerDialog(race: EventRaceData, cache: DesktopOrganizer
 @Composable
 private fun OrganizerSignIn(desk: OrganizerDesk) {
     Text("Private registrant information helps you contact participants, identify vehicles and check extra map requests. It stays out of competitor lists and results.")
-    Text("In WordPress, open Connect Radio-Oracle or Device access. Select Copy connection for the Organizer token, then select Paste connection here.")
+    Text("Open Connect Radio-Oracle or Device access in WordPress. " + RegistrationLabels.steps(RegistrationLabels.ORGANIZER))
     PasteConnection(RegistrationLabels.ORGANIZER, !desk.busy, { desk.message = it }) { site, secret ->
         desk.choice.reset()
         desk.address = site
@@ -164,7 +164,7 @@ private fun OrganizerSignIn(desk: OrganizerDesk) {
     Text("The Events URL finds your events. You can enter both fields separately. A Roster token cannot open Organizer Check-in.")
     OutlinedTextField(desk.address, edit@{
         if (containsCredential(it)) {
-            desk.message = RegistrationLabels.WRONG_FIELD
+            desk.message = RegistrationLabels.wrongField(RegistrationLabels.ORGANIZER)
             return@edit
         }
         if (desk.address.trim() != it.trim()) {

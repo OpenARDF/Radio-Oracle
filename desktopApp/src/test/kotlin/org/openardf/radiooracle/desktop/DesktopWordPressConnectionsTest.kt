@@ -18,6 +18,11 @@ class DesktopWordPressConnectionsTest {
         val accept: (String, String) -> Unit = { site, key -> pasted = site == address && key == token }
         assertTrue(readConnection(clipboard, "Roster token", accept).isEmpty())
         assertTrue(pasted)
+        for (label in listOf("Roster token", "Organizer token")) {
+            val message = readConnection("wrong clipboard", label) { _, _ -> error("Unexpected paste") }
+            assertTrue(message.contains("Copy Events URL and $label"))
+            assertTrue(message.contains("Paste Events URL and $label"))
+        }
         for (invalid in listOf(clipboard.replace("Roster", "Organizer"), "$clipboard\nextra",
             clipboard.replace("https:", "http:"), clipboard.replace(address, "$address?$token"), token)) {
             val error = readConnection(invalid, "Roster token") { _, _ -> error("Unexpected paste") }

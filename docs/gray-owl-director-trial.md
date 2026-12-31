@@ -11,6 +11,9 @@ foot course. The exercise needs no checkout or edits to orders.
 
 ## Quick start with Device access
 
+This optional exercise tests temporary access for an assistant. For the
+usual event director workflow, start with section 1.
+
 - [ ] Open a fresh copy of **Gray Owl - Prepared.roseries**. Under **Setup →
   Competitors**, check **Competitors (0)**. **Registrations requiring review**
   is disabled. Locate **Retrieve registrations from WordPress...** on the left.
@@ -19,9 +22,9 @@ foot course. The exercise needs no checkout or edits to orders.
   **Issue 30-day Roster token** creates the first token. If you see **Renew
   30-day Roster token**, proceed only if it is safe to replace that lab token.
   Check **Expires** and verify that the **Events URL** stayed the same.
-- [ ] Select **Copy connection**. In **Retrieve registrations from WordPress...**,
-  choose **Paste connection**. Check **Events URL** and the masked **Roster token**.
-  Clear the clipboard. Choose **Test connection**, then **Retrieve registrations**.
+- [ ] Select **Copy Events URL and Roster token**. In **Retrieve registrations from WordPress...**,
+  choose **Paste Events URL and Roster token**. Check **Events URL** and the
+  masked **Roster token**. Clear the clipboard. Choose **Test connection**, then **Retrieve registrations**.
   Match all three races to their Race Files and continue with section 3.
 - [ ] Revoke the temporary **Roster token** after the trial. Use sections 1
   and 2 for the separate member access exercise before testing section 4.
@@ -49,12 +52,12 @@ foot course. The exercise needs no checkout or edits to orders.
   Look for three events, including **Gray Owl registration lab**. Note the first eight characters
   of its **Event ID** in case two names look alike.
 - [ ] Enter **Device name**, choose **Roster token** and **Pair device**.
-  Confirm **Token expiration**, then select **Copy connection**. Keep the
+  Confirm **Token expiration**, then select **Copy Events URL and Roster token**. Keep the
   clipboard contents out of screenshots, feedback and files.
 - [ ] In the evaluation app use **Setup → Race File → Load Race File...** to
   open a copy of **Gray Owl - Prepared.roseries**. Choose a member race in
   the top selector. Open **Setup → Competitors → Retrieve registrations from
-  WordPress...**. Select **Paste connection** and check the **Events URL**.
+  WordPress...**. Select **Paste Events URL and Roster token** and check the **Events URL**.
   Leave the option to save the **Roster token** unchecked for this exercise.
 - [ ] Choose **Test connection**, then Gray Owl. Check the name and **Event ID**.
   The test finishes on selection without reading participants. Choose
@@ -107,7 +110,9 @@ foot course. The exercise needs no checkout or edits to orders.
 - [ ] With **Imported** open, use **Setup → Competitors → Organizer Check-in...**.
   Enter the **Events URL** and try the **Roster token**. Choose **Load check-in**
   and verify access is denied. Pair a device in a second director tab with
-  **Organizer token** selected. Use **Copy connection**, then **Paste connection** and **Load check-in**. Search
+  **Organizer token** selected. Use **Copy Events URL and Organizer token**
+  in WordPress. In Radio-Oracle, choose **Paste Events URL and Organizer token**
+  and **Load check-in**. Search
   for `LAB301` and open Aster Owl.
 - [ ] Choose **Save offline up to 24 hours**, then **Lock**. Skip this save
   if it would replace an unrelated offline copy. Enter only the

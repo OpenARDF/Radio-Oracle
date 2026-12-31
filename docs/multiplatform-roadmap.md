@@ -258,17 +258,18 @@ make the decision.
 
 #### Gray Owl restart with consistent names
 
-Radio-Oracle Registration **0.3.1d** and the revised desktop build apply
-these rules to the WordPress registration workflow. The automated replay
+Radio-Oracle Registration **0.3.1e** and the revised desktop build name
+both items on every copy and paste button. The automated replay with 0.3.1d
 through the local plugin verified 17 orders, 18 participants and 32 race
 entries. The two access levels, offline check-in and cleanup also passed.
 The repeat walkthrough with a director is still pending. Repeat the [Gray Owl quick start](gray-owl-director-trial.md#quick-start-with-device-access)
-with a clean Practice series. Check both the combined connection and manual
-entry. Confirm that the same Events URL works for both types of access.
+with a clean Practice series. Check both the one-click copy and manual entry. Confirm that the same Events URL works for both types of access.
 
-- **Copy connection** in WordPress and **Paste connection** in Radio-Oracle
-  transfer the Events URL and one token together. Paste fills the fields
-  without connecting. A token from the other window must be rejected.
+- For competitor lists, use **Copy Events URL and Roster token** in WordPress
+  and **Paste Events URL and Roster token** in Radio-Oracle. For check-in,
+  use **Copy Events URL and Organizer token** and **Paste Events URL and Organizer token**.
+  Pasting fills both fields without connecting. A token from the other
+  window must be rejected.
 - **Device access** shows the estimated expiration before issuing and the
   actual expiration afterward. **Renew** replaces only that event's token of
   the selected type. Test the effect on another computer using the old token.
@@ -295,8 +296,13 @@ name changes, update both products and their documentation together.
 | **Events URL** | The address Radio-Oracle uses to find the WordPress events available to you. |
 | **Roster token** | The token that lets Radio-Oracle read registrations to build competitor lists. |
 | **Organizer token** | The token that also lets Organizer Check-in display private registrant information. |
-| **Copy connection** | The WordPress button that copies the Events URL and one token together. |
-| **Paste connection** | The Radio-Oracle button that fills in both fields for the chosen task. |
+| **Copy Events URL and Roster token** | Copy both values in WordPress for competitor retrieval. |
+| **Paste Events URL and Roster token** | Fill both fields in Retrieve registrations from WordPress. |
+| **Show Roster token** | Reveal the Roster token for manual copying. |
+| **Copy Events URL and Organizer token** | Copy both values in WordPress for check-in. |
+| **Paste Events URL and Organizer token** | Fill both fields in Organizer Check-in. |
+| **Show Organizer token** | Reveal the Organizer token for manual copying. |
+| **Test connection** | Check whether Radio-Oracle can reach WordPress and which events it can access. |
 | **Event ID** | The identifier WordPress assigns to an event. Radio-Oracle displays its first eight characters. |
 | **Private registrant information** | Contact details, vehicles, extra maps and comments used at check-in. |
 
@@ -355,10 +361,11 @@ Use these introductions as starting points.
   read registrations for all your events. Set this up once. Return here
   if the connection fails or Ecwid replaces the store access token.
   Adding an event does not require reconnecting the store.
-- **Device access** — Give Radio-Oracle temporary access to registrations
-  for one event, for example when a volunteer helps at check-in. Choose
-  the event and the information the volunteer needs. Revoke the token
-  when the work is done.
+- **Device access** — This page is optional. Use it when an assistant needs
+  temporary, read-only access to registrations for one event. Directors with
+  access through **Authorized Users** can skip this page and use **Connect
+  Radio-Oracle**. Choose the event and the information the assistant needs.
+  Revoke the token when the work is done.
 - **Authorized Users** — Give a WordPress member access when they become
   an event director. Choose which events and details they can see and
   for how long. Update or revoke access when their duties change. Their
@@ -1591,14 +1598,11 @@ and keep Ecwid credentials off race-day devices.
      - **Organizer token** — “Choose this for **Organizer Check-in**.
        It also lets you see private registrant information, including
        contact details and vehicle descriptions.”
-     - Use **Copy connection** and **Paste connection** first. For manual entry, replace “Use Bearer authorization.” with instructions beside the
-       **Events URL** and **Show token to copy**. Name the matching window
-       and fields in Radio-Oracle. Explain that the URL tells Radio-Oracle
-       where to connect. “Paste the Events URL into Radio-Oracle first.
-       Then select **Show token to copy** and paste the token into the
-       token field. Keep the token private. Once you leave this page,
-       you cannot display it again.”
-       Move technical addresses and authorization details to developer help.
+     - Use the matching [copy and paste buttons](#one-item-one-name) first.
+       For manual entry, paste the **Events URL** first. Then select **Show
+       Roster token** or **Show Organizer token** and paste the value into the
+       field with the same name. Explain that the token stays private and
+       can only be displayed before leaving the page.
      - Before replacing or revoking a token, name the event and token type.
        Explain that every device using that token will lose access on its
        next request. Existing competitor lists will stay in Radio-Oracle.

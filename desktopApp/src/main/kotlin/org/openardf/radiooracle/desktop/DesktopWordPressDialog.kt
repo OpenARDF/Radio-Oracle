@@ -120,7 +120,7 @@ internal fun DesktopWordPressDialog(
             title = { Text(RegistrationLabels.RETRIEVE) },
             text = {
                 Text("Download registrations and preview changes before adding competitors. Your Race Files stay unchanged until you select Apply.")
-                Text("In WordPress, open Connect Radio-Oracle or Device access. Select Copy connection for the Roster token, then select Paste connection here.")
+                Text("Open Connect Radio-Oracle or Device access in WordPress. " + RegistrationLabels.steps(RegistrationLabels.ROSTER))
                 PasteConnection(RegistrationLabels.ROSTER, !busy, { status = it }) { site, secret ->
                     choice.reset()
                     url = site
@@ -130,7 +130,7 @@ internal fun DesktopWordPressDialog(
                 Text("The Events URL tells Radio-Oracle where to find your events. You can also enter the two fields separately.")
                 OutlinedTextField(url, edit@{
                     if (containsCredential(it)) {
-                        status = RegistrationLabels.WRONG_FIELD
+                        status = RegistrationLabels.wrongField(RegistrationLabels.ROSTER)
                         return@edit
                     }
                     // A pasted grant must not follow a changed destination, even before saving it.
