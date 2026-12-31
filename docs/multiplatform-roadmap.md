@@ -256,6 +256,29 @@ make the decision.
   to predict the outcome of an action and resolve a warning from the text
   on the screen alone.
 
+#### One Item, One Name
+
+Give each item exactly one name. Use the same words, spelling and
+capitalization everywhere in the WordPress plugin, Radio-Oracle, help,
+error messages, screenshots, guides and trial instructions. Keep the name
+when the item's state changes. For example, leave **Roster token** on the
+field and show **Saved** separately.
+
+Use this shared list when writing or reviewing either product. Look up the
+item before naming it. Add new items here with a brief definition. If a
+name changes, update both products and their documentation together.
+
+| Name | Meaning |
+| --- | --- |
+| **Events URL** | The address Radio-Oracle uses to find the WordPress events available to you. |
+| **Roster token** | The token that lets Radio-Oracle read registrations to build competitor lists. |
+| **Organizer token** | The token that also lets Organizer Check-in display private registrant information. |
+
+For the next revision, follow the **Events URL** from WordPress through
+import and Organizer Check-in. Check that each field label, copy action,
+prompt and error uses **Events URL**. If a field accepts other addresses,
+explain those options below the field without changing its name.
+
 #### Give Every Item a Visible Name
 
 In the next revision, check every page, tab and dialog in the WordPress
@@ -269,9 +292,8 @@ short, meaningful name and display that name beside it.
 - Keep labels visible when fields are filled in or empty. A placeholder,
   tooltip, color or position alone cannot identify an item. Use the visible
   name in the screen reader label as well.
-- Use the same name wherever the item appears, including instructions,
-  warnings, error messages and operator guides. When someone copies a value
-  between products, the labels at both ends should match.
+- Follow [One Item, One Name](#one-item-one-name). When someone copies a
+  value between products, the labels at both ends must match.
 - On **Device access** and **Connect Radio-Oracle**, label the address
   **Events URL** and explain “Radio-Oracle uses this address to find your
   events.” Label each secret **Roster token** or **Organizer token** even
@@ -1557,8 +1579,8 @@ and keep Ecwid credentials off race-day devices.
        next request. Existing competitor lists will stay in Radio-Oracle.
    - **Choose when a temporary token expires.** Under **Device access**,
      let the webmaster choose **30 days** (default), **60 days**, **90 days**,
-     **180 days** or **a specific end date** when issuing a single-event
-     roster or organizer token. For a championship with months of advance
+     **180 days** or **a specific end date** when issuing a **Roster token**
+     or **Organizer token** for one event. For a championship with months of advance
      registration, the webmaster can choose the last day the team needs
      access. Show the exact expiration date, time and WordPress site time
      zone before issuing the token and while it is active. A chosen end
@@ -1566,8 +1588,8 @@ and keep Ecwid credentials off race-day devices.
      - Keep existing tokens on their original schedules. Preserve separate
        roster and organizer permissions and immediate revocation. Leave
        **Authorized Users** and its **No expiration** option unchanged.
-     - Test every preset and a custom date. Verify that a 90-day roster
-       token still works after 30 days, excludes private registrant
+     - Test every preset and a custom date. Verify that a 90-day **Roster token**
+       still works after 30 days, excludes private registrant
        information and stops working at expiration or earlier revocation.
    - **Translate choices** should explain each rule in
      [plain English](#plain-english-throughout-both-products) as the
@@ -1649,8 +1671,8 @@ For a Championship, tell the operator “Select each competitor you want to
 add, then choose **Apply**.”
 
 1. **Desktop import, verified in the Gray Owl lab.** Use the
-   [desktop import guide](wordpress-registration.md) to connect with an
-   event roster token, preview registrations and map selections to existing
+   [desktop import guide](wordpress-registration.md) to connect with a
+   **Roster token**, preview registrations and map selections to existing
    Race Files. Phase 1 required approval for each addition. Unsupported selections
    stay visible. Each imported competitor retains a registration ID within
    that race. The lab produced seven competitors in each radio race and 18
@@ -1678,12 +1700,12 @@ add, then choose **Apply**.”
    [Organizer Check-in](wordpress-registration.md#organizer-check-in)
    uses separate event access for searchable contact, vehicle, extra map
    and note fields. The live replay matched all 18 registrations on 17
-   orders to 32 race entries. A roster token was denied. A simulated phone
+   orders to 32 race entries. A **Roster token** was denied. A simulated phone
    correction refreshed from WordPress and survived encrypted offline
    reopening. The temporary copy and grants were removed.
    - **Phase 3.1 · Individual WordPress access, verified in the lab.** A
-     subscriber kept the same site role and paired separate roster and
-     organizer credentials. [Choosing Gray Owl](wordpress-registration.md#connect)
+     subscriber kept the same site role and paired devices with a **Roster token**
+     and an **Organizer token**. [Choosing Gray Owl](wordpress-registration.md#connect)
      from three authorized events reproduced 18 participants and 32 race
      links. The lab verified narrower series access, denial, suspension,
      individual revocation and account removal. Refreshes remain pinned to
@@ -1825,8 +1847,8 @@ testing only. It is separate from the club's production store.
   For **Authorized Users**, offer a one-year default with an explicit end
   date or no expiration. Temporary **Device access** tokens always expire.
 - Let each member pair and revoke personal devices. Recheck site membership,
-  permissions, event scope, suspension and expiration on every read. A roster
-  credential must never acquire private access implicitly. A series groups
+  permissions, event scope, suspension and expiration on every read.
+  A **Roster token** must never grant private access. A series groups
   WordPress events and each event can include several races.
 - Retain the selected event by ID for imports and polling. Never fall back to
   another event when access changes. Limit offline organizer copies to the
@@ -1839,8 +1861,8 @@ testing only. It is separate from the club's production store.
 - Support sites where [Wordfence disables WordPress application passwords](https://www.wordfence.com/help/firewall/brute-force/).
   Pair devices over HTTPS without changing site security settings. The
   administrator sets the date range. Directors can revoke their devices in
-  WordPress and disconnect the saved roster credential in Radio-Oracle.
-- Save the site URL and offer to keep the device's authorization token in
+  WordPress and disconnect the saved **Roster token** in Radio-Oracle.
+- Save the **Events URL** and offer to keep the **Roster token** in
   the operating system's secure storage. Keep credentials out of Race Files,
   Race Series archives, logs, and diagnostics.
 
@@ -1855,14 +1877,14 @@ testing only. It is separate from the club's production store.
   Group by order before totaling extra maps. Confirm shared quantities and
   conflicting answers.
   Keep private access independent from roster polling. The optional local
-  copy requires the organizer token, expires within 24 hours and supports
+  copy requires the **Organizer token**, expires within 24 hours and supports
   immediate purge. WordPress denial clears the matching copy. Offline
   revocation takes effect on the next online check or local expiration.
 - Keep logistics independent of race eligibility, scoring and results.
   Limit printing to the [organizer check-in report](#print-all-check-in-information).
   Exclude private registrant information from routine rosters, public results,
   other printouts, exports, transferable race archives, diagnostics and logs.
-  At event end, purge each device and revoke the organizer token in WordPress.
+  At event end, purge each device and revoke the **Organizer token** in WordPress.
 
 #### Registration Mapping And Refresh
 
@@ -1956,8 +1978,8 @@ to every preview, permission and recovery step.
   Give a WordPress member, including a Subscriber, **Event Director**
   permission once, with optional expiration. The director pairs each device
   once. Allow roster import for events the director creates or is assigned.
-  Require separate approval for private registrant information. Keep existing
-  Roster and Organizer credentials read-only. Check the director's permission
+  Require separate approval for private registrant information. Keep the
+  **Roster token** and **Organizer token** read-only. Check the director's permission
   on every change to an event, its posts and its products. Block changes to
   unrelated items, deletion and access administration.
   Record who changed what and save linked IDs so a failed step can be

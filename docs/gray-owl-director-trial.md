@@ -32,14 +32,14 @@ foot course. The exercise needs no checkout or edits to orders.
   Look for three events, including **Gray Owl registration lab**. Note its
   short ID in case two names look alike.
 - [ ] Name the device, choose **Roster** and **Pair device**. Keep this tab
-  open. Copy the events URL and then the token under **Show token to copy**.
-  The token appears only once. Keep it out of screenshots, feedback and files.
+  open. Copy the **Events URL** first. The **Roster token** under
+  **Show token to copy** appears only once. Keep it out of screenshots, feedback and files.
   Only WordPress needs a password.
 - [ ] In the evaluation app use **Setup → Race File → Load Race File...** to
   open a copy of **Gray Owl - Prepared.roseries**. Choose a member race in
   the top selector. Open **Setup → Competitors → Import → Import Competitors
-  from WordPress...**. Enter the URL first and then the roster token. Leave
-  the keyring unchecked for this exercise.
+  from WordPress...**. Paste the **Events URL**, then copy and paste the
+  **Roster token**. Leave the keyring unchecked for this exercise.
 - [ ] Choose **Test connection**, then Gray Owl. Check the name and short ID.
   The test finishes on selection without reading participants. Choose
   **Retrieve registrations**. If prompted to choose an event, selecting it
@@ -89,12 +89,13 @@ foot course. The exercise needs no checkout or edits to orders.
 ## 4. Director · check in and clean up
 
 - [ ] With **Imported** open, use **Setup → Competitors → Organizer Check-in...**.
-  Enter the URL and try the roster token. Choose **Load check-in** and verify
-  access is denied. Pair a separate **Organizer** token in a second director
-  tab. Load check-in with that token. Search for `LAB301` and open Aster Owl.
+  Enter the **Events URL** and try the **Roster token**. Choose **Load check-in**
+  and verify access is denied. Pair a device in a second director tab with
+  **Organizer** selected. Load check-in with the **Organizer token**. Search
+  for `LAB301` and open Aster Owl.
 - [ ] Choose **Save offline up to 24 hours**, then **Lock**. Skip this save
-  if it would replace an unrelated offline copy. Enter only the organizer
-  token, choose **Open offline** and repeat the search. Select **Purge
+  if it would replace an unrelated offline copy. Enter only the
+  **Organizer token**, choose **Open offline** and repeat the search. Select **Purge
   offline copy → Confirm purge**, then lock. Offline access can outlast
   online revocation until the next denial or the local deadline.
 
