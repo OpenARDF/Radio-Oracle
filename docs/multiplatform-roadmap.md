@@ -256,6 +256,32 @@ make the decision.
   to predict the outcome of an action and resolve a warning from the text
   on the screen alone.
 
+#### Give Every Item a Visible Name
+
+In the next revision, check every page, tab and dialog in the WordPress
+plugin and Radio-Oracle. Apply the same rule to new screens. If someone
+might need to find, describe, select, copy or compare an item, give it a
+short, meaningful name and display that name beside it.
+
+- Label fields, buttons, links, icons, displayed values, counts, dates,
+  statuses and table columns. Identify the event, person or device when
+  the same action appears more than once.
+- Keep labels visible when fields are filled in or empty. A placeholder,
+  tooltip, color or position alone cannot identify an item. Use the visible
+  name in the screen reader label as well.
+- Use the same name wherever the item appears, including instructions,
+  warnings, error messages and operator guides. When someone copies a value
+  between products, the labels at both ends should match.
+- On **Device access** and **Connect Radio-Oracle**, label the address
+  **Events URL** and explain “Radio-Oracle uses this address to find your
+  events.” Label each secret **Roster token** or **Organizer token** even
+  while its value is hidden. Use those names in Radio-Oracle too.
+
+During the next Gray Owl trial, ask a first-time user to find the **Events
+URL** and **Roster token** and enter each in its matching field. They should
+be able to follow the names alone, even if the order of the items changes.
+Repeat this check for every item the guides ask someone to identify.
+
 #### Explain Each WordPress Page
 
 In the next plugin revision, put a short explanation directly below the
@@ -1505,6 +1531,9 @@ and keep Ecwid credentials off race-day devices.
    event cannot pair. Each new token identifies the desktop menu to use.
 7. **Next plugin revision · Simplify event setup and device access.** Apply feedback from
    the [Gray Owl director trial](gray-owl-director-trial.md).
+   - **[Give every item a visible name](#give-every-item-a-visible-name).**
+     Check all five tabs, **Authorized Users** and **Connect Radio-Oracle**,
+     including the information displayed after an action.
    - **[Explain each WordPress page](#explain-each-wordpress-page).** Give
      each page and tab its own introduction. On **Device access**, also
      explain “A token works like a temporary password. It lets Radio-Oracle
