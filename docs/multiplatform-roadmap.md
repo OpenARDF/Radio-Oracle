@@ -256,6 +256,49 @@ make the decision.
   to predict the outcome of an action and resolve a warning from the text
   on the screen alone.
 
+#### Explain Each WordPress Page
+
+In the next plugin revision, put a short explanation directly below the
+heading of every page and tab, above the first control. Say why someone
+would come here, when to change a setting and what the change affects.
+If the page is for looking things up, say so and point to where a problem
+can be fixed. Apply this rule to new pages too.
+
+Use these introductions as starting points.
+
+- **Registrations** — Check who registered and which races they chose
+  before importing competitors. Use **Refresh and compare** to see what
+  changed. This preview is read-only. If a course is being interpreted
+  incorrectly, check **Event setup**. Correct order details in Ecwid.
+- **Organizer** — Look up private registrant information when you need
+  to contact a participant, identify a vehicle or check an extra map
+  request. This list is read-only. Correct order details in Ecwid.
+- **Event setup** — Tell the plugin which Ecwid product and dates belong
+  to this event and how to translate the store's answers into races and
+  courses. Check these settings when you copy an event or rename a choice.
+  Saving changes how the plugin reads orders without editing them in Ecwid.
+- **Store connection** — Connect this site to Ecwid so the plugin can
+  read registrations for all your events. Set this up once. Return here
+  if the connection fails or Ecwid replaces the store access token.
+  Adding an event does not require reconnecting the store.
+- **Device access** — Give Radio-Oracle temporary access to registrations
+  for one event, for example when a volunteer helps at check-in. Choose
+  the event and the information the volunteer needs. Revoke the token
+  when the work is done.
+- **Authorized Users** — Give a WordPress member access when they become
+  an event director. Choose which events and details they can see and
+  for how long. Update or revoke access when their duties change. Their
+  WordPress role stays the same.
+- **Connect Radio-Oracle** — Connect your own computer to the events
+  an administrator has assigned to you. Pair a new computer here or revoke
+  access for one you no longer use. If an event is missing, ask the
+  administrator to check **Authorized Users**.
+
+During the next trial, ask a new administrator where they would correct a
+renamed course, give a volunteer temporary access or appoint a director.
+Check that the introduction lets them predict who or what would change
+before they save anything.
+
 ### Competitor Count For The Selected Race
 
 Phase 3.2.1 shows the selected race's total beside the **Competitors**
@@ -1462,10 +1505,9 @@ and keep Ecwid credentials off race-day devices.
    event cannot pair. Each new token identifies the desktop menu to use.
 7. **Next plugin revision · Simplify event setup and device access.** Apply feedback from
    the [Gray Owl director trial](gray-owl-director-trial.md).
-   - **Explain Device access in plain English.** Start the page with
-     “Use this page to give Radio-Oracle temporary access to registrations
-     for one event. Select the event above, then choose the type of access
-     you need. A token works like a temporary password. It lets Radio-Oracle
+   - **[Explain each WordPress page](#explain-each-wordpress-page).** Give
+     each page and tab its own introduction. On **Device access**, also
+     explain “A token works like a temporary password. It lets Radio-Oracle
      read registrations without changing them.”
      - **Roster token** — “Choose this to count registrations and build
        competitor lists. Private registrant information stays out of the
