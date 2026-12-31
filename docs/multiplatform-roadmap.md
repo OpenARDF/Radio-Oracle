@@ -1462,6 +1462,28 @@ and keep Ecwid credentials off race-day devices.
    event cannot pair. Each new token identifies the desktop menu to use.
 7. **Next plugin revision · Simplify event setup and device access.** Apply feedback from
    the [Gray Owl director trial](gray-owl-director-trial.md).
+   - **Explain Device access in plain English.** Start the page with
+     “Use this page to give Radio-Oracle temporary access to registrations
+     for one event. Select the event above, then choose the type of access
+     you need. A token works like a temporary password. It lets Radio-Oracle
+     read registrations without changing them.”
+     - **Roster token** — “Choose this to count registrations and build
+       competitor lists. Private registrant information stays out of the
+       download.”
+     - **Organizer token** — “Choose this for **Organizer Check-in**.
+       It also lets you see private registrant information, including
+       contact details and vehicle descriptions.”
+     - Replace “Use Bearer authorization.” with instructions beside the
+       **Events URL** and **Show token to copy**. Name the matching window
+       and fields in Radio-Oracle. Explain that the URL tells Radio-Oracle
+       where to connect. “Paste the Events URL into Radio-Oracle first.
+       Then select **Show token to copy** and paste the token into the
+       token field. Keep the token private. Once you leave this page,
+       you cannot display it again.”
+       Move technical addresses and authorization details to developer help.
+     - Before replacing or revoking a token, name the event and token type.
+       Explain that every device using that token will lose access on its
+       next request. Existing competitor lists will stay in Radio-Oracle.
    - **Choose when a temporary token expires.** Under **Device access**,
      let the webmaster choose **30 days** (default), **60 days**, **90 days**,
      **180 days** or **a specific end date** when issuing a single-event
