@@ -9,66 +9,59 @@ controls and an Open category. Keep the originals for another run.
 entered both radio races and a foot course. The other 11 entered only a
 foot course. The exercise needs no checkout or edits to orders.
 
-## Quick start with Device access
+## Standard director import
 
-This optional exercise tests temporary access for an assistant. For the
-usual event director workflow, start with section 1.
+Use **Connect Radio-Oracle** for this exercise. The administrator prepares
+the event and grants access. The director pairs each computer once, then
+retrieves registrations for the events they manage. Temporary assistant
+access, private check-in and testing a connection separately are optional.
 
-- [ ] Open a fresh copy of **Gray Owl - Prepared.roseries**. Under **Setup →
-  Competitors**, check **Competitors (0)**. **Registrations requiring review**
-  is disabled. Locate **Retrieve registrations from WordPress...** on the left.
-- [ ] In WordPress, open **Radio-Oracle → Device access** and select **Gray
-  Owl registration lab**. Check the **Events URL** and the estimated expiration.
-  **Issue 30-day Roster token** creates the first token. If you see **Renew
-  30-day Roster token**, proceed only if it is safe to replace that lab token.
-  Check **Expires** and verify that the **Events URL** stayed the same.
-- [ ] Select **Copy Events URL and Roster token**. In **Retrieve registrations from WordPress...**,
-  choose **Paste Events URL and Roster token**. Check **Events URL** and the
-  masked **Roster token**. Clear the clipboard. Choose **Test connection**.
-  Check for green **Success**, **Gray Owl registration lab** and the suggestion
-  to select **Retrieve registrations**. Then select **Retrieve registrations**.
-  Match all three races to their Race Files and continue with section 3.
-- [ ] Revoke the temporary **Roster token** after the trial. Use sections 1
-  and 2 for the separate member access exercise before testing section 4.
+### 1. Administrator · prepare the event and grant access
 
-## 1. Webmaster · confirm the event and grant access
+Skip this section if the director already has access to the prepared event.
 
-- [ ] Open the [local WordPress dashboard](http://127.0.0.1:8787/wp-admin/).
-  In **Radio-Oracle → Event setup**, select **Gray Owl registration lab**.
-  Check the five expert colors under Orienteering, 80m Classic, radio Sprint,
-  both equipment rental answers and Private registrant information. Leave the
-  Store page in draft.
-- [ ] Open **Registrations**. Expect 16 paid orders and one pending, two SI
-  rentals, two receiver rentals and seven people missing SI numbers. Aster
-  and Birch share one order. Keep both people.
-- [ ] In [Authorized Users](http://127.0.0.1:8787/wp-admin/admin.php?page=ror-authorized-users),
-  select **gray-owl-director**, then **Review access**. Start with no access.
-  Choose **Organizer (includes private registrant information)** and **All current and future
-  events**. Set **Through** to the last trial day in the site time zone and
-  choose **Save access**. Leave the WordPress role at Subscriber.
+- [ ] In the [local WordPress dashboard](http://127.0.0.1:8787/wp-admin/),
+  open **Radio-Oracle → Registrations** and choose **Gray Owl registration lab**.
+  Check 17 orders, 18 participants, 32 race entries and seven registrations
+  requiring review. Pine Owl should have two explanations beside the name.
+  **Store connection** and **Event setup** are already prepared for this lab.
+- [ ] Under [Authorized Users](http://127.0.0.1:8787/wp-admin/admin.php?page=ror-authorized-users)
+  choose **gray-owl-director** under **Site member**, then **Review access**.
+  For the trial, use **Roster**, **Selected events** and **Gray Owl registration lab**
+  alone. Set **Through** to the last trial day, select **Save access** and
+  check **Active**. Keep the Subscriber role. A club-wide grant can cover
+  future events without a new assignment for every event.
 
-## 2. Director · connect from a separate browser window
+### 2. Director · connect this computer once
 
-- [ ] Use a private window for the director. Sign in and open
-  [Connect Radio-Oracle](http://127.0.0.1:8787/wp-admin/admin.php?page=ror-connect).
-  Look for three events, including **Gray Owl registration lab**. Note the first eight characters
-  of its **Event ID** in case two names look alike.
-- [ ] Enter **Device name**, choose **Roster token** and **Pair device**.
-  Confirm **Token expiration**, then select **Copy Events URL and Roster token**. Keep the
-  clipboard contents out of screenshots, feedback and files.
-- [ ] In the evaluation app use **Setup → Race File → Load Race File...** to
-  open a copy of **Gray Owl - Prepared.roseries**. Choose a member race in
-  the top selector. Open **Setup → Competitors → Retrieve registrations from
-  WordPress...**. Select **Paste Events URL and Roster token** and check the **Events URL**.
-  Leave the option to save the **Roster token** unchecked for this exercise.
-- [ ] Choose **Test connection**, then Gray Owl. Check the name and **Event ID**.
-  Choosing an event is an intermediate step. Check that **Failed** does not
-  appear while you are choosing. The test finishes with **Success** without reading participants. Choose
-  **Retrieve registrations**. If prompted to choose an event, selecting it
-  completes the action. Match each selection to the Race File of the same
-  name. Repeat this connection step for the other series as needed.
+- [ ] In Radio-Oracle, open a fresh working copy of **Gray Owl - Prepared.roseries**
+  using **Setup → Race File → Load Race File...**. Select a race in the series.
+  Under **Setup → Competitors**, expect **Competitors (0)**.
+- [ ] If this computer already has a valid personal **Roster token** saved
+  for the correct **Events URL**, skip pairing and pasting. A temporary
+  assistant token from an earlier trial does not test member access.
+- [ ] Otherwise, sign in to WordPress as **gray-owl-director** in a separate
+  browser window. Open [Connect Radio-Oracle](http://127.0.0.1:8787/wp-admin/admin.php?page=ror-connect).
+  Verify Gray Owl under **Available events**. Keep or edit the proposed
+  **Device name** and select **Pair device**. Roster access needs no token
+  choice. Choose **Copy Events URL and Roster token**.
+- [ ] In Radio-Oracle open **Setup → Competitors → Retrieve registrations from
+  WordPress...**. If the earlier assistant preview opens, choose **Stop and
+  disconnect session** to return to the two fields. When pairing, select
+  **Paste Events URL and Roster token** even if the earlier assistant token
+  is saved. Check the **Events URL**, clear the clipboard and leave saving
+  unchecked so the trial preserves any saved token. Never put a token in
+  feedback or screenshots.
 
-## 3. Director · compare the two approval policies
+### 3. Director · retrieve and apply registrations
+
+- [ ] Select **Retrieve registrations**. With only Gray Owl assigned, the
+  preview should open directly. With several events, choose Gray Owl when
+  prompted. Verify the event name before continuing.
+- [ ] In the **Gray Owl registration lab** window, use **Choose Race File**
+  below each race to select the matching race. The current desktop build
+  still needs all three choices. Scroll inside the window to find 80m and
+  Sprint. The main **Race/Series** selector changes which list you are viewing.
 
 | Race File | All entries | Practice automatic | Needs review |
 | --- | ---: | ---: | ---: |
@@ -81,6 +74,25 @@ usual event director workflow, start with section 1.
   that **Apply** shows 19 additions across the three races. Open needs no
   gender selection. Apply the batch. Compare the summary with the table.
   Expect **7 registrants · 13 race entries** still to review.
+- [ ] Confirm the **Registration import complete** window says the changes
+  were saved. Choose **Registrations requiring review** to handle exceptions.
+  Each registration can need attention in several races. Leave unresolved
+  entries for later. On returning to **Competitors**, check the saved totals.
+
+**End of the standard import.** When all planned lab tests are finished,
+remove only the test access you issued. A director using continuing club
+access can keep the pairing. The following checks are separate tests.
+
+## Additional review and refresh tests
+
+- [ ] To verify the original registration setup, inspect the five expert
+  colors, 80m Classic, radio Sprint, both rental choices and private fields
+  in **Event setup**. Expect 16 paid orders, one pending, two SI rentals and
+  two receiver rentals. Aster and Birch have separate lines on one order.
+- [ ] For a multi-event assignment, try **Test connection**. Pick the event
+  by name and **Event ID**. The event picker should continue the request
+  without an error. Confirm **Success** without downloading participants.
+  Use **Retrieve registrations** to download and check for duplicates.
 - [ ] Choose **Registrations requiring review**. Expect seven people. Filter by Sprint
   to see three, then search for `payment` to find Pine Owl. Check both the
   missing SI number and pending payment. Choose **Leave for later**.
@@ -108,8 +120,11 @@ usual event director workflow, start with section 1.
   **After refresh**. Verify Fern's local surname and card 654321 in all
   three races. Expect 32 entries and no further changes on repeat.
 
-## 4. Director · check in and clean up
+## Optional · Organizer Check-in
 
+- [ ] Only for this test, have the administrator authorize the test member
+  for **Organizer (includes private registrant information)**. Keep the
+  **Roster token** for the access denial check.
 - [ ] With **Imported** open, use **Setup → Competitors → Organizer Check-in...**.
   Enter the **Events URL** and try the **Roster token**. Choose **Load check-in**
   and verify access is denied. Pair a device in a second director tab with
@@ -123,9 +138,10 @@ usual event director workflow, start with section 1.
   offline copy → Confirm purge**, then lock. Offline access can outlast
   online revocation until the next denial or the local deadline.
 
-## 5. Webmaster and director · verify withdrawal
+## Optional · administrator and director verify withdrawal
 
-- [ ] The webmaster changes the assignment to **Selected events** with only
+- [ ] For the multi-event test, begin with access to several lab events.
+  The administrator changes the assignment to **Selected events** with only
   Gray Owl checked. Reload **Connect Radio-Oracle** as director. Expect one
   event. Check **Suspend access** and save. Test both devices online. Expect
   denial. Resume and verify access returns.
@@ -137,6 +153,28 @@ usual event director workflow, start with section 1.
 - [ ] Record which step needed help, the expected and actual counts, app
   and plugin versions, and whether you could finish independently. Omit
   credentials, order identifiers and private fields from feedback.
+
+## Quick start with Device access
+
+This optional exercise tests temporary access for an assistant. For the
+usual event director workflow, start with section 1.
+
+- [ ] Open a fresh copy of **Gray Owl - Prepared.roseries**. Under **Setup →
+  Competitors**, check **Competitors (0)**. **Registrations requiring review**
+  is disabled. Locate **Retrieve registrations from WordPress...** on the left.
+- [ ] In WordPress, open **Radio-Oracle → Device access** and select **Gray
+  Owl registration lab**. Check the **Events URL** and the estimated expiration.
+  **Issue 30-day Roster token** creates the first token. If you see **Renew
+  30-day Roster token**, proceed only if it is safe to replace that lab token.
+  Check **Expires** and verify that the **Events URL** stayed the same.
+- [ ] Select **Copy Events URL and Roster token**. In **Retrieve registrations from WordPress...**,
+  choose **Paste Events URL and Roster token**. Check **Events URL** and the
+  masked **Roster token**. Clear the clipboard. Choose **Test connection**.
+  Check for green **Success**, **Gray Owl registration lab** and the suggestion
+  to select **Retrieve registrations**. Then select **Retrieve registrations**.
+  Match all three races to their Race Files and continue with section 3.
+- [ ] Revoke the temporary **Roster token** after the trial. Use sections 1
+  and 2 for the separate member access exercise before testing **Organizer Check-in**.
 
 For troubleshooting, see the [operator guide](wordpress-registration.md).
 A private hosted trial must also verify HTTPS, separate sign-ins, authenticated

@@ -325,8 +325,19 @@ entries. The two access levels, offline check-in and cleanup also passed.
 The director confirmed that one paste populated both fields and **Test
 connection** selected Gray Owl. The original confirmation was easy to miss.
 The next evaluation adds explicit results and corrective instructions.
-Continue the [Gray Owl quick start](gray-owl-director-trial.md#quick-start-with-device-access)
-with a clean Practice series. Check both the one-click copy and manual entry. Confirm that the same Events URL works for both types of access.
+
+**Priority · [Standard director import](gray-owl-director-trial.md#standard-director-import).**
+Use a fresh Practice series and an ordinary member with **Roster** access
+to Gray Owl alone. Start in **Connect Radio-Oracle**, pair once and go
+straight to **Retrieve registrations**. Confirm that one event needs no
+choice, and that a director returning with a saved personal Roster token
+can start in Radio-Oracle. Check that the director can distinguish a preview
+from saved results and explain the 19 additions and 13 remaining race entries
+without coaching. The desktop still requires initial race matches.
+
+Keep temporary assistant access, check-in and access withdrawal in separate
+tests. Check both the one-click copy and manual entry. Confirm that the same
+Events URL works for both types of access.
 
 - For competitor lists, use **Copy Events URL and Roster token** in WordPress
   and **Paste Events URL and Roster token** in Radio-Oracle. For check-in,
@@ -1720,7 +1731,14 @@ and keep Ecwid credentials off race-day devices.
    registration API use the same event permissions. Members can check
    names and short event IDs before pairing. A member with no available
    event cannot pair. Each new token identifies the desktop menu to use.
-7. **Next plugin revision · Simplify event setup and device access.** Apply feedback from
+7. **[Plugin evaluation 0.3.1g](https://github.com/OpenARDF/Radio-Oracle-Registration/pull/7).**
+   The seven WordPress screens distinguish administrator setup, director
+   pairing and optional access. The plugin suggests an editable device name,
+   explains how to reuse a saved Roster token and shows why a registration
+   needs review. In Gray Owl, Pine Owl's pending payment and missing SI number
+   count as one registration in WordPress. Radio-Oracle reviews race entries
+   separately. Check the director's first and repeat imports in the next trial.
+8. **Next plugin revision · Simplify event setup and device access.** Apply feedback from
    the [Gray Owl director trial](gray-owl-director-trial.md).
    - [Make routine decisions automatically and show how to continue](#make-routine-decisions-automatically-and-show-how-to-continue)
      across the plugin, including the switch to Radio-Oracle.
