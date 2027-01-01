@@ -428,6 +428,10 @@ Apply this rule to new pages too.
 
 Use these introductions as starting points.
 
+- **Getting Started** — Explain how the plugin helps directors build a
+  competitor list. Show the signed-in account and WordPress role prominently.
+  Explain when a website administrator needs personal access to retrieve
+  registrations in the app. Keep future plans separate from available tasks.
 - **Registrations** — Check who registered and which races they chose
   before importing competitors. Use **Refresh and compare** to see what
   changed. This preview is read-only. If a course is being interpreted
@@ -1735,12 +1739,15 @@ and keep Ecwid credentials off race-day devices.
    registration API use the same event permissions. Members can check
    names and short event IDs before pairing. A member with no available
    event cannot pair. Each new token identifies the desktop menu to use.
-7. **[Plugin evaluation 0.3.1i](https://github.com/OpenARDF/Radio-Oracle-Registration/pull/7).**
+7. **[Plugin evaluation 0.3.1j](https://github.com/OpenARDF/Radio-Oracle-Registration/pull/7).**
    The first dashboard trial opened an unrelated event’s registrations
    before explaining how to build a competitor list. **Getting Started**
-   now opens first. It separates the club’s saved setup from the signed-in
-   account’s access, explains the roles and suggests a next step. Opening
-   the page reads no orders. Event pages remember an explicit selection
+   now opens first. The second attempt showed that “No access” could
+   sound like a website restriction. **Getting Started with Radio-Oracle**
+   now names the signed-in account and explains that only the person
+   retrieving registrations in the app needs that access. The welcome
+   distinguishes current features from [Online Event Management](#online-event-management).
+   Opening the page reads no orders. Event pages remember an explicit selection
    between event tabs and use a single event automatically. The plugin
    suggests an editable device name, explains how to reuse a saved
    Roster token and shows why a registration
