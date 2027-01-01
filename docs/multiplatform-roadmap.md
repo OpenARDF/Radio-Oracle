@@ -247,16 +247,56 @@ make the decision.
 - Write prompts, warnings and errors in the same language. Say what happened,
   what is still safe and how to proceed. Use the exact names of controls
   people can select. Keep the operator guides consistent with the screens.
-- Use **Private registrant information** in both products and their guides
-  for information about entrants, such as phone numbers and vehicle details.
-  Include registration access in every Event Director assignment. Start
-  **Include private registrant information** checked for new assignments
-  unless **Club privacy** blocks downloads. Preserve existing restrictions.
-  Use **Registration token** for the code that lets Radio-Oracle retrieve
+- Use **Registration token** for the code that lets Radio-Oracle retrieve
   registrations and, when allowed, open **Organizer Check-in**.
 - Check each section with someone unfamiliar with it. They should be able
   to predict the outcome of an action and resolve a warning from the text
   on the screen alone.
+
+#### Explain personal information at check-in
+
+**Next revision of both the WordPress plugin and Radio-Oracle.** During
+the Gray Owl trial, “Private registrant information” sounded alarming and
+gave no reason for an Event Director to need it. Use **Personal information**
+throughout both products, including help, messages, guides, screenshots
+and trial instructions. Update the [shared terminology](#one-item-one-name)
+and both interfaces together.
+
+**WordPress → Authorized Users.** Explain the default before asking the
+website administrator to review an Event Director’s access.
+
+> By default, Event Directors can view all the registration information
+> your club makes available for their events.
+>
+> Personal information such as phone numbers, email addresses, vehicle
+> descriptions and license plate numbers can help keep participants safe.
+> If a participant is overdue, the Event Director can use **Organizer Check-in**
+> to look up their phone number and identify their car in the parking lot.
+>
+> Radio-Oracle keeps these details out of competitor lists, scoring and
+> published results.
+
+- Label the checkbox **Include personal information** and show
+  **(recommended)** beside it. Explain “Clear this box to let this person
+  build competitor lists without access to Organizer Check-in.”
+- Include registration access in every Event Director assignment. Keep the
+  box checked for new assignments when club settings allow it. Preserve
+  existing restrictions. Rename **Club privacy** to **Club-wide access settings**.
+  When the club blocks downloads of personal information, explain the
+  restriction in place of the usual default.
+
+**Radio-Oracle → Organizer Check-in.** Use the same safety example where
+Event Directors look up registrants. If a member has registration access
+only, explain that they can still build competitor lists and who can
+authorize check-in. Keep one **Registration token** for both tasks.
+
+**Gray Owl acceptance check.** Without coaching, can a new administrator
+explain what the checkbox changes for one person and where to change the
+setting for the whole club? Can an authorized Event Director find Aster
+Owl’s phone number and license plate? Confirm that neither appears in
+competitor lists or published results. Verify the
+[existing access rules](#wordpress-plugin-and-access) still apply,
+including the limits on temporary **Device access**.
 
 #### Make routine decisions automatically and show how to continue
 
@@ -291,7 +331,7 @@ control. When users return, show what is already done and what remains.
   and tell what **Apply** will do. Discard canceled approvals. After
   **Apply**, show the actual outcome and remaining review count. If access
   expires or the session ends, clear the download and explain how to
-  reconnect without exposing private information.
+  reconnect without exposing personal information.
 
 #### Clear results and next steps in every workflow
 
@@ -343,7 +383,7 @@ tests. Verify both one-click copy and manual entry.
   **Paste Events URL and Registration token** in Radio-Oracle. Pasting
   fills both fields without connecting. On a trusted computer, save once
   and open **Organizer Check-in** without a second paste. Confirm that
-  ordinary imports omit private fields. Check that an assistant and a
+  ordinary imports omit check-in details. Check that an assistant and a
   restricted Event Director can import but cannot open check-in.
 - **Device access** shows the estimated expiration before issuing and the
   actual expiration afterward. **Renew** replaces only that event’s
@@ -381,7 +421,9 @@ name changes, update both products and their documentation together.
 | **Radio-Oracle race** | The race whose competitor list will receive those entries. |
 | **Check race matches** | The part of the import preview that shows where each race's entries will go. |
 | **Select matching race** | Choose the Radio-Oracle race when more than one match is possible. |
-| **Private registrant information** | Contact details, vehicles, extra maps and comments used at check-in. |
+| **Personal information** | Contact and vehicle details, extra map requests and comments available at check-in. |
+| **Include personal information** | Allow this Event Director to use Organizer Check-in for their assigned events. |
+| **Club-wide access settings** | Control whether Event Directors can download personal information for any event. |
 
 For the next revision, follow the **Events URL** from WordPress through
 import and Organizer Check-in. Check that each field label, copy action,
@@ -434,7 +476,7 @@ Use these introductions as starting points.
   before importing competitors. Use **Refresh and compare** to see what
   changed. This preview is read-only. If a course is being interpreted
   incorrectly, check **Event setup**. Correct order details in Ecwid.
-- **Organizer** — Look up private registrant information when you need
+- **Organizer** — Look up personal information when you need
   to contact a participant, identify a vehicle or check an extra map
   request. This list is read-only. Correct order details in Ecwid.
 - **Event setup** — Tell the plugin which Ecwid product and dates belong
@@ -639,7 +681,7 @@ active, a single person is expanded or the selected race has fewer entrants.
   page numbers and a check-in box per person. Repeat headings and wrap long
   notes so no details are cut off. Confirm printing from the preview.
 - Require an unlocked, authorized Organizer session, including when using
-  an unexpired offline copy. Label every page **Private registrant information**
+  an unexpired offline copy. Label every page **Personal information**
   and remind organizers to secure and dispose of copies after the event.
   Keep credentials out of the report and close the preview on lock or expiry.
 - Test with 80m selected and the search limited to Aster Owl in the
@@ -1769,6 +1811,9 @@ and keep Ecwid credentials off race-day devices.
    then check the Event Director’s first and repeat imports.
 8. **Next plugin revision · Simplify event setup and device access.** Apply feedback from
    the [Gray Owl Event Director trial](gray-owl-director-trial.md).
+   - [Explain personal information at check-in](#explain-personal-information-at-check-in).
+     Update **Authorized Users**, **Event setup**, **Organizer**, **Device access**
+     and **Connect Radio-Oracle** alongside the app and guides.
    - [Make routine decisions automatically and show how to continue](#make-routine-decisions-automatically-and-show-how-to-continue)
      across the plugin, including the switch to Radio-Oracle.
    - **[Give every item a visible name](#give-every-item-a-visible-name).**
@@ -1779,7 +1824,7 @@ and keep Ecwid credentials off race-day devices.
      explain “A token works like a temporary password. It lets Radio-Oracle
      read registrations without changing them.”
      - Explain that **Device access** gives an assistant read-only access to
-       one event for building competitor lists. Private registrant information
+       one event for building competitor lists. Personal information
        stays out of the download. Never share a personal **Registration token**.
      - Use the [copy and paste buttons](#one-item-one-name) first. For manual
        entry, paste the **Events URL**, select **Show Registration token**
@@ -1797,11 +1842,11 @@ and keep Ecwid credentials off race-day devices.
      zone before issuing the token and while it is active. A chosen end
      date includes that entire local day.
      - Keep existing tokens on their original schedules. Preserve the
-       restriction on private information and immediate revocation. Leave
+       restriction on personal information and immediate revocation. Leave
        **Authorized Users** and its **No expiration** option unchanged.
      - Test every preset and a custom date. Verify that a 90-day **Registration token**
-       still works after 30 days, excludes private registrant
-       information and stops working at expiration or earlier revocation.
+       still works after 30 days, excludes personal information and stops
+       working at expiration or earlier revocation.
    - **Translate choices** should explain each rule in
      [plain English](#plain-english-throughout-both-products) as the
      webmaster edits it. For example, “When someone chooses **Tan~Expert**
@@ -1814,10 +1859,10 @@ and keep Ecwid credentials off race-day devices.
      where helpful. For **Participant name**, explain that the store's
      `Name` field identifies the entrant. One purchaser may register
      several people.
-   - **Use consistent wording for missing information.** Under **Private
-     registrant information**, display “These are optional participant
-     details. Only WordPress administrators and authorized event organizers
-     can view them. Leave unused fields empty.”
+   - **Use consistent wording for missing information.** Under **Personal
+     information**, display “These are optional participant details. Only
+     website administrators and authorized Event Directors can view them.
+     Leave unused fields empty.”
      - **Empty (Unused)** is the light-gray placeholder for a mapping with
        no store field selected. Hide it when the webmaster enters a label.
        Never save the placeholder as a field name.
@@ -1828,8 +1873,8 @@ and keep Ecwid credentials off race-day devices.
        and whether anyone used the option.
    - **Set common mappings once per store.** Let the webmaster designate a
      saved mapping as the store default. **New event** should automatically
-     copy mappings for participants, clubs, categories, private registrant
-     information and equipment rentals, including rental answers. Keep the
+     copy mappings for participants, clubs, categories, personal information
+     and equipment rentals, including rental answers. Keep the
      event name, product IDs, dates, races and courses specific to each event.
      Put inherited settings under a collapsed **Review or customize store
      mappings** section.
@@ -1872,8 +1917,12 @@ and keep Ecwid credentials off race-day devices.
 
 #### Radio-Oracle Client Milestones
 
-In the next Radio-Oracle revision, apply the
-[plain-English guidance](#plain-english-throughout-both-products) to the
+In the next Radio-Oracle revision, [explain personal information at
+check-in](#explain-personal-information-at-check-in). Use the same wording
+in registration import, **Organizer Check-in**, offline copy notices,
+access errors and the operator guide.
+
+Apply the [plain-English guidance](#plain-english-throughout-both-products) to the
 whole app. For example, explain the effect of **Apply** using the current
 race level and counts. The Gray Owl Practice example would read “Choose
 **Apply** to add 19 race entries. The other 13 need your review.” Link
@@ -1962,7 +2011,7 @@ add, then choose **Apply**.”
      Keep unsupported selections such as Memory-O visible for review and
      rerun Gray Owl as the mixed-event regression.
 4. **Phase 4 · Android.** Reuse the shared snapshot, identity, validation, import,
-   private search and shared-order map rules. Verify Race File transfers,
+   check-in search and shared-order map rules. Verify Race File transfers,
    device-specific credential storage and organizer cache cleanup.
 5. **Phase 5 · Club staging trial.** With BOK approval, verify HTTPS, event scope,
    actual field mappings and count reconciliation on a controlled site.
@@ -2006,7 +2055,7 @@ races. The last column shows the separate, fully reviewed series.
   the local SI assignment. After the operator restored a manually edited
   surname, all 32 entries matched the reference apart from locally assigned
   IDs. Another refresh proposed no changes or duplicates.
-- **Private registrant information.** In the original trial, registration-only
+- **Personal information.** In the original trial, registration-only
   access could not open Organizer Check-in. Authorized access showed all 18 people. Vehicle lookup worked
   online and after locking and reopening the encrypted offline copy. The
   operator deleted that copy and verified it could no longer be opened.
@@ -2067,9 +2116,10 @@ testing only. It is separate from the club's production store.
   date or no expiration. Temporary **Device access** tokens always expire.
 - Let each member pair and revoke personal devices. Recheck site membership,
   permissions, event scope, suspension and expiration on every read.
-  **Club privacy → Block private downloads** pauses check-in for all members.
-  **Allow private downloads** restores only still-valid authorizations. Keep
-  the website administrator’s preview available and explain offline limits.
+  Under **Club-wide access settings**, explain that blocking downloads of
+  personal information pauses check-in for all members. Allowing downloads
+  again restores only still-valid authorizations. Keep the website
+  administrator’s preview available and explain offline limits.
   Report current permissions in each catalog. Both `registration` and
   `organizer` allow import. Only `organizer` also permits Organizer Check-in.
   Reject a missing or unknown level before offering events or saving a token.
@@ -2083,7 +2133,7 @@ testing only. It is separate from the club's production store.
   covers the whole store. Filter by authorized event before returning any
   counts or entries. Exclude unrelated purchases and waiver signatures.
   Check both the member’s permission and club policy before allowing
-  Organizer Check-in to retrieve private registrant information.
+  Organizer Check-in to retrieve personal information.
 - Support sites where [Wordfence disables WordPress application passwords](https://www.wordfence.com/help/firewall/brute-force/).
   Pair devices over HTTPS without changing site security settings. The
   administrator sets the date range. Event Directors can revoke their devices in
@@ -2092,23 +2142,25 @@ testing only. It is separate from the club's production store.
   the operating system's secure storage. Keep credentials out of Race Files,
   Race Series archives, logs, and diagnostics.
 
-#### Private Registrant Information
+<a id="private-registrant-information"></a>
+
+#### Personal Information
 
 - Let the webmaster map optional participant email, phone, vehicle plate,
   make, model, extra maps and comments in the plugin. Preserve free text
   as entered and distinguish a missing map count from zero. Keep these
   fields in a separate event-scoped response keyed by registration ID.
-  Keep private answers out of ordinary imports, including those by Event Directors.
-- Desktop shows private registrant information for one person at a time.
+  Keep these answers out of ordinary imports, including those by Event Directors.
+- Desktop shows personal information for one person at a time.
   Group by order before totaling extra maps. Confirm shared quantities and
   conflicting answers.
-  Keep private access independent from registration polling. The optional local
+  Keep check-in independent from registration polling. The optional local
   copy requires the same **Registration token**, expires within 24 hours and supports
   immediate purge. WordPress denial clears the matching copy. Offline
   revocation takes effect on the next online check or local expiration.
 - Keep logistics independent of race eligibility, scoring and results.
   Limit printing to the [organizer check-in report](#print-all-check-in-information).
-  Exclude private registrant information from competitor lists, public results,
+  Exclude personal information from competitor lists, public results,
   other printouts, exports, transferable race archives, diagnostics and logs.
   At event end, purge each offline copy and revoke access that is no longer needed.
 
@@ -2204,7 +2256,7 @@ to every preview, permission and recovery step.
   Give a WordPress member, including a Subscriber, **Event Director**
   permission once, with optional expiration. The Event Director pairs each device
   once. Include registration access for events the Event Director creates or is assigned.
-  Include private registrant information for new Event Directors by default.
+  Include personal information for new Event Directors by default.
   Respect club restrictions and existing individual choices. Keep the
   **Registration token** read-only. Check the Event Director's permission
   on every change to an event, its posts and its products. Block changes to
@@ -2240,8 +2292,8 @@ to every preview, permission and recovery step.
 - **Phase E · Publish results.** Reuse Radio-Oracle's shared public results export
   and the IOF XML Results display where available. Preview standings, splits
   and an editable event report in the club's results section. Publish on
-  confirmation and apply corrections to the same post. Exclude private
-  registrant information, credentials and Race Files.
+  confirmation and apply corrections to the same post. Exclude personal
+  information, credentials and Race Files.
 - **Phase F · Copy a previous event.** Offer a previous event alongside club
   defaults and an existing store item. Copy the announcement layout, fees,
   questions, rentals, mappings and results layout. Confirm new dates,
