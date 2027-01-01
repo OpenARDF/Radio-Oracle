@@ -18,15 +18,12 @@ class DesktopWordPressConnectionsTest {
         val accept: (String, String) -> Unit = { site, key -> pasted = site == address && key == token }
         assertTrue(readConnection(clipboard, "Registration token", accept).isEmpty())
         assertTrue(pasted)
-        // Older plugins still copy the original label. Neither format can authorize check-in.
-        val legacy = clipboard.replace("Registration token", "Roster token")
-        pasted = false
-        assertTrue(readConnection(legacy, "Registration token", accept).isEmpty())
-        assertTrue(pasted)
-        for (text in listOf(clipboard, legacy)) {
-            val error = readConnection(text, "Organizer token") { _, _ -> error("Unexpected paste") }
-            assertTrue(error.contains("Organizer token") && !error.contains(token))
-        }
+        // Accept only the label copied by the matching WordPress action.
+        val obsolete = clipboard.replace("Registration token", "Roster token")
+        val advice = readConnection(obsolete, "Registration token") { _, _ -> error("Unexpected paste") }
+        assertTrue(advice.contains("Copy Events URL and Registration token") && !advice.contains(token))
+        val wrong = readConnection(clipboard, "Organizer token") { _, _ -> error("Unexpected paste") }
+        assertTrue(wrong.contains("Organizer token") && !wrong.contains(token))
         for (label in listOf("Registration token", "Organizer token")) {
             val message = readConnection("wrong clipboard", label) { _, _ -> error("Unexpected paste") }
             assertTrue(message.contains("clipboard"))

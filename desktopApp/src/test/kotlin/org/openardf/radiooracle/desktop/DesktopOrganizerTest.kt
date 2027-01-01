@@ -18,7 +18,7 @@ class DesktopOrganizerTest {
             val roster = DesktopWordPressClient(site, WordPressTestSite.token)
             val denial = assertThrows(WordPressFailure::class.java) { roster.organizer() }
             assertTrue(denial.denied)
-            assertTrue(paths.last().endsWith("/lab/organizer"))
+            assertTrue(paths.single().endsWith("/events"))
             assertTrue(roster.load().entries.isEmpty())
             val privateClient = DesktopWordPressClient(site, WordPressTestSite.organizerToken)
             assertThrows(WordPressFailure::class.java) { privateClient.organizer(setOf("other")) }
@@ -35,8 +35,8 @@ class DesktopOrganizerTest {
         org.junit.Assume.assumeTrue("Requires the isolated Gray Owl organizer lab", privatePath != null)
         val site = "http://127.0.0.1:8787"
         val token = Files.readString(Path.of(privatePath)).trim()
-        val rosterToken = Files.readString(Path.of(System.getProperty("radiooracle.wordpressLabToken"))).trim()
-        val ordinary = grayOwlRosterClient(rosterToken)
+        val registrationToken = Files.readString(Path.of(System.getProperty("radiooracle.wordpressLabToken"))).trim()
+        val ordinary = grayOwlRosterClient(registrationToken)
         assertTrue(assertThrows(WordPressFailure::class.java) { ordinary.organizer() }.denied)
         val roster = ordinary.load()
         assertEquals("Gray Owl registration lab", roster.event.name)
@@ -77,7 +77,7 @@ class DesktopOrganizerTest {
         val offline = DesktopOrganizerCache(path).open(token, setOf(roster.event.id))
         assertEquals(latest, offline)
         assertEquals(18, offline.search("Test Wagon").size)
-        assertThrows(WordPressFailure::class.java) { cache.open(rosterToken, emptySet()) }
+        assertThrows(WordPressFailure::class.java) { cache.open(registrationToken, emptySet()) }
         val encrypted = Files.readString(path)
         assertFalse(encrypted.contains(token) || encrypted.contains("example.invalid") || encrypted.contains("Test Wagon"))
         cache.purge()

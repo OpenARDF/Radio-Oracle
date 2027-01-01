@@ -69,18 +69,26 @@ data class RegistrationRoster(
     @SerialName("unobserved_fields") val unobserved: List<String>,
     val summary: RegistrationSummary,
     val entries: List<RegistrationEntry>,
-    // Older servers and indefinite member grants omit the deadline.
+    // Indefinite member grants omit the deadline.
     @SerialName("access_expires_at") val accessExpiresAt: Long? = null
 )
 
 object WordPressRegistrations {
     private val json = Json { ignoreUnknownKeys = true }
 
+    // Require a known token purpose before offering an event or remembering a
+    // credential. An omitted or unknown value cannot safely imply registration.
+    @Serializable
+    enum class TokenType {
+        @SerialName("registration") REGISTRATION,
+        @SerialName("organizer") ORGANIZER
+    }
+
     @Serializable
     data class Listing(
         @SerialName("api_version") val version: Int,
         val events: List<RegistrationEvent>,
-        @SerialName("access_level") val accessLevel: String? = null
+        @SerialName("access_level") val accessLevel: TokenType
     ) {
         // A linked race narrows the catalog. Neither a later response nor a link
         // can broaden an existing selection or invent an event for this account.
@@ -97,7 +105,6 @@ object WordPressRegistrations {
     // would make it impossible to pin one event safely across refreshes.
     fun catalog(text: String): Listing {
         val listing = json.decodeFromString<Listing>(text)
-        require(listing.accessLevel in setOf(null, "roster", "organizer"))
         require(listing.version == 1 && listing.events.isNotEmpty() && listing.events.all { it.valid() })
         require(listing.events.distinctBy { it.id }.size == listing.events.size)
         return listing

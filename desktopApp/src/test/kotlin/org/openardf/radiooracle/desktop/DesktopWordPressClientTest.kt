@@ -32,8 +32,16 @@ internal object WordPressTestSite {
             val private = path.endsWith("/organizer")
             // The store can omit a question entirely. A recorded zero must still display as zero.
             val details = if (extraMapsMissing) privateView.replace("\"extra_maps\":\"0\",", "") else privateView
-            val bytes = (when { path.endsWith("/events") -> events(); private -> details; else -> roster }).toByteArray()
             val bearer = exchange.requestHeaders.getFirst("Authorization")
+            // Match the real plugin. The catalog always identifies the presented token's purpose.
+            val bytes = when {
+                path.endsWith("/events") -> {
+                    val level = if (bearer == "Bearer $organizerToken") "organizer" else "registration"
+                    events().dropLast(1) + ""","access_level":"$level"}"""
+                }
+                private -> details
+                else -> roster
+            }.toByteArray()
             val valid = exchange.requestMethod == "GET" &&
                 ((bearer == "Bearer $organizerToken" && (!private || organizerAllowed())) ||
                     (!private && bearer == "Bearer $token"))
@@ -73,8 +81,7 @@ class DesktopWordPressClientTest {
     @Test
     fun registrationTokenInCheckInExplainsHowToPairBeforeShowingAnEventPicker() {
         // The grant type is known at discovery, even for a club-wide device.
-        val listing = WordPressTestSite.multiple.dropLast(1) + ""","access_level":"roster"}"""
-        WordPressTestSite.serve(events = { listing }) { site, paths ->
+        WordPressTestSite.serve(events = { WordPressTestSite.multiple }) { site, paths ->
             val error = assertThrows(WordPressFailure::class.java) { DesktopWordPressClient(site, token).organizer() }
             assertTrue(error.denied)
             assertTrue(error.choices.isEmpty())
@@ -96,8 +103,7 @@ class DesktopWordPressClientTest {
 
     @Test
     fun advertisedOrganizerSecretsNeverReachTheRememberRosterFlow() {
-        val catalog = """{"api_version":1,"access_level":"organizer","events":[{"id":"lab","name":"Private"}]}"""
-        WordPressTestSite.serve(events = { catalog }) { site, paths ->
+        WordPressTestSite.serve { site, paths ->
             val client = DesktopWordPressClient(site, WordPressTestSite.organizerToken)
             assertThrows(WordPressFailure::class.java) { client.test() }
             assertThrows(WordPressFailure::class.java) { client.load() }

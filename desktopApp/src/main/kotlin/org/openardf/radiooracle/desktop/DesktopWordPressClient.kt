@@ -8,6 +8,7 @@ import org.openardf.radiooracle.shared.event.RegistrationEvent
 import org.openardf.radiooracle.shared.event.RegistrationRoster
 import org.openardf.radiooracle.shared.event.OrganizerSnapshot
 import org.openardf.radiooracle.shared.event.WordPressRegistrations
+import org.openardf.radiooracle.shared.event.WordPressRegistrations.TokenType
 
 /** Only these messages may leave the transport. Parse exceptions can contain the whole response. */
 internal class WordPressFailure(
@@ -48,13 +49,12 @@ internal class DesktopWordPressClient(address: String, private val token: String
 
     private fun select(allowedEvents: Set<String>?): RegistrationEvent = guarded {
         val catalog = WordPressRegistrations.catalog(get(endpoint, organizer = allowedEvents != null))
-        // Only the check-in flow may accept a known organizer secret. Early v1
-        // servers omitted the level, so the private route still enforces permission.
-        if (allowedEvents == null && catalog.accessLevel == "organizer") {
+        // Only the registration flow can save a token to the desktop password manager.
+        if (allowedEvents == null && catalog.accessLevel != TokenType.REGISTRATION) {
             throw WordPressFailure("Use a ${RegistrationLabels.REGISTRATION} here. Use the Organizer token in Organizer Check-in.")
         }
         // Explain a swapped credential before offering events it cannot open privately.
-        if (allowedEvents != null && catalog.accessLevel == "roster") {
+        if (allowedEvents != null && catalog.accessLevel != TokenType.ORGANIZER) {
             throw WordPressFailure("Access denied. Pair an Organizer token in WordPress → Connect Radio-Oracle.", denied = true)
         }
         val id = pinnedEvent

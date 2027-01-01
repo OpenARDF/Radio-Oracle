@@ -30,7 +30,7 @@ Practice with the [standard Gray Owl import](gray-owl-director-trial.md#standard
 
 ## Authorize an Event Director
 
-In the WordPress registration plugin (evaluation build 0.3.1l), open
+In the WordPress registration plugin (evaluation build 0.3.1m), open
 **Radio-Oracle → Authorized Users** as the site administrator. Select an
 existing member and choose **Review access**. New members start with no
 access. Their regular WordPress roles stay unchanged.
@@ -95,9 +95,9 @@ Personal tokens from **Connect Radio-Oracle** follow the member's access dates.
 
 ## Connect
 
-Updating the plugin leaves saved tokens unchanged. Use Radio-Oracle
-1.0.60l or later for one-click pasting from plugin 0.3.1l. An older
-desktop build can still accept the two values in their separate fields.
+For the Gray Owl trial, use Radio-Oracle 1.0.60m with plugin 0.3.1m.
+Use a **Registration token** for competitor lists. Use a separate
+**Organizer token** only when you need **Organizer Check-in**.
 
 1. Open the Race File or a member of the series. Prepare controls and
    categories first so the Competitors menu is enabled. Save any series edits.

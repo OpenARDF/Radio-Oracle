@@ -1742,7 +1742,7 @@ and keep Ecwid credentials off race-day devices.
    registration API use the same event permissions. Members can check
    names and short event IDs before pairing. A member with no available
    event cannot pair. Each new token identifies the desktop menu to use.
-7. **[Plugin evaluation 0.3.1l](https://github.com/OpenARDF/Radio-Oracle-Registration/pull/7).**
+7. **[Plugin evaluation 0.3.1m](https://github.com/OpenARDF/Radio-Oracle-Registration/pull/7).**
    The first dashboard trial opened an unrelated event’s registrations
    before explaining how to build a competitor list. **Getting Started**
    now opens first. The second attempt showed that “No access” could
@@ -2075,6 +2075,10 @@ testing only. It is separate from the club's production store.
   Organizer tokens, including temporary access. **Allow private downloads**
   restores only still-valid authorizations. Keep the website administrator’s
   preview available and explain the limits of offline revocation.
+  The plugin identifies the token purpose in every event catalog. Use
+  `registration` for a **Registration token** and `organizer` for an
+  **Organizer token**. Reject missing or unknown purposes before offering
+  an event or saving a token. Use only the current labels for copy and paste.
   A **Registration token** must never grant private access. A series groups
   WordPress events and each event can include several races.
 - Retain the selected event by ID for imports and polling. Never fall back to

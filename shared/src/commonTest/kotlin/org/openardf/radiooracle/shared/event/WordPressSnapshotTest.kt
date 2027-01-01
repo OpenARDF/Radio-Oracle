@@ -5,7 +5,7 @@ import kotlin.test.*
 import org.openardf.radiooracle.shared.domain.RaceType
 
 class WordPressSnapshotTest {
-    private val listing = """{"api_version":1,"events":[{"id":"lab","name":"Test"}]}"""
+    private val listing = """{"api_version":1,"access_level":"registration","events":[{"id":"lab","name":"Test"}]}"""
 
     @Test
     fun catalogRequiresUniqueSafeIdsEvenWhenLabelsRepeat() {
@@ -19,7 +19,17 @@ class WordPressSnapshotTest {
         for (bad in listOf("lab", "../other", "")) {
             assertFails { WordPressRegistrations.catalog(many.replace("second", bad)) }
         }
-        assertFails { WordPressRegistrations.catalog(many.dropLast(1) + ""","access_level":"unknown"}""") }
+    }
+
+    @Test
+    fun catalogRequiresAnExplicitTokenPurpose() {
+        // Without a purpose the app cannot know whether the token is safe to remember.
+        val missing = """{"api_version":1,"events":[{"id":"lab","name":"Test"}]}"""
+        assertFails { WordPressRegistrations.catalog(missing) }
+        for (invalid in listOf("unknown", "roster", "")) {
+            assertFails { WordPressRegistrations.catalog(listing.replace("registration", invalid)) }
+        }
+        assertEquals("lab", WordPressRegistrations.event(listing.replace("registration", "organizer")).id)
     }
     // Deliberately reverse the familiar names and disciplines to catch guesses based on labels.
     private val line = """{"registration_id":"abc","revision":"1","order_ref":"family","quantity":1,

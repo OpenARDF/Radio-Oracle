@@ -48,10 +48,7 @@ internal fun containsCredential(value: String) =
 internal fun readConnection(text: String, label: String, accept: (String, String) -> Unit): String {
     val parts = text.trim().lines()
     val problem = "The clipboard does not contain a valid Events URL and $label. " + RegistrationLabels.steps(label)
-    // Accept a copy from an older WordPress plugin only for registration import.
-    // Never reinterpret an old registration credential as an Organizer token.
-    val legacy = label == RegistrationLabels.REGISTRATION && parts.first() == "Radio-Oracle · Roster token"
-    if (parts.size != 3 || (!legacy && parts.first() != "Radio-Oracle · $label")) return problem
+    if (parts.size != 3 || parts.first() != "Radio-Oracle · $label") return problem
     val (_, url, token) = parts
     if (containsCredential(url) || !url.endsWith("/radio-oracle/v1/events") ||
         runCatching { DesktopWordPressClient(url, token) }.isFailure) return problem
