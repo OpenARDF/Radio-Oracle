@@ -76,10 +76,10 @@ data class RegistrationRoster(
 object WordPressRegistrations {
     private val json = Json { ignoreUnknownKeys = true }
 
-    // Require a known token purpose before offering an event or remembering a
-    // credential. An omitted or unknown value cannot safely imply registration.
+    // Both levels allow registration import. The catalog reports the current
+    // permission on every request, independently of when the device was paired.
     @Serializable
-    enum class TokenType {
+    enum class AccessLevel {
         @SerialName("registration") REGISTRATION,
         @SerialName("organizer") ORGANIZER
     }
@@ -88,7 +88,7 @@ object WordPressRegistrations {
     data class Listing(
         @SerialName("api_version") val version: Int,
         val events: List<RegistrationEvent>,
-        @SerialName("access_level") val accessLevel: TokenType
+        @SerialName("access_level") val accessLevel: AccessLevel
     ) {
         // A linked race narrows the catalog. Neither a later response nor a link
         // can broaden an existing selection or invent an event for this account.

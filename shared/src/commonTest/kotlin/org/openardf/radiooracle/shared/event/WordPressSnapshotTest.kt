@@ -22,8 +22,8 @@ class WordPressSnapshotTest {
     }
 
     @Test
-    fun catalogRequiresAnExplicitTokenPurpose() {
-        // Without a purpose the app cannot know whether the token is safe to remember.
+    fun catalogRequiresAnExplicitPermission() {
+        // A missing permission must never grant access to private check-in data.
         val missing = """{"api_version":1,"events":[{"id":"lab","name":"Test"}]}"""
         assertFails { WordPressRegistrations.catalog(missing) }
         for (invalid in listOf("unknown", "roster", "")) {

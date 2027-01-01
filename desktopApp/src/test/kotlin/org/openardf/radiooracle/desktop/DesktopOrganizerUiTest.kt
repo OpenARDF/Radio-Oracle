@@ -2,6 +2,9 @@
 package org.openardf.radiooracle.desktop
 
 import androidx.compose.material.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
+import java.util.prefs.Preferences
+import java.util.UUID
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import java.nio.file.Files
@@ -17,25 +20,99 @@ class DesktopOrganizerUiTest {
     private val file get() = folder.root.toPath().resolve("check-in.enc")
     private val race = EventProjectFactory.createEmptyProject("race", "Test", "2026-12-12T10:00:00").raceData
 
+    // Use a unique test node and in-memory vault, even if the OS has a saved site.
+    private val prefs = Preferences.userRoot().node("test-" + UUID.randomUUID())
+    private val secrets = mutableMapOf<String, String>()
+    private val vault = object : RosterVault {
+        override fun read(account: String) = secrets.getValue(account)
+        override fun save(account: String, token: String) { secrets[account] = token }
+        override fun delete(account: String) { secrets.remove(account) }
+    }
+    private fun connection() = RegistrationAddress(WordPressConnections(prefs, vault))
+    private val book = connection()
+    @org.junit.After fun removeTestSite() = prefs.removeNode()
+
     private fun awaitText(value: String) {
         rule.waitUntil(10_000) { rule.onAllNodesWithText(value, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun oneSavedRegistrationTokenWorksForImportAndCheckInWithoutAnotherPaste() {
+        WordPressTestSite.serve { site, paths ->
+            val project = EventProjectFactory.createEmptyProject("race", "Test", "2026-12-12T10:00:00")
+            val target = DesktopSpreadsheetCompetitorImportTarget("race", "Test", null, project)
+            val work = DesktopWordPressImport(listOf(target), null)
+            val checkIn = mutableStateOf(false)
+            rule.setContent { MaterialTheme {
+                if (checkIn.value) DesktopOrganizerDialog(race, DesktopOrganizerCache(file), connection()) {}
+                else DesktopWordPressDialog(work, { _, _ -> fail() }, {}, addressBook = book)
+            } }
+            val fields = rule.onAllNodes(hasSetTextAction())
+            fields[0].performTextReplacement(site)
+            fields[1].performTextInput(WordPressTestSite.directorToken)
+            rule.onNode(isToggleable()).performScrollTo().performClick()
+            rule.onNodeWithText("Test connection").performClick()
+            awaitText("Success")
+            assertEquals(1, secrets.size)
+            assertTrue(paths.single().endsWith("/events"))
+            rule.runOnIdle { checkIn.value = true }
+            rule.onNodeWithTag("organizer-address").assertTextContains(site)
+            rule.onNodeWithTag("organizer-token").assertTextContains("")
+            rule.onNodeWithText("Registration token · Saved", substring = true).assertExists()
+            rule.onNodeWithText("Load check-in").assertIsEnabled().performClick()
+            awaitText("Test Runner")
+            rule.onNodeWithText("Save offline up to 24 hours").performClick()
+            awaitText("Offline copy expires")
+            rule.onNodeWithText("Lock").performClick()
+            rule.onNodeWithText("Lock hides the list", substring = true).assertExists()
+            val count = paths.size
+            rule.onNodeWithText("Open offline").assertIsEnabled().performClick()
+            awaitText("Test Runner")
+            assertEquals(count, paths.size)
+            rule.onNodeWithText("Lock").performClick()
+            rule.onNodeWithTag("organizer-address").performTextReplacement("https://other.invalid")
+            rule.onNodeWithText("Load check-in").assertIsNotEnabled()
+            rule.onNodeWithText("Open offline").assertIsNotEnabled()
+        }
+    }
+
+    @Test
+    fun pairingInCheckInSavesOnlyAfterApprovalAndAValidPrivateRead() {
+        WordPressTestSite.serve { site, _ ->
+            rule.setContent { MaterialTheme { DesktopOrganizerDialog(race, DesktopOrganizerCache(file), book) {} } }
+            rule.onNodeWithTag("organizer-address").performTextInput(site)
+            rule.onNodeWithTag("organizer-token").performTextInput(WordPressTestSite.token)
+            rule.onNode(isToggleable()).performScrollTo().performClick()
+            rule.onNodeWithText("Load check-in").performClick()
+            awaitText("Access denied")
+            assertTrue(secrets.isEmpty())
+            rule.onNodeWithTag("organizer-token").performTextReplacement(WordPressTestSite.directorToken)
+            rule.onNode(isToggleable()).assertIsOff().performScrollTo().performClick()
+            rule.onNodeWithText("Load check-in").performClick()
+            awaitText("Test Runner")
+            assertTrue(connection().settings.resolve(site, "") == WordPressTestSite.directorToken)
+            rule.onNodeWithText("Lock").performClick()
+            rule.onNodeWithText("Registration token · Saved", substring = true).assertExists()
+        }
     }
 
     @Test
     fun organizerChoosesAnEventBeforeRetrievingPrivateDetails() {
         // Until the operator chooses, only the catalog may leave the server.
         WordPressTestSite.serve(events = { WordPressTestSite.multiple }, extraMapsMissing = true) { site, paths ->
-            rule.setContent { MaterialTheme { DesktopOrganizerDialog(race, DesktopOrganizerCache(file)) {} } }
+            rule.setContent { MaterialTheme { DesktopOrganizerDialog(race, DesktopOrganizerCache(file), book) {} } }
             rule.onNodeWithText("Events URL").assertExists()
-            rule.onNodeWithText("Paste Events URL and Organizer token").assertExists()
-            rule.onNodeWithText("Copy Events URL and Organizer token", substring = true).assertExists()
-            rule.onNodeWithText("Organizer token").assertExists()
+            rule.onNodeWithText("Paste Events URL and Registration token").assertExists()
+            rule.onNodeWithText("Copy Events URL and Registration token", substring = true).assertExists()
+            rule.onNodeWithText("Registration token").assertExists()
+            rule.onNodeWithText("Organizer token", substring = true).assertDoesNotExist()
+            rule.onNodeWithText("same Registration token", substring = true).assertExists()
             rule.onNodeWithText("Private registrant information", substring = true).assertExists()
-            rule.onNodeWithTag("organizer-address").performTextReplacement(WordPressTestSite.organizerToken)
+            rule.onNodeWithTag("organizer-address").performTextReplacement(WordPressTestSite.directorToken)
             rule.onNodeWithTag("organizer-address").assertTextContains("")
-            rule.onNodeWithText("Use Paste Events URL and Organizer token", substring = true).assertExists()
+            rule.onNodeWithText("Use Paste Events URL and Registration token", substring = true).assertExists()
             rule.onNodeWithTag("organizer-address").performTextInput(site)
-            rule.onNodeWithTag("organizer-token").performTextInput(WordPressTestSite.organizerToken)
+            rule.onNodeWithTag("organizer-token").performTextInput(WordPressTestSite.directorToken)
             rule.onNodeWithText("Load check-in").performClick()
             awaitText("Choose WordPress event")
             rule.onNodeWithText("Failed").assertDoesNotExist()
@@ -57,9 +134,9 @@ class DesktopOrganizerUiTest {
     fun denialOnRefreshHidesTheOpenRecordAndRemovesTheOfflineCopy() {
         val allowed = java.util.concurrent.atomic.AtomicBoolean(true)
         WordPressTestSite.serve(allowed::get) { site, _ ->
-            rule.setContent { MaterialTheme { DesktopOrganizerDialog(race, DesktopOrganizerCache(file)) {} } }
+            rule.setContent { MaterialTheme { DesktopOrganizerDialog(race, DesktopOrganizerCache(file), book) {} } }
             rule.onNodeWithTag("organizer-address").performTextInput(site)
-            rule.onNodeWithTag("organizer-token").performTextInput(WordPressTestSite.organizerToken)
+            rule.onNodeWithTag("organizer-token").performTextInput(WordPressTestSite.directorToken)
             rule.onNodeWithText("Load check-in").performClick()
             awaitText("Test Runner")
             rule.onNodeWithText("0 extra maps", substring = true).assertExists()
@@ -72,8 +149,8 @@ class DesktopOrganizerUiTest {
             awaitText("Access denied")
             rule.onNodeWithText("Failed").assertIsDisplayed()
             rule.onNodeWithText("Success").assertDoesNotExist()
-            // The recovery action should name the specific token needed for this screen.
-            rule.onNodeWithText("Copy a current Organizer token", substring = true).assertIsDisplayed()
+            // Changing a permission does not require pairing a different token.
+            rule.onNodeWithText("Authorized Users", substring = true).assertIsDisplayed()
             rule.onNodeWithText("LAB-301", substring = true).assertDoesNotExist()
             rule.onNodeWithText("Test Runner").assertDoesNotExist()
             rule.onNodeWithTag("organizer-token").assertTextContains("")
@@ -84,7 +161,7 @@ class DesktopOrganizerUiTest {
     @Test
     fun organizerCanSearchInspectLockAndReopenOfflineWithoutAnotherNetworkRead() {
         WordPressTestSite.serve { site, paths ->
-            rule.setContent { MaterialTheme { DesktopOrganizerDialog(race, DesktopOrganizerCache(file)) {} } }
+            rule.setContent { MaterialTheme { DesktopOrganizerDialog(race, DesktopOrganizerCache(file), book) {} } }
             rule.onNodeWithTag("organizer-address").performTextInput(site)
             rule.onNodeWithTag("organizer-token").performTextInput(WordPressTestSite.token)
             rule.onNodeWithText("Load check-in").performClick()
@@ -92,7 +169,7 @@ class DesktopOrganizerUiTest {
             rule.onNodeWithText("Failed").assertIsDisplayed()
             rule.onNodeWithText("Test Runner").assertDoesNotExist()
             assertFalse(Files.exists(file))
-            rule.onNodeWithTag("organizer-token").performTextReplacement(WordPressTestSite.organizerToken)
+            rule.onNodeWithTag("organizer-token").performTextReplacement(WordPressTestSite.directorToken)
             rule.onNodeWithText("Failed").assertDoesNotExist()
             rule.onNodeWithText("Load check-in").performClick()
             awaitText("Test Runner")
@@ -116,7 +193,7 @@ class DesktopOrganizerUiTest {
             rule.onNodeWithTag("organizer-token").assertTextContains("")
             rule.onNodeWithText("Test Runner").assertDoesNotExist()
             val requests = paths.size
-            rule.onNodeWithTag("organizer-token").performTextInput(WordPressTestSite.organizerToken)
+            rule.onNodeWithTag("organizer-token").performTextInput(WordPressTestSite.directorToken)
             rule.onNodeWithText("Open offline").performClick()
             awaitText("Test Runner")
             assertEquals(requests, paths.size)

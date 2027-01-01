@@ -17,7 +17,7 @@ internal class WordPressConnections(private val prefs: Preferences, private val 
     fun resolve(url: String, entered: String): String = when {
         entered.isNotBlank() -> entered.trim()
         url.isNotEmpty() && url == address -> secure { vault.read(account(url)) }
-        else -> throw WordPressFailure("The ${RegistrationLabels.REGISTRATION} is missing. Select ${RegistrationLabels.paste(RegistrationLabels.REGISTRATION)} or enter the ${RegistrationLabels.REGISTRATION} for this site.")
+        else -> throw WordPressFailure("The ${RegistrationLabels.REGISTRATION} is missing. Select ${RegistrationLabels.PASTE} or enter the ${RegistrationLabels.REGISTRATION} for this site.")
     }
 
     fun remember(url: String, token: String) {

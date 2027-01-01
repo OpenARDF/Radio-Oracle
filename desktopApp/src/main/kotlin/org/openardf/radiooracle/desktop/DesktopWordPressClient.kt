@@ -8,7 +8,7 @@ import org.openardf.radiooracle.shared.event.RegistrationEvent
 import org.openardf.radiooracle.shared.event.RegistrationRoster
 import org.openardf.radiooracle.shared.event.OrganizerSnapshot
 import org.openardf.radiooracle.shared.event.WordPressRegistrations
-import org.openardf.radiooracle.shared.event.WordPressRegistrations.TokenType
+import org.openardf.radiooracle.shared.event.WordPressRegistrations.AccessLevel
 
 /** Only these messages may leave the transport. Parse exceptions can contain the whole response. */
 internal class WordPressFailure(
@@ -19,7 +19,12 @@ internal class WordPressFailure(
 internal class InvalidWordPressToken : IllegalArgumentException("Check the token you copied from WordPress.")
 internal val wordPressTokenPattern = Regex("[a-fA-F0-9]{64}")
 
-internal class DesktopWordPressClient(address: String, private val token: String, selection: String? = null) {
+private const val CHECK_IN_DENIED = "Access denied. Ask the website administrator to check Include private registrant information in Authorized Users and the Club privacy setting. Then select Load check-in."
+
+internal class DesktopWordPressClient(
+    address: String, private val token: String, selection: String? = null,
+    private val offline: DesktopOrganizerCache? = null
+) {
     private val endpoint: String
     private var pinnedEvent: String?
 
@@ -49,13 +54,14 @@ internal class DesktopWordPressClient(address: String, private val token: String
 
     private fun select(allowedEvents: Set<String>?): RegistrationEvent = guarded {
         val catalog = WordPressRegistrations.catalog(get(endpoint, organizer = allowedEvents != null))
-        // Only the registration flow can save a token to the desktop password manager.
-        if (allowedEvents == null && catalog.accessLevel != TokenType.REGISTRATION) {
-            throw WordPressFailure("Use a ${RegistrationLabels.REGISTRATION} here. Use the Organizer token in Organizer Check-in.")
-        }
-        // Explain a swapped credential before offering events it cannot open privately.
-        if (allowedEvents != null && catalog.accessLevel != TokenType.ORGANIZER) {
-            throw WordPressFailure("Access denied. Pair an Organizer token in WordPress → Connect Radio-Oracle.", denied = true)
+        // A normal refresh can discover revocation before the next check-in.
+        // Only inspect local metadata. Never request private details while polling.
+        offline?.restrict(token, if (catalog.accessLevel == AccessLevel.ORGANIZER)
+            catalog.events.mapTo(mutableSetOf()) { it.id } else emptySet())
+        // Private data is requested only from Organizer Check-in. Never make
+        // an Event Director pair again after a permission change.
+        if (allowedEvents != null && catalog.accessLevel != AccessLevel.ORGANIZER) {
+            throw WordPressFailure(CHECK_IN_DENIED, denied = true)
         }
         val id = pinnedEvent
         if (id != null && catalog.events.none { it.id == id }) {
@@ -108,7 +114,9 @@ internal class DesktopWordPressClient(address: String, private val token: String
             when (connection.responseCode) {
                 200 -> Unit
                 401, 403 -> {
-                    val label = if (organizer) RegistrationLabels.ORGANIZER else RegistrationLabels.REGISTRATION
+                    offline?.restrict(token, emptySet())
+                    if (organizer) throw WordPressFailure(CHECK_IN_DENIED, denied = true)
+                    val label = RegistrationLabels.REGISTRATION
                     throw WordPressFailure("Access denied. Copy a current $label from WordPress. " +
                         "If access is still denied, ask the site administrator to check your event access.", denied = true)
                 }

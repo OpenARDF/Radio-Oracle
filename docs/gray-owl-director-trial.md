@@ -52,21 +52,23 @@ Skip this section if the Event Director already has access to the prepared event
 - [ ] In Radio-Oracle, open a fresh working copy of **Gray Owl - Prepared.roseries**
   using **Setup → Race File → Load Race File...**. Select a race in the series.
   Under **Setup → Competitors**, expect **Competitors (0)**.
-- [ ] If this computer already has a valid personal **Registration token** saved
+- [ ] If this computer already has a valid personal **Registration token** saved with this build
   for the correct **Events URL**, skip pairing and pasting. A temporary
   assistant token from an earlier trial does not test member access.
 - [ ] Otherwise, sign in to WordPress as **gray-owl-director** in a separate
   browser window. Open [Connect Radio-Oracle](http://127.0.0.1:8787/wp-admin/admin.php?page=ror-connect).
   Verify Gray Owl under **Available events**. Keep or edit the proposed
-  **Device name**. Keep **Registration token** selected if you see **Token type**.
+  **Device name**.
   Select **Pair device**. Choose **Copy Events URL and Registration token**.
 - [ ] In Radio-Oracle open **Setup → Competitors → Retrieve registrations from
   WordPress...**. If the earlier assistant preview opens, choose **Stop and
   disconnect session** to return to the two fields. When pairing, select
   **Paste Events URL and Registration token** even if the earlier assistant token
-  is saved. Check the **Events URL**, clear the clipboard and leave saving
-  unchecked so the trial preserves any saved token. Never put a token in
-  feedback or screenshots.
+  is saved. Check the **Events URL** and clear the clipboard. On a trusted
+  test computer, select **Save the Registration token in this computer’s
+  password manager** to test check-in without a second paste. Leave it
+  unchecked if you need to preserve another saved token. Keep tokens
+  out of feedback and screenshots.
 
 ### 3. Event Director · retrieve and apply registrations
 
@@ -138,30 +140,31 @@ access can keep the pairing. The following checks are separate tests.
 ## Optional · Organizer Check-in
 
 - [ ] Confirm **Include private registrant information** is checked for the
-  test member and the club allows private downloads. Keep the **Registration
-  token** for the access denial check.
-- [ ] With **Imported** open, use **Setup → Competitors → Organizer Check-in...**.
-  Enter the **Events URL** and try the **Registration token**. Choose **Load check-in**
-  and verify access is denied. Pair a device in a second Event Director tab with
-  **Organizer token** selected. Use **Copy Events URL and Organizer token**
-  in WordPress. In Radio-Oracle, choose **Paste Events URL and Organizer token**
-  and **Load check-in**. Search
-  for `LAB301` and open Aster Owl.
+  test member and that the club allows private downloads.
+- [ ] With **Imported** open, choose **Setup → Competitors → Organizer Check-in...**.
+  Verify the **Events URL** and **Registration token · Saved**. Leave the
+  field empty. If you skipped saving, enter the same **Registration token**.
+  Choose **Load check-in**. Expect all 18 participants without another
+  pairing. Search for `LAB301` and open Aster Owl.
 - [ ] Choose **Save offline up to 24 hours**, then **Lock**. Skip this save
-  if it would replace an unrelated offline copy. Enter only the
-  **Organizer token**, choose **Open offline** and repeat the search. Select **Purge
-  offline copy → Confirm purge**, then lock. Offline access can outlast
-  online revocation until the next denial or the local deadline.
+  if it would replace an unrelated offline copy. Choose **Open offline**,
+  reusing the same Registration token, and repeat the search. Select
+  **Purge offline copy → Confirm purge**, then lock. Offline access can
+  outlast online revocation until the next denial or the local deadline.
+- [ ] Have the administrator clear **Include private registrant information**
+  for the test member and save. Confirm **Load check-in** is denied while
+  **Retrieve registrations** still works. Restore permission and reopen
+  check-in with the same Registration token.
 
 ## Optional · administrator and Event Director verify withdrawal
 
 - [ ] For the multi-event test, begin with access to several lab events.
   The administrator changes the assignment to **Selected events** with only
   Gray Owl checked. Reload **Connect Radio-Oracle** as the Event Director. Expect one
-  event. Check **Suspend access** and save. Test both devices online. Expect
+  event. Check **Suspend access** and save. Test import and check-in online. Expect
   denial. Resume and verify access returns.
 - [ ] Choose **Revoke access and all devices**. Look for red **Failed** and a
-  recovery instruction when trying each old token. Confirm both old tokens fail
+  recovery instruction when trying the revoked Registration token. Confirm both tasks fail
   online and the Event Director can no longer pair. If you saved the test connection,
   disconnect it in the app. Close private tabs, clear copied tokens and sign
   out of both accounts. Imported competitors remain available.
@@ -189,7 +192,7 @@ usual Event Director workflow, start with section 1.
   to select **Retrieve registrations**. Then select **Retrieve registrations**.
   Match all three races to their Race Files and continue with section 3.
 - [ ] Revoke the temporary **Registration token** after the trial. Use sections 1
-  and 2 for the separate member access exercise before testing **Organizer Check-in**.
+  and 2 for the separate member access exercise. Assistants cannot open **Organizer Check-in**.
 
 For troubleshooting, see the [operator guide](wordpress-registration.md).
 A private hosted trial must also verify HTTPS, separate sign-ins, authenticated

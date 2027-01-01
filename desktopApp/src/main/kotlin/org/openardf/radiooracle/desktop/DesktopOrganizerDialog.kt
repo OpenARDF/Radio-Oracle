@@ -13,8 +13,8 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.*
 import org.openardf.radiooracle.shared.event.*
 
-/** The organizer grant only lives in this modal. The existing roster connection,
- * background poller, import reports and Race File never receive the grant or details. */
+/** Only this dialog requests private answers. Sharing the saved Registration token
+ * with import must never put the private snapshot in the poller or a Race File. */
 private class OrganizerDesk(
     val links: OrganizerRaceLinks,
     private val cache: DesktopOrganizerCache,
@@ -32,6 +32,11 @@ private class OrganizerDesk(
     var query by mutableStateOf("")
     var address by mutableStateOf(addressBook.value)
     var token by mutableStateOf("")
+    var retain by mutableStateOf(false)
+    private var saved by mutableStateOf(addressBook.settings.address)
+    val canSave get() = saved.isEmpty() || saved == address.trim()
+    val useSaved get() = token.isBlank() && saved.isNotBlank() && saved == address.trim()
+    val hasToken get() = token.isNotBlank() || useSaved
     val choice = WordPressEventChoice()
 
     fun lock() {
@@ -39,6 +44,7 @@ private class OrganizerDesk(
         choice.reset()
         changes = null
         token = ""
+        retain = false
         query = ""
         view = null
         feedback = null
@@ -59,7 +65,7 @@ private class OrganizerDesk(
                 // Only say we retained a view after handling revocation and clearing private details.
                 feedback = failure.feedback(retained = view != null)
             } catch (_: InvalidWordPressToken) {
-                feedback = DesktopFeedback.Failed(RegistrationLabels.invalidToken(RegistrationLabels.ORGANIZER))
+                feedback = DesktopFeedback.Failed(RegistrationLabels.INVALID_TOKEN)
             } catch (_: IllegalArgumentException) {
                 feedback = DesktopFeedback.Failed(if (view == null) RegistrationLabels.INVALID_URL
                     else "Could not update the offline copy. Check your access dates and select Refresh.")
@@ -88,17 +94,29 @@ private class OrganizerDesk(
     }
 
     fun load(offlineOnly: Boolean) = request {
-        val grant = token.trim()
+        // Resolve only on the explicit Load or Open action, never into a visible
+        // field. A changed address cannot inherit the saved credential.
+        val site = address.trim()
+        val entered = token
+        val grant = withContext(Dispatchers.IO) { addressBook.settings.resolve(site, entered) }
         if (offlineOnly) {
             view = withContext(Dispatchers.IO) { cache.open(grant, links.events) }
         } else {
-            val client = DesktopWordPressClient(address, grant, choice.selected?.id)
+            val client = DesktopWordPressClient(site, grant, choice.selected?.id, cache)
             val session = DesktopOrganizerAccess(grant, cache) { client.organizer(links.events) }
-            view = withContext(Dispatchers.IO) { session.read() }
-            addressBook.value = address.trim()
+            // Save only after WordPress approved the selected event and the private read.
+            val save = retain && entered.isNotBlank()
+            view = withContext(Dispatchers.IO) {
+                val current = session.read()
+                if (save) addressBook.settings.remember(site, grant)
+                current
+            }
+            if (save) saved = site
+            addressBook.value = site
             access = session
         }
         token = ""
+        retain = false
         feedback = DesktopFeedback.Success(if (offlineOnly) "Offline copy opened." else "Check-in list loaded.",
             "Use Search registrations to find a participant.")
     }
@@ -116,7 +134,7 @@ private class OrganizerDesk(
         val snapshot = requireNotNull(view)
         val session = requireNotNull(access)
         until = withContext(Dispatchers.IO) { session.save(snapshot) }
-        feedback = DesktopFeedback.Success("Offline copy saved.", "Use Open offline with this Organizer token before the copy expires.")
+        feedback = DesktopFeedback.Success("Offline copy saved.", "Select Open offline after locking the list to use your saved copy.")
     }
 
     fun purge() = request {
@@ -147,7 +165,7 @@ internal fun DesktopOrganizerDialog(race: EventRaceData, cache: DesktopOrganizer
             if (desk.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             desk.until?.let { Text("Offline copy expires " + localTime(Instant.ofEpochMilli(it)), style = MaterialTheme.typography.caption) }
             if (current != null) {
-                current.accessExpiresAt?.let { Text("Organizer token · Expires " + localTime(Instant.ofEpochSecond(it))) }
+                current.accessExpiresAt?.let { Text("Registration token · Expires " + localTime(Instant.ofEpochSecond(it))) }
                 CheckInHeader(desk, current)
             }
         },
@@ -163,20 +181,27 @@ internal fun DesktopOrganizerDialog(race: EventRaceData, cache: DesktopOrganizer
 @Composable
 private fun OrganizerSignIn(desk: OrganizerDesk) {
     Text("Private registrant information helps you contact participants, identify vehicles and check extra map requests. It stays out of competitor lists and results.")
-    Text("Open Connect Radio-Oracle or Device access in WordPress. " + RegistrationLabels.steps(RegistrationLabels.ORGANIZER))
-    PasteConnection(RegistrationLabels.ORGANIZER, !desk.busy, { desk.feedback = it.asRegistrationFailure() }) { site, secret ->
+    if (desk.useSaved) {
+        Text(RegistrationLabels.SAVED)
+        Text("Lock hides the list. Anyone using your saved Registration token can reopen it. Lock your computer when you step away.")
+    } else {
+        Text("Use the same Registration token you use to retrieve registrations. To pair this computer, open Connect Radio-Oracle in WordPress. " + RegistrationLabels.STEPS)
+    }
+    PasteConnection(!desk.busy, { desk.feedback = it.asRegistrationFailure() }) { site, secret ->
         desk.choice.reset()
         desk.address = site
+        desk.retain = false
         desk.token = secret
     }
-    Text("The Events URL finds your events. You can enter both fields separately. A ${RegistrationLabels.REGISTRATION} cannot open Organizer Check-in.")
+    Text("The Events URL finds your events. You can enter both fields separately. WordPress checks your permission to view private registrant information each time you connect.")
     OutlinedTextField(desk.address, edit@{
         if (containsCredential(it)) {
-            desk.feedback = DesktopFeedback.Failed(RegistrationLabels.wrongField(RegistrationLabels.ORGANIZER))
+            desk.feedback = DesktopFeedback.Failed(RegistrationLabels.WRONG_FIELD)
             return@edit
         }
         if (desk.address.trim() != it.trim()) {
             desk.token = ""
+            desk.retain = false
             desk.choice.reset()
         }
         desk.address = it
@@ -185,10 +210,14 @@ private fun OrganizerSignIn(desk: OrganizerDesk) {
         singleLine = true, label = { Text(RegistrationLabels.URL) })
     OutlinedTextField(desk.token, { desk.choice.reset(); desk.token = it; desk.feedback = null },
         Modifier.fillMaxWidth().testTag("organizer-token"), enabled = !desk.busy, singleLine = true,
-        visualTransformation = PasswordVisualTransformation(), label = { Text(RegistrationLabels.ORGANIZER) })
+        visualTransformation = PasswordVisualTransformation(), label = { Text(RegistrationLabels.REGISTRATION) })
+    if (desk.token.isNotBlank()) {
+        if (desk.canSave) SaveRegistrationToken(desk.retain, !desk.busy) { desk.retain = it }
+        else Text("To save a different site, select Disconnect in Retrieve registrations from WordPress first.")
+    }
     // Only the online request opens a picker. Offline reads never contact WordPress.
     desk.choice.Picker(!desk.busy) { desk.load(offlineOnly = false) }
-    Text("Load check-in opens the selected event. The Organizer token stays in this session. To use Open offline, enter only the same Organizer token.")
+    Text("Load check-in opens the selected event. Open offline uses the Registration token that saved the copy.")
     Text("Offline access lasts up to 24 hours and ends sooner if your access expires.")
 }
 
@@ -209,9 +238,9 @@ private fun OrganizerActions(desk: OrganizerDesk) {
     }
     if (desk.view == null) {
         if (desk.until != null) {
-            OutlinedButton(onClick = { desk.load(true) }, enabled = enabled && desk.token.isNotBlank()) { Text("Open offline") }
+            OutlinedButton(onClick = { desk.load(true) }, enabled = enabled && desk.hasToken) { Text("Open offline") }
         }
-        Button(onClick = { desk.load(false) }, enabled = enabled && desk.token.isNotBlank() && desk.address.isNotBlank()) {
+        Button(onClick = { desk.load(false) }, enabled = enabled && desk.hasToken && desk.address.isNotBlank()) {
             Text("Load check-in")
         }
     } else {

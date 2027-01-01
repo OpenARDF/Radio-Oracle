@@ -1,28 +1,30 @@
 // MIT License - Copyright (c) 2026 OpenARDF contributors
 package org.openardf.radiooracle.desktop
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.Checkbox
 import androidx.compose.material.OutlinedButton
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
 
 // Use the same visible names when showing help, masking a saved value and
-// identifying the two different clipboard payloads issued by WordPress.
+// validating the single clipboard format issued by WordPress.
 internal object RegistrationLabels {
     const val URL = "Events URL"
     const val REGISTRATION = "Registration token"
-    const val ORGANIZER = "Organizer token"
+    const val SAVED = "$REGISTRATION · Saved. Leave the field empty to use it or paste a replacement."
     const val RETRIEVE = "Retrieve registrations from WordPress"
     const val DOWNLOAD = "Retrieve registrations"
     const val REVIEW = "Registrations requiring review"
 
     // Keep the button name identical in the instructions and in any recovery message.
-    fun paste(tokenName: String) = "Paste $URL and $tokenName"
-    fun steps(tokenName: String) =
-        "Select Copy $URL and $tokenName in WordPress, then select " + paste(tokenName) + " here."
-    fun wrongField(tokenName: String) = "The $URL field cannot contain a token. Use " + paste(tokenName) + " or enter only the $URL here."
-    fun invalidToken(tokenName: String) = "The $tokenName is incomplete or invalid. Copy the $tokenName again from WordPress."
+    const val PASTE = "Paste $URL and $REGISTRATION"
+    const val STEPS = "Select Copy $URL and $REGISTRATION in WordPress, then select $PASTE here."
+    const val WRONG_FIELD = "The $URL field cannot contain a token. Use $PASTE or enter only the $URL here."
+    const val INVALID_TOKEN = "The $REGISTRATION is incomplete or invalid. Copy the $REGISTRATION again from WordPress."
     const val INVALID_URL = "The Events URL is invalid. Copy the Events URL from WordPress. Use HTTPS outside the local lab."
 }
 
@@ -35,9 +37,11 @@ internal fun WordPressFailure.feedback(retained: Boolean = false): DesktopFeedba
 
 internal fun String.asRegistrationFailure() = takeIf { it.isNotBlank() }?.let { DesktopFeedback.Failed(it) }
 
-// The only state shared by check-in and retrieval is the last successful address.
-// A new address must never inherit a token or a decision to save it.
-internal class RegistrationAddress(var value: String = "")
+// Both tasks use the same site and password manager. Never put a secret in
+// Compose state for reuse or carry a save decision across sites.
+internal class RegistrationAddress(val settings: WordPressConnections = WordPressConnections.desktop()) {
+    var value: String = settings.address
+}
 
 // Keep accidentally pasted credentials out of the unmasked address field.
 internal fun containsCredential(value: String) =
@@ -45,10 +49,10 @@ internal fun containsCredential(value: String) =
 
 // Validate both fields before updating either. Building the client checks its normal
 // address restrictions without making a request. Never echo the clipboard in errors.
-internal fun readConnection(text: String, label: String, accept: (String, String) -> Unit): String {
+internal fun readConnection(text: String, accept: (String, String) -> Unit): String {
     val parts = text.trim().lines()
-    val problem = "The clipboard does not contain a valid Events URL and $label. " + RegistrationLabels.steps(label)
-    if (parts.size != 3 || parts.first() != "Radio-Oracle · $label") return problem
+    val problem = "The clipboard does not contain a valid Events URL and ${RegistrationLabels.REGISTRATION}. " + RegistrationLabels.STEPS
+    if (parts.size != 3 || parts.first() != "Radio-Oracle · ${RegistrationLabels.REGISTRATION}") return problem
     val (_, url, token) = parts
     if (containsCredential(url) || !url.endsWith("/radio-oracle/v1/events") ||
         runCatching { DesktopWordPressClient(url, token) }.isFailure) return problem
@@ -56,9 +60,19 @@ internal fun readConnection(text: String, label: String, accept: (String, String
     return ""
 }
 
+// Both windows make storage optional. A shared computer may have multiple operators.
+@Composable
+internal fun SaveRegistrationToken(checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked, change, enabled = enabled)
+        Text("Save the ${RegistrationLabels.REGISTRATION} in this computer’s password manager")
+    }
+    if (checked) Text("Save only on a trusted computer. Anyone using this saved token can access the same registrations and any private information you can view.")
+}
+
 @Composable
 internal fun PasteConnection(
-    label: String, enabled: Boolean, report: (String) -> Unit, accept: (String, String) -> Unit
+    enabled: Boolean, report: (String) -> Unit, accept: (String, String) -> Unit
 ) {
     // Access the system clipboard only in response to an explicit click. Manual entry
     // remains available on systems where the clipboard cannot be read.
@@ -66,7 +80,7 @@ internal fun PasteConnection(
         val text = runCatching {
             Toolkit.getDefaultToolkit().systemClipboard.getData(DataFlavor.stringFlavor) as? String
         }.getOrNull()
-        report(if (text == null) "Cannot read the clipboard. Enter the Events URL and $label separately."
-            else readConnection(text, label, accept))
-    }) { Text(RegistrationLabels.paste(label)) }
+        report(if (text == null) "Cannot read the clipboard. Enter the Events URL and ${RegistrationLabels.REGISTRATION} separately."
+            else readConnection(text, accept))
+    }) { Text(RegistrationLabels.PASTE) }
 }

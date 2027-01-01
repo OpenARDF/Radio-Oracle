@@ -45,9 +45,10 @@ internal fun DesktopWordPressDialog(
     onCancel: () -> Unit,
     monitor: DesktopWordPressMonitor = remember { DesktopWordPressMonitor() },
     addressBook: RegistrationAddress = remember { RegistrationAddress() },
+    offline: DesktopOrganizerCache? = null,
     onReview: (WordPressRaceMatches) -> Unit = { onCancel() }
 ) {
-    val settings = remember { WordPressConnections.desktop() }
+    val settings = addressBook.settings
     val choice = remember { WordPressEventChoice() }
     // Selecting from a multi-event catalog continues the original action.
     // Testing must never become a roster read or an automatic import.
@@ -73,7 +74,7 @@ internal fun DesktopWordPressDialog(
                 if (problem.denied) monitor.denied(problem.message ?: "Access denied.")
                 status = problem.feedback()
             } catch (_: InvalidWordPressToken) {
-                status = DesktopFeedback.Failed(RegistrationLabels.invalidToken(RegistrationLabels.REGISTRATION))
+                status = DesktopFeedback.Failed(RegistrationLabels.INVALID_TOKEN)
             } catch (_: IllegalArgumentException) {
                 status = DesktopFeedback.Failed(RegistrationLabels.INVALID_URL)
             } catch (_: Exception) {
@@ -91,7 +92,7 @@ internal fun DesktopWordPressDialog(
         val save = retain && entered.isNotBlank()
         val (event, roster, client) = withContext(Dispatchers.IO) {
             val secret = settings.resolve(address, entered)
-            val client = DesktopWordPressClient(address, secret, choice.selected?.id)
+            val client = DesktopWordPressClient(address, secret, choice.selected?.id, offline)
             val result = if (test) null else client.load()
             val event = result?.event ?: client.test()
             if (save) settings.remember(address, secret)
@@ -127,8 +128,8 @@ internal fun DesktopWordPressDialog(
             },
             text = {
                 Text("Download registrations and preview changes before adding competitors. Your Race Files stay unchanged until you select Apply.")
-                Text("Open Connect Radio-Oracle or Device access in WordPress. " + RegistrationLabels.steps(RegistrationLabels.REGISTRATION))
-                PasteConnection(RegistrationLabels.REGISTRATION, !busy, { status = it.asRegistrationFailure() }) { site, secret ->
+                Text("Open Connect Radio-Oracle or Device access in WordPress. " + RegistrationLabels.STEPS)
+                PasteConnection(!busy, { status = it.asRegistrationFailure() }) { site, secret ->
                     choice.reset()
                     url = site
                     token = secret
@@ -137,7 +138,7 @@ internal fun DesktopWordPressDialog(
                 Text("The Events URL tells Radio-Oracle where to find your events. You can also enter the two fields separately.")
                 OutlinedTextField(url, edit@{
                     if (containsCredential(it)) {
-                        status = DesktopFeedback.Failed(RegistrationLabels.wrongField(RegistrationLabels.REGISTRATION))
+                        status = DesktopFeedback.Failed(RegistrationLabels.WRONG_FIELD)
                         return@edit
                     }
                     // A pasted grant must not follow a changed destination, even before saving it.
@@ -153,12 +154,9 @@ internal fun DesktopWordPressDialog(
                 OutlinedTextField(token, { choice.reset(); token = it; status = null }, Modifier.fillMaxWidth(), enabled = !busy,
                     label = { Text(RegistrationLabels.REGISTRATION) },
                     visualTransformation = PasswordVisualTransformation(), singleLine = true)
-                if (saved.isNotEmpty() && saved == url.trim()) Text("${RegistrationLabels.REGISTRATION} · Saved. Leave the field empty to use it or paste a replacement.")
+                if (saved.isNotEmpty() && saved == url.trim()) Text(RegistrationLabels.SAVED)
                 choice.Picker(!busy) { connect(testing) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(retain, { retain = it }, enabled = !busy && (saved.isEmpty() || saved == url.trim()))
-                    Text("Save the ${RegistrationLabels.REGISTRATION} in this computer’s password manager")
-                }
+                SaveRegistrationToken(retain, !busy && (saved.isEmpty() || saved == url.trim())) { retain = it }
                 if (saved.isNotEmpty()) {
                     Text("Events URL · Saved · $saved")
                     TextButton(enabled = !busy, onClick = {
@@ -172,7 +170,7 @@ internal fun DesktopWordPressDialog(
                             token = ""
                             retain = false
                             status = DesktopFeedback.Success("Saved access removed from this computer.",
-                                "Select ${RegistrationLabels.paste(RegistrationLabels.REGISTRATION)} to reconnect.")
+                                "Select ${RegistrationLabels.PASTE} to reconnect.")
                         }
                     }) { Text("Disconnect") }
                 }

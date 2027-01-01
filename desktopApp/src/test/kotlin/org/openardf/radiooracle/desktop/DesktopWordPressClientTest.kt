@@ -9,7 +9,7 @@ import org.junit.Test
 /** The dialog and transport tests exercise exactly the same local v1 endpoints. */
 internal object WordPressTestSite {
     val token = "9".repeat(64)
-    val organizerToken = "8".repeat(64)
+    val directorToken = "8".repeat(64)
     private val privateView = """{"api_version":1,"event":{"id":"lab","name":"Test event"},"complete":true,
         "snapshot_id":"p","retrieved_at":"2026-12-12T10:15:00Z","record_count":1,
         "entries":[{"registration_id":"a","order_ref":"family","revision":"r1","name":"Test Runner",
@@ -33,17 +33,18 @@ internal object WordPressTestSite {
             // The store can omit a question entirely. A recorded zero must still display as zero.
             val details = if (extraMapsMissing) privateView.replace("\"extra_maps\":\"0\",", "") else privateView
             val bearer = exchange.requestHeaders.getFirst("Authorization")
-            // Match the real plugin. The catalog always identifies the presented token's purpose.
+            // Match the real plugin. The catalog reports the member's current permissions.
             val bytes = when {
                 path.endsWith("/events") -> {
-                    val level = if (bearer == "Bearer $organizerToken") "organizer" else "registration"
+                    val level = if (bearer == "Bearer $directorToken" && organizerAllowed()) "organizer" else "registration"
                     events().dropLast(1) + ""","access_level":"$level"}"""
                 }
                 private -> details
+                path.endsWith("/other/registrations") -> roster.replace("\"lab\"", "\"other\"")
                 else -> roster
             }.toByteArray()
             val valid = exchange.requestMethod == "GET" &&
-                ((bearer == "Bearer $organizerToken" && (!private || organizerAllowed())) ||
+                ((bearer == "Bearer $directorToken" && (!private || organizerAllowed())) ||
                     (!private && bearer == "Bearer $token"))
             exchange.sendResponseHeaders(if (valid) 200 else 403, bytes.size.toLong())
             exchange.responseBody.use { it.write(bytes) }
@@ -61,7 +62,9 @@ internal object WordPressTestSite {
 /** Replay the same acceptance suite with either a temporary token or a club director.
  * Select the unique fixture by name only in this isolated lab, then pin its real ID. */
 internal fun grayOwlRosterClient(token: String): DesktopWordPressClient {
-    val site = "http://127.0.0.1:8787"
+    val port = System.getProperty("radiooracle.wordpressLabPort", "8787").toInt()
+    require(port in 1..65535)
+    val site = "http://127.0.0.1:$port"
     val client = DesktopWordPressClient(site, token)
     return try {
         check(client.test().name == "Gray Owl registration lab")
@@ -79,13 +82,13 @@ class DesktopWordPressClientTest {
     private val token = WordPressTestSite.token
 
     @Test
-    fun registrationTokenInCheckInExplainsHowToPairBeforeShowingAnEventPicker() {
-        // The grant type is known at discovery, even for a club-wide device.
+    fun restrictedAccessExplainsWhoCanChangeItBeforeShowingAnEventPicker() {
+        // The current permission is known at discovery, even for a club-wide device.
         WordPressTestSite.serve(events = { WordPressTestSite.multiple }) { site, paths ->
             val error = assertThrows(WordPressFailure::class.java) { DesktopWordPressClient(site, token).organizer() }
             assertTrue(error.denied)
             assertTrue(error.choices.isEmpty())
-            assertTrue(error.message.orEmpty().contains("Connect Radio-Oracle"))
+            assertTrue(error.message.orEmpty().contains("Authorized Users"))
             assertTrue(paths.single().endsWith("/events"))
         }
     }
@@ -93,7 +96,7 @@ class DesktopWordPressClientTest {
     @Test
     fun linkedOrganizerAutomaticallySelectsTheOnlyMatchingEvent() {
         WordPressTestSite.serve(events = { WordPressTestSite.multiple }) { site, paths ->
-            val client = DesktopWordPressClient(site, WordPressTestSite.organizerToken)
+            val client = DesktopWordPressClient(site, WordPressTestSite.directorToken)
             assertEquals("lab", client.organizer(setOf("lab")).event.id)
             assertTrue(paths.last().endsWith("/lab/organizer"))
             assertThrows(WordPressFailure::class.java) { client.organizer(setOf("other")) }
@@ -102,12 +105,19 @@ class DesktopWordPressClientTest {
     }
 
     @Test
-    fun advertisedOrganizerSecretsNeverReachTheRememberRosterFlow() {
-        WordPressTestSite.serve { site, paths ->
-            val client = DesktopWordPressClient(site, WordPressTestSite.organizerToken)
-            assertThrows(WordPressFailure::class.java) { client.test() }
-            assertThrows(WordPressFailure::class.java) { client.load() }
-            assertFalse(paths.any { it.endsWith("/registrations") })
+    fun oneRegistrationTokenFollowsTheMembersCurrentPermission() {
+        val allowed = java.util.concurrent.atomic.AtomicBoolean(true)
+        WordPressTestSite.serve(allowed::get) { site, paths ->
+            val client = DesktopWordPressClient(site, WordPressTestSite.directorToken)
+            assertEquals("lab", client.test().id)
+            assertEquals("lab", client.load().event.id)
+            assertFalse(paths.any { it.endsWith("/organizer") })
+            assertEquals("lab", client.organizer().event.id)
+            allowed.set(false)
+            assertTrue(assertThrows(WordPressFailure::class.java) { client.organizer() }.denied)
+            assertEquals("lab", client.load().event.id)
+            assertEquals(1, paths.count { it.endsWith("/organizer") })
+            allowed.set(true)
             assertEquals("lab", client.organizer().event.id)
         }
     }

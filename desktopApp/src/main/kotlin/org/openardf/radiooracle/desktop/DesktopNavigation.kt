@@ -1468,7 +1468,7 @@ object DesktopNavigation {
         "setup.competitors.export-iof-entry-list" to
             "Use Export IOF EntryList XML to write schema-valid IOF EntryList registrations from current competitors.",
         "setup.competitors.organizer" to
-            "Search private WordPress contact, vehicle and map information with an Organizer token. Manage the encrypted offline copy here.",
+            "Search private WordPress contact, vehicle and map information with a Registration token. Manage the encrypted offline copy here.",
         "setup.competitors.delete-all" to
             "Use Delete All Competitors to remove every competitor while preserving downloaded readouts as unmatched records for review.",
         "setup.start-list" to

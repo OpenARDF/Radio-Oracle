@@ -252,8 +252,8 @@ make the decision.
   Include registration access in every Event Director assignment. Start
   **Include private registrant information** checked for new assignments
   unless **Club privacy** blocks downloads. Preserve existing restrictions.
-  Use **Registration token** only for the code that lets Radio-Oracle
-  retrieve registrations. The app builds the **competitor list** from them.
+  Use **Registration token** for the code that lets Radio-Oracle retrieve
+  registrations and, when allowed, open **Organizer Check-in**.
 - Check each section with someone unfamiliar with it. They should be able
   to predict the outcome of an action and resolve a warning from the text
   on the screen alone.
@@ -275,9 +275,8 @@ control. When users return, show what is already done and what remains.
   selected product. Ask only about gaps or conflicts that need a decision. After
   copying the Events URL and Registration token, direct the user to Radio-Oracle
   → Setup → Competitors → **Retrieve registrations from WordPress...** →
-  **Paste Events URL and Registration token**. For the Organizer token, direct
-  the user to Radio-Oracle → Setup → Competitors → **Organizer Check-in...**
-  → **Paste Events URL and Organizer token**.
+  **Paste Events URL and Registration token**. For **Organizer Check-in...**, reuse
+  that saved Registration token and select **Load check-in**.
 - **Radio-Oracle.** During Gray Owl, closing the preview left **Competitors
   (0)** beside **Registrations requiring review (32)**. Neither explained
   how to finish the import. On returning to Competitors with an unfinished
@@ -338,17 +337,17 @@ from saved results and explain the 19 additions and 13 remaining race entries
 without coaching. The desktop still requires initial race matches.
 
 Keep temporary assistant access, check-in and access withdrawal in separate
-tests. Check both the one-click copy and manual entry. Confirm that the same
-Events URL works for both types of access.
+tests. Verify both one-click copy and manual entry.
 
-- For competitor lists, use **Copy Events URL and Registration token** in WordPress
-  and **Paste Events URL and Registration token** in Radio-Oracle. For check-in,
-  use **Copy Events URL and Organizer token** and **Paste Events URL and Organizer token**.
-  Pasting fills both fields without connecting. A token from the other
-  window must be rejected.
+- Choose **Copy Events URL and Registration token** in WordPress and
+  **Paste Events URL and Registration token** in Radio-Oracle. Pasting
+  fills both fields without connecting. On a trusted computer, save once
+  and open **Organizer Check-in** without a second paste. Confirm that
+  ordinary imports omit private fields. Check that an assistant and a
+  restricted Event Director can import but cannot open check-in.
 - **Device access** shows the estimated expiration before issuing and the
-  actual expiration afterward. **Renew** replaces only that event's token of
-  the selected type. Test the effect on another computer using the old token.
+  actual expiration afterward. **Renew** replaces only that event’s
+  temporary Registration token. Test the effect on another computer using the old token.
   Personal devices follow the dates in **Authorized Users**. Configurable
   temporary durations remain a separate change.
 - Verify the page introductions, rule explanations, review counts and
@@ -371,14 +370,10 @@ name changes, update both products and their documentation together.
 | --- | --- |
 | **Events URL** | The address Radio-Oracle uses to find the WordPress events available to you. |
 | **Event Director** | The person responsible for running an event. |
-| **Registration token** | Lets Radio-Oracle retrieve registrations for competitor lists without private check-in information. |
-| **Organizer token** | The token that also lets Organizer Check-in display private registrant information. |
-| **Copy Events URL and Registration token** | Copy both values in WordPress for competitor retrieval. |
-| **Paste Events URL and Registration token** | Fill both fields in Retrieve registrations from WordPress. |
+| **Registration token** | The code that lets this computer retrieve registrations and open Organizer Check-in when authorized. |
+| **Copy Events URL and Registration token** | Copy both values together in WordPress. |
+| **Paste Events URL and Registration token** | Fill both fields in either window in Radio-Oracle. |
 | **Show Registration token** | Reveal the Registration token for manual copying. |
-| **Copy Events URL and Organizer token** | Copy both values in WordPress for check-in. |
-| **Paste Events URL and Organizer token** | Fill both fields in Organizer Check-in. |
-| **Show Organizer token** | Reveal the Organizer token for manual copying. |
 | **Test connection** | Check whether Radio-Oracle can reach WordPress and which events it can access. |
 | **Event ID** | The identifier WordPress assigns to an event. Radio-Oracle displays its first eight characters. |
 | **Resume import** | Continue an unfinished import using the registrations already downloaded for this event. |
@@ -410,7 +405,7 @@ short, meaningful name and display that name beside it.
   value between products, the labels at both ends must match.
 - On **Device access** and **Connect Radio-Oracle**, label the address
   **Events URL** and explain “Radio-Oracle uses this address to find your
-  events.” Label each secret **Registration token** or **Organizer token** even
+  events.” Label the code **Registration token** even
   while its value is hidden. Use those names in Radio-Oracle too.
 
 During the next Gray Owl trial, ask a first-time user to find the **Events
@@ -452,8 +447,8 @@ Use these introductions as starting points.
   Adding an event does not require reconnecting the store.
 - **Device access** — As the website administrator, you can give an assistant
   temporary, read-only access to one event without a WordPress account.
-  The assistant needs the **Events URL** and the token you issue. They enter
-  both in the desktop version of Radio-Oracle. Revoke the token when the
+  The assistant enters the **Events URL** and temporary **Registration token**
+  in the desktop app. Never share your personal Registration token. Revoke the token when the
   work is done. Members with access through **Authorized Users** can use
   **Connect Radio-Oracle**.
 - **Authorized Users** — Give a WordPress member access when they become
@@ -650,7 +645,7 @@ active, a single person is expanded or the selected race has fewer entrants.
 - Test with 80m selected and the search limited to Aster Owl in the
   [Gray Owl trial](gray-owl-director-trial.md). Verify all **18 participants
   across 17 orders** appear, including separate entries for Aster and Birch.
-  Verify that a Registration token cannot preview or print the report.
+  Verify that registration-only access cannot preview or print the report.
 
 ### Google Play production readiness
 
@@ -1742,7 +1737,7 @@ and keep Ecwid credentials off race-day devices.
    registration API use the same event permissions. Members can check
    names and short event IDs before pairing. A member with no available
    event cannot pair. Each new token identifies the desktop menu to use.
-7. **[Plugin evaluation 0.3.1m](https://github.com/OpenARDF/Radio-Oracle-Registration/pull/7).**
+7. **[Plugin evaluation 0.3.1n](https://github.com/OpenARDF/Radio-Oracle-Registration/pull/7).**
    The first dashboard trial opened an unrelated event’s registrations
    before explaining how to build a competitor list. **Getting Started**
    now opens first. The second attempt showed that “No access” could
@@ -1753,7 +1748,7 @@ and keep Ecwid credentials off race-day devices.
    or not they connect a computer. New Event Directors receive access to
    all mapped information for their assigned events by default. A website
    administrator can restrict one person or use **Club privacy → Block
-   private downloads** for everyone, including assistants. A store
+   private downloads** for everyone. A store
    administrator can omit questions in Ecwid to avoid collecting answers.
    The welcome distinguishes current features from
    [Online Event Management](#online-event-management).
@@ -1763,7 +1758,12 @@ and keep Ecwid credentials off race-day devices.
    Registration token and shows why a registration needs review. In Gray Owl, Pine Owl's pending payment and missing SI number
    count as one registration in WordPress. Radio-Oracle reviews race entries
    separately. The revised instructions explain who grants access, what each
-   person needs and which settings can cancel temporary tokens. Next, repeat
+   person needs and which settings can cancel temporary tokens.
+   **One Registration token per computer** now supports import and authorized
+   Organizer Check-in in desktop 1.0.60n. The Gray Owl replay used one pairing
+   for both tasks. A desktop test verified reuse through the password manager
+   and reopening the offline copy. Earlier evaluation pairings must be replaced
+   so previously shared computers cannot inherit private access. Next, repeat
    the [independent first-use test](gray-owl-director-trial.md#independent-first-use-test)
    from the WordPress dashboard. Record the first point of uncertainty,
    then check the Event Director’s first and repeat imports.
@@ -1778,30 +1778,26 @@ and keep Ecwid credentials off race-day devices.
      each page and tab its own introduction. On **Device access**, also
      explain “A token works like a temporary password. It lets Radio-Oracle
      read registrations without changing them.”
-     - **Registration token** — “Choose this to count registrations and build
-       competitor lists. Private registrant information stays out of the
-       download.”
-     - **Organizer token** — “Choose this for **Organizer Check-in**.
-       It also lets you see private registrant information, including
-       contact details and vehicle descriptions.”
-     - Use the matching [copy and paste buttons](#one-item-one-name) first.
-       For manual entry, paste the **Events URL** first. Then select **Show
-       Registration token** or **Show Organizer token** and paste the value into the
-       field with the same name. Explain that the token stays private and
-       can only be displayed before leaving the page.
-     - Before replacing or revoking a token, name the event and token type.
+     - Explain that **Device access** gives an assistant read-only access to
+       one event for building competitor lists. Private registrant information
+       stays out of the download. Never share a personal **Registration token**.
+     - Use the [copy and paste buttons](#one-item-one-name) first. For manual
+       entry, paste the **Events URL**, select **Show Registration token**
+       and paste the value into **Registration token**. WordPress can only
+       display it before leaving the page.
+     - Before replacing or revoking a temporary token, name the event.
        Explain that every device using that token will lose access on its
        next request. Existing competitor lists will stay in Radio-Oracle.
    - **Choose when a temporary token expires.** Under **Device access**,
      let the webmaster choose **30 days** (default), **60 days**, **90 days**,
      **180 days** or **a specific end date** when issuing a **Registration token**
-     or **Organizer token** for one event. For a championship with months of advance
+     for one event. For a championship with months of advance
      registration, the webmaster can choose the last day the team needs
      access. Show the exact expiration date, time and WordPress site time
      zone before issuing the token and while it is active. A chosen end
      date includes that entire local day.
-     - Keep existing tokens on their original schedules. Preserve separate
-       registration and check-in permissions and immediate revocation. Leave
+     - Keep existing tokens on their original schedules. Preserve the
+       restriction on private information and immediate revocation. Leave
        **Authorized Users** and its **No expiration** option unchanged.
      - Test every preset and a custom date. Verify that a 90-day **Registration token**
        still works after 30 days, excludes private registrant
@@ -1913,14 +1909,14 @@ add, then choose **Apply**.”
    missing entries without changing the store.
 3. **Desktop organizer check-in, verified in the Gray Owl lab.**
    [Organizer Check-in](wordpress-registration.md#organizer-check-in)
-   uses separate event access for searchable contact, vehicle, extra map
+   uses a separate read for searchable contact, vehicle, extra map
    and note fields. The live replay matched all 18 registrations on 17
-   orders to 32 race entries. A **Registration token** was denied. A simulated phone
+   orders to 32 race entries. Registration-only access was denied. A simulated phone
    correction refreshed from WordPress and survived encrypted offline
    reopening. The temporary copy and grants were removed.
    - **Phase 3.1 · Individual WordPress access, verified in the lab.** A
-     subscriber kept the same site role and paired devices with a **Registration token**
-     and an **Organizer token**. [Choosing Gray Owl](wordpress-registration.md#connect)
+     subscriber kept the same site role. That build required separate
+     pairings for import and check-in. [Choosing Gray Owl](wordpress-registration.md#connect)
      from three authorized events reproduced 18 participants and 32 race
      links. The lab verified narrower series access, denial, suspension,
      individual revocation and account removal. Refreshes remain pinned to
@@ -2010,14 +2006,14 @@ races. The last column shows the separate, fully reviewed series.
   the local SI assignment. After the operator restored a manually edited
   surname, all 32 entries matched the reference apart from locally assigned
   IDs. Another refresh proposed no changes or duplicates.
-- **Private registrant information.** A Registration token could not open Organizer
-  Check-in. Organizer access showed all 18 people. Vehicle lookup worked
+- **Private registrant information.** In the original trial, registration-only
+  access could not open Organizer Check-in. Authorized access showed all 18 people. Vehicle lookup worked
   online and after locking and reopening the encrypted offline copy. The
   operator deleted that copy and verified it could no longer be opened.
 - **Access changes.** Restricting access reduced three events to one.
-  Suspension blocked both tokens on the next request. The open private view
+  In the original trial, suspension blocked both tasks on the next request. The open private view
   remained visible until refresh, then cleared. Restoring access allowed the
-  same tokens to work again. Revocation blocked both and removed the pairing
+  same computer to connect again. Revocation blocked both tasks and removed the pairing
   menu. Saved competitors were still available after disconnecting and
   signing out.
 
@@ -2028,7 +2024,7 @@ races. The last column shows the separate, fully reviewed series.
    to explain the 13 remaining entries, review one and cancel, then approve
    a correction across named races. Explain store mappings in
    [plain English](#plain-english-throughout-both-products).
-2. Label which token each window needs. Show how to replace a lost token
+2. Explain how both windows reuse one Registration token. Show how to replace a lost token
    and retire the old one. Display the full expiration date, local time
    and time remaining. Add [printing for authorized organizers](#print-all-check-in-information).
 3. Have a webmaster and a new Event Director start without preassigned access
@@ -2071,16 +2067,14 @@ testing only. It is separate from the club's production store.
   date or no expiration. Temporary **Device access** tokens always expire.
 - Let each member pair and revoke personal devices. Recheck site membership,
   permissions, event scope, suspension and expiration on every read.
-  **Club privacy → Block private downloads** pauses private reads and new
-  Organizer tokens, including temporary access. **Allow private downloads**
-  restores only still-valid authorizations. Keep the website administrator’s
-  preview available and explain the limits of offline revocation.
-  The plugin identifies the token purpose in every event catalog. Use
-  `registration` for a **Registration token** and `organizer` for an
-  **Organizer token**. Reject missing or unknown purposes before offering
-  an event or saving a token. Use only the current labels for copy and paste.
-  A **Registration token** must never grant private access. A series groups
-  WordPress events and each event can include several races.
+  **Club privacy → Block private downloads** pauses check-in for all members.
+  **Allow private downloads** restores only still-valid authorizations. Keep
+  the website administrator’s preview available and explain offline limits.
+  Report current permissions in each catalog. Both `registration` and
+  `organizer` allow import. Only `organizer` also permits Organizer Check-in.
+  Reject a missing or unknown level before offering events or saving a token.
+  Temporary Device access is always limited to registrations for one event.
+  A series groups WordPress events and each event can include several races.
 - Retain the selected event by ID for imports and polling. Never fall back to
   another event when access changes. Limit offline organizer copies to the
   earlier of 24 hours and the known access deadline. Disconnected devices
@@ -2089,7 +2083,7 @@ testing only. It is separate from the club's production store.
   covers the whole store. Filter by authorized event before returning any
   counts or entries. Exclude unrelated purchases and waiver signatures.
   Check both the member’s permission and club policy before allowing
-  an Organizer token to retrieve private registrant information.
+  Organizer Check-in to retrieve private registrant information.
 - Support sites where [Wordfence disables WordPress application passwords](https://www.wordfence.com/help/firewall/brute-force/).
   Pair devices over HTTPS without changing site security settings. The
   administrator sets the date range. Event Directors can revoke their devices in
@@ -2104,19 +2098,19 @@ testing only. It is separate from the club's production store.
   make, model, extra maps and comments in the plugin. Preserve free text
   as entered and distinguish a missing map count from zero. Keep these
   fields in a separate event-scoped response keyed by registration ID.
-  Existing device tokens must not acquire organizer access on upgrade.
+  Keep private answers out of ordinary imports, including those by Event Directors.
 - Desktop shows private registrant information for one person at a time.
   Group by order before totaling extra maps. Confirm shared quantities and
   conflicting answers.
   Keep private access independent from registration polling. The optional local
-  copy requires the **Organizer token**, expires within 24 hours and supports
+  copy requires the same **Registration token**, expires within 24 hours and supports
   immediate purge. WordPress denial clears the matching copy. Offline
   revocation takes effect on the next online check or local expiration.
 - Keep logistics independent of race eligibility, scoring and results.
   Limit printing to the [organizer check-in report](#print-all-check-in-information).
   Exclude private registrant information from competitor lists, public results,
   other printouts, exports, transferable race archives, diagnostics and logs.
-  At event end, purge each device and revoke the **Organizer token** in WordPress.
+  At event end, purge each offline copy and revoke access that is no longer needed.
 
 #### Registration Mapping And Refresh
 
@@ -2212,7 +2206,7 @@ to every preview, permission and recovery step.
   once. Include registration access for events the Event Director creates or is assigned.
   Include private registrant information for new Event Directors by default.
   Respect club restrictions and existing individual choices. Keep the
-  **Registration token** and **Organizer token** read-only. Check the Event Director's permission
+  **Registration token** read-only. Check the Event Director's permission
   on every change to an event, its posts and its products. Block changes to
   unrelated items, deletion and access administration.
   Record who changed what and save linked IDs so a failed step can be

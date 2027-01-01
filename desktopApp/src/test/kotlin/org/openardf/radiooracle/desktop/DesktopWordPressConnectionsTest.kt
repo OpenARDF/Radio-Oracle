@@ -16,23 +16,21 @@ class DesktopWordPressConnectionsTest {
         val clipboard = "Radio-Oracle · Registration token\n$address\n$token"
         var pasted = false
         val accept: (String, String) -> Unit = { site, key -> pasted = site == address && key == token }
-        assertTrue(readConnection(clipboard, "Registration token", accept).isEmpty())
+        assertTrue(readConnection(clipboard, accept).isEmpty())
         assertTrue(pasted)
         // Accept only the label copied by the matching WordPress action.
         val obsolete = clipboard.replace("Registration token", "Roster token")
-        val advice = readConnection(obsolete, "Registration token") { _, _ -> error("Unexpected paste") }
+        val advice = readConnection(obsolete) { _, _ -> error("Unexpected paste") }
         assertTrue(advice.contains("Copy Events URL and Registration token") && !advice.contains(token))
-        val wrong = readConnection(clipboard, "Organizer token") { _, _ -> error("Unexpected paste") }
-        assertTrue(wrong.contains("Organizer token") && !wrong.contains(token))
-        for (label in listOf("Registration token", "Organizer token")) {
-            val message = readConnection("wrong clipboard", label) { _, _ -> error("Unexpected paste") }
-            assertTrue(message.contains("clipboard"))
-            assertTrue(message.contains("Copy Events URL and $label"))
-            assertTrue(message.contains("Paste Events URL and $label"))
-        }
+        val wrong = readConnection(clipboard.replace("Registration", "Organizer")) { _, _ -> error("Unexpected paste") }
+        assertTrue(wrong.contains("Registration token") && !wrong.contains(token))
+        val message = readConnection("wrong clipboard") { _, _ -> error("Unexpected paste") }
+        assertTrue(message.contains("clipboard"))
+        assertTrue(message.contains("Copy Events URL and Registration token"))
+        assertTrue(message.contains("Paste Events URL and Registration token"))
         for (invalid in listOf(clipboard.replace("Registration", "Organizer"), "$clipboard\nextra",
             clipboard.replace("https:", "http:"), clipboard.replace(address, "$address?$token"), token)) {
-            val error = readConnection(invalid, "Registration token") { _, _ -> error("Unexpected paste") }
+            val error = readConnection(invalid) { _, _ -> error("Unexpected paste") }
             assertTrue(error.isNotBlank() && !error.contains(token))
         }
     }

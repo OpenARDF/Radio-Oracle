@@ -1191,7 +1191,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
             runCatching { currentSeriesManifestPath() }.getOrNull()
                 ?: (projectSession.currentPath to projectFile?.raceData?.race?.id)
         }
-        val addressBook = remember { RegistrationAddress(WordPressConnections.desktop().address) }
+        val addressBook = remember { RegistrationAddress() }
         val wordPressMonitor = remember(reviewScope) { DesktopWordPressMonitor() }
         DisposableEffect(wordPressMonitor) { onDispose { wordPressMonitor.stop() } }
         DisposableEffect(wordPressMonitor, projectSession.currentPath, projectFile?.raceData?.race?.id) {
@@ -7154,7 +7154,7 @@ private fun FrameWindowScope.RadioOracleDesktopContent(
                 projectStatusText = "WordPress · $count added · $reviewed reviewed. " +
                     if (work.manifest == null) "Save the Race File to retain the import." else "Saved ${changed.size} Race Files."
                 recentImportReport = DesktopImportReport(title = title, lines = listOf(projectStatusText) + backups)
-            }, onCancel = { closeWordPressImport() }, monitor = wordPressMonitor, addressBook = addressBook,
+            }, onCancel = { closeWordPressImport() }, monitor = wordPressMonitor, addressBook = addressBook, offline = organizerCache,
                 onReview = { matches -> openWordPressImport(true, matches) })
         }
         competitorSpreadsheetImportDraft?.let { draft ->
