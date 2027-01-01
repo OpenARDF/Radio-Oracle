@@ -331,6 +331,10 @@ name changes, update both products and their documentation together.
 | **Show Organizer token** | Reveal the Organizer token for manual copying. |
 | **Test connection** | Check whether Radio-Oracle can reach WordPress and which events it can access. |
 | **Event ID** | The identifier WordPress assigns to an event. Radio-Oracle displays its first eight characters. |
+| **WordPress race** | The race offered to participants when they register. |
+| **Radio-Oracle race** | The race whose competitor list will receive those entries. |
+| **Check race matches** | The part of the import preview that shows where each race's entries will go. |
+| **Select matching race** | Choose the Radio-Oracle race when more than one match is possible. |
 | **Private registrant information** | Contact details, vehicles, extra maps and comments used at check-in. |
 
 For the next revision, follow the **Events URL** from WordPress through
@@ -422,6 +426,50 @@ count stays visible while scrolling. Check the following on each platform.
   Practice import. Switching races should show **4** for 80m, **4** for
   Sprint and **11** for Orienteering. Check that each race in the untouched
   Championship series shows **0**.
+
+### Check race matches
+
+In the Gray Owl trial, **Choose Race File** offered only one choice for
+each race. Radio-Oracle already filters by race type. In the next desktop
+revision, fill in clear matches automatically on the first download. Show
+**Check race matches** above the participant lists, with all three races
+together and the following explanation.
+
+> Check which competitor list will receive each race's entries. Radio-Oracle
+> has filled in the matches it could identify. Choose a race only where
+> asked. Nothing changes until you select **Apply**.
+
+| WordPress race | Race entries | Radio-Oracle race |
+| --- | ---: | --- |
+| Orienteering | 18 | Orienteering |
+| 80m | 7 | 80m |
+| Sprint | 7 | Sprint |
+
+- Keep valid links from earlier imports and the director's choices for
+  this download. Automatically match a race when exactly one compatible
+  race is available and no other WordPress race competes for it. Never
+  replace an existing link or assign two races to the same competitor list.
+- If several races fit, show **Select matching race** for that row only.
+  Suggest a unique name match among compatible races and let the director
+  confirm or correct it. For example, 80m and 2m can both be Classic.
+  Show the band and ask when the registration data cannot distinguish them.
+  A matching name alone cannot make an incompatible race eligible.
+- If no race fits, explain what is missing and how to open the right
+  series or correct the WordPress setup. Allow the director to leave a
+  race out. Keep its entries pending and show the unresolved race separately
+  from **Registrations requiring review**. One missing match should never
+  look like a problem with every registrant.
+- Use **Apply** to confirm all matches and import the proposed changes in
+  one step. **Cancel** leaves every competitor list unchanged. Championship
+  additions still require individual approval. Use the same names in the
+  app, operator guide and trial.
+
+Repeat the [Gray Owl trial](gray-owl-director-trial.md) with an empty
+Practice series. Without selecting a race manually, expect
+**Apply · 19 new · 0 reviewed** and **7 registrants · 13 race entries**
+still to review.
+Cancel and reopen to verify the matches and counts without adding anyone.
+Also test two Classic races, a missing race and a refresh with existing links.
 
 ### Registrations Requiring Review
 
@@ -1792,8 +1840,10 @@ add, then choose **Apply**.”
 
      The revised desktop build [separates retrieval from review](#separate-retrieval-from-review)
      and shows the outstanding race entry count on the review button.
-     Follow with clearer pairing and access recovery, organizer printing,
-     and the plugin's inherited mappings, validation and configurable rentals.
+     In the next revision, [fill in clear race matches automatically](#check-race-matches)
+     and ask the director only about exceptions. Follow with clearer device
+     pairing and access recovery, organizer printing, and the plugin's
+     inherited mappings, validation and configurable rentals.
      Repeat the trial on private staging before club use.
    - **Phase 3.3 · Traditional orienteering registrations.** Align the
      plugin and shared importer with the newer race editor and scoring
