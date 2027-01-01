@@ -249,9 +249,10 @@ make the decision.
   people can select. Keep the operator guides consistent with the screens.
 - Use **Private registrant information** in both products and their guides
   for information about entrants, such as phone numbers and vehicle details.
-  **Organizer** names the access level. Label that choice **Organizer
-  (includes private registrant information)** and explain that **Roster**
-  access excludes these fields.
+  Include registration access in every event director assignment. Use
+  **Include private registrant information** for the optional check-in
+  permission. Use **Roster token** only for the code that lets Radio-Oracle
+  retrieve registrations. The app builds the **competitor list** from them.
 - Check each section with someone unfamiliar with it. They should be able
   to predict the outcome of an action and resolve a warning from the text
   on the screen alone.
@@ -285,7 +286,7 @@ control. When users return, show what is already done and what remains.
   first unfinished step directly, without another download or a detour
   through individual registrations.
 - **Verify recovery.** Leave the preview before **Apply**, switch races
-  within the series and return. A first-time director should be able to
+  within the series and return. A first-time event director should be able to
   resume without coaching, see the [race matches](#check-race-matches)
   and tell what **Apply** will do. Discard canceled approvals. After
   **Apply**, show the actual outcome and remaining review count. If access
@@ -322,16 +323,16 @@ Radio-Oracle Registration **0.3.1e** and the revised desktop build name
 both items on every copy and paste button. The automated replay with 0.3.1d
 through the local plugin verified 17 orders, 18 participants and 32 race
 entries. The two access levels, offline check-in and cleanup also passed.
-The director confirmed that one paste populated both fields and **Test
+The event director confirmed that one paste populated both fields and **Test
 connection** selected Gray Owl. The original confirmation was easy to miss.
 The next evaluation adds explicit results and corrective instructions.
 
-**Priority · [Standard director import](gray-owl-director-trial.md#standard-director-import).**
-Use a fresh Practice series and an ordinary member with **Roster** access
+**Priority · [Standard event director import](gray-owl-director-trial.md#standard-event-director-import).**
+Use a fresh Practice series and a WordPress member with registration access
 to Gray Owl alone. Start in **Connect Radio-Oracle**, pair once and go
 straight to **Retrieve registrations**. Confirm that one event needs no
-choice, and that a director returning with a saved personal Roster token
-can start in Radio-Oracle. Check that the director can distinguish a preview
+choice, and that an event director returning with a saved personal Roster token
+can start in Radio-Oracle. Check that the event director can distinguish a preview
 from saved results and explain the 19 additions and 13 remaining race entries
 without coaching. The desktop still requires initial race matches.
 
@@ -350,7 +351,7 @@ Events URL works for both types of access.
   Personal devices follow the dates in **Authorized Users**. Configurable
   temporary durations remain a separate change.
 - Verify the page introductions, rule explanations, review counts and
-  matching labels with a first-time director before extending this wording
+  matching labels with a first-time event director before extending this wording
   review to unrelated desktop and Android workflows.
 
 #### One Item, One Name
@@ -428,10 +429,10 @@ Apply this rule to new pages too.
 
 Use these introductions as starting points.
 
-- **Getting Started** — Explain how the plugin helps directors build a
-  competitor list. Show the signed-in account and WordPress role prominently.
-  Explain when a website administrator needs personal access to retrieve
-  registrations in the app. Keep future plans separate from available tasks.
+- **Getting Started** — Explain how event directors build a competitor list.
+  Show **Signed in as Website Administrator** without the login name. Explain
+  when a website administrator also needs event director access. Keep future
+  plans separate from available tasks.
 - **Registrations** — Check who registered and which races they chose
   before importing competitors. Use **Refresh and compare** to see what
   changed. This preview is read-only. If a course is being interpreted
@@ -463,7 +464,7 @@ Use these introductions as starting points.
   administrator to check **Authorized Users**.
 
 During the next trial, ask a new administrator where they would correct a
-renamed course, give a volunteer temporary access or appoint a director.
+renamed course, give a volunteer temporary access or appoint an event director.
 Check that the introduction lets them predict who or what would change
 before they save anything.
 
@@ -501,17 +502,17 @@ together and the following explanation.
 | 80m | 7 | 80m |
 | Sprint | 7 | Sprint |
 
-- Keep valid links from earlier imports and the director's choices for
+- Keep valid links from earlier imports and the event director's choices for
   this download. Automatically match a race when exactly one compatible
   race is available and no other WordPress race competes for it. Never
   replace an existing link or assign two races to the same competitor list.
 - If several races fit, show **Select matching race** for that row only.
-  Suggest a unique name match among compatible races and let the director
+  Suggest a unique name match among compatible races and let the event director
   confirm or correct it. For example, 80m and 2m can both be Classic.
   Show the band and ask when the registration data cannot distinguish them.
   A matching name alone cannot make an incompatible race eligible.
 - If no race fits, explain what is missing and how to open the right
-  series or correct the WordPress setup. Allow the director to leave a
+  series or correct the WordPress setup. Allow the event director to leave a
   race out. Keep its entries pending and show the unresolved race separately
   from **Registrations requiring review**. One missing match should never
   look like a problem with every registrant.
@@ -534,11 +535,11 @@ to the desktop Competitors heading and the WordPress import window. After **Appl
 the remaining people and race entries. Use the following acceptance checks
 when repeating the trial.
 
-- Group entries by registrant and show the affected races. Let the director
+- Group entries by registrant and show the affected races. Let the event director
   filter by race or reason. Separate problems such as a missing SI number
   from routine Championship approvals. Keep unchanged imports out of the list.
 - Give each entry a **Review** button. Show what needs attention, what the
-  director can do and what will happen next. For a missing SI number, offer
+  event director can do and what will happen next. For a missing SI number, offer
   to enter and validate the number locally, add without a number where
   permitted, or **Leave for later**. Explain how to resolve any issue that
   blocks approval. Show a pending payment separately.
@@ -551,7 +552,7 @@ when repeating the trial.
   as separate decisions.
 - On approval, show **Ready to apply** and update the count immediately.
   Explain that **Apply** saves the approved changes to the Race Files.
-  If the director changes the field selection, return that entry to
+  If the event director changes the field selection, return that entry to
   **Awaiting approval** and explain why the count changed.
 - Reuse the shared import rules. Preview additions and corrections separately
   before **Apply**. **Cancel** leaves the roster unchanged. Keep deferred
@@ -570,13 +571,13 @@ when repeating the trial.
 
 #### Why this registration requires review
 
-In the Gray Owl trial, the director found both issues for Pine Owl but
+In the Gray Owl trial, the event director found both issues for Pine Owl but
 could not tell which details triggered the review. In the next revision,
-when the director selects **Review**, show the registrant and race above
+when the event director selects **Review**, show the registrant and race above
 a prominent **Why this registration requires review** heading. Keep routine
 details such as club and course separate. List each issue once, with a
 warning icon, a plain-English label and a specific next step. Explain
-what blocks approval and which decisions the director can make now.
+what blocks approval and which decisions the event director can make now.
 
 For **Pine Owl · Sprint**, show both reasons together.
 
@@ -587,7 +588,7 @@ For **Pine Owl · Sprint**, show both reasons together.
   Approving an entry in Radio-Oracle does not change the payment in WordPress.
 
 Repeat the [Gray Owl trial](gray-owl-director-trial.md) with **Sprint**
-selected and search for `payment`. Verify that a first-time director can
+selected and search for `payment`. Verify that a first-time event director can
 identify both issues and the next action for each without relying on color.
 After **Leave for later**, Pine Owl must remain visible and count as one
 pending Sprint entry. The competitor list and all 13 pending race entries
@@ -1735,31 +1736,33 @@ and keep Ecwid credentials off race-day devices.
    access to existing WordPress users under **Authorized Users**. Members
    can pair and revoke their own devices in **Connect Radio-Oracle**.
    The original 30-day single-event tokens remain available for volunteers.
-6. **[Director pairing](https://github.com/OpenARDF/Radio-Oracle-Registration/pull/6), evaluation build 0.3.1c.** The pairing screen and
+6. **[Event director pairing](https://github.com/OpenARDF/Radio-Oracle-Registration/pull/6), evaluation build 0.3.1c.** The pairing screen and
    registration API use the same event permissions. Members can check
    names and short event IDs before pairing. A member with no available
    event cannot pair. Each new token identifies the desktop menu to use.
-7. **[Plugin evaluation 0.3.1j](https://github.com/OpenARDF/Radio-Oracle-Registration/pull/7).**
+7. **[Plugin evaluation 0.3.1k](https://github.com/OpenARDF/Radio-Oracle-Registration/pull/7).**
    The first dashboard trial opened an unrelated event’s registrations
    before explaining how to build a competitor list. **Getting Started**
    now opens first. The second attempt showed that “No access” could
    sound like a website restriction. **Getting Started with Radio-Oracle**
-   now names the signed-in account and explains that only the person
-   retrieving registrations in the app needs that access. The welcome
-   distinguishes current features from [Online Event Management](#online-event-management).
+   now shows the website role without a confusing login name. The next
+   attempt exposed an unnecessary access choice. **Authorized Users**
+   now includes registrations for each assigned event director, whether
+   or not they connect a computer. Access to private registrant information
+   is a separate choice. The welcome distinguishes current features from
+   [Online Event Management](#online-event-management).
    Opening the page reads no orders. Event pages remember an explicit selection
    between event tabs and use a single event automatically. The plugin
    suggests an editable device name, explains how to reuse a saved
-   Roster token and shows why a registration
-   needs review. In Gray Owl, Pine Owl's pending payment and missing SI number
+   Roster token and shows why a registration needs review. In Gray Owl, Pine Owl's pending payment and missing SI number
    count as one registration in WordPress. Radio-Oracle reviews race entries
    separately. The revised instructions explain who grants access, what each
    person needs and which settings can cancel temporary tokens. Next, repeat
    the [independent first-use test](gray-owl-director-trial.md#independent-first-use-test)
    from the WordPress dashboard. Record the first point of uncertainty,
-   then check the director’s first and repeat imports.
+   then check the event director’s first and repeat imports.
 8. **Next plugin revision · Simplify event setup and device access.** Apply feedback from
-   the [Gray Owl director trial](gray-owl-director-trial.md).
+   the [Gray Owl event director trial](gray-owl-director-trial.md).
    - [Make routine decisions automatically and show how to continue](#make-routine-decisions-automatically-and-show-how-to-continue)
      across the plugin, including the switch to Radio-Oracle.
    - **[Give every item a visible name](#give-every-item-a-visible-name).**
@@ -1916,15 +1919,15 @@ add, then choose **Apply**.”
      links. The lab verified narrower series access, denial, suspension,
      individual revocation and account removal. Refreshes remain pinned to
      the chosen event.
-   - **Phase 3.2 · Guided [Gray Owl director trial](gray-owl-director-trial.md)
+   - **Phase 3.2 · Guided [Gray Owl event director trial](gray-owl-director-trial.md)
      completed locally.** One operator followed the checklist with separate
-     webmaster and Subscriber accounts. The director could build and update
+     webmaster and Subscriber accounts. The event director could build and update
      competitor lists without store credentials. See the [trial results and
-     remaining tests](#gray-owl-director-trial-results). Independent use and
+     remaining tests](#gray-owl-event-director-trial-results). Independent use and
      hosted operation still need verification.
    - **Phase 3.2.1 · Registration import usability, verified in the local
      development-store replay.** The plugin and its read-only feed stay
-     unchanged. A new director still needs to repeat the trial without coaching.
+     unchanged. A new event director still needs to repeat the trial without coaching.
      1. After applying an import, show additions and remaining entries
         by race. Link directly to [Registrations requiring review](#registrations-requiring-review)
         here and from Competitors. Group by person and explain how to fix
@@ -1943,7 +1946,7 @@ add, then choose **Apply**.”
      The revised desktop build [separates retrieval from review](#separate-retrieval-from-review)
      and shows the outstanding race entry count on the review button.
      In the next revision, [fill in clear race matches automatically](#check-race-matches),
-     let the director [resume an unfinished import](#make-routine-decisions-automatically-and-show-how-to-continue)
+     let the event director [resume an unfinished import](#make-routine-decisions-automatically-and-show-how-to-continue)
      and [explain each reason for review](#why-this-registration-requires-review).
      Follow with clearer device pairing and access recovery, organizer
      printing, and the plugin's inherited mappings, validation and
@@ -1967,7 +1970,9 @@ add, then choose **Apply**.”
    and upgrade packages and document how to run a race without network
    access before any production deployment.
 
-#### Gray Owl Director Trial Results
+<a id="gray-owl-director-trial-results"></a>
+
+#### Gray Owl Event Director Trial Results
 
 The guided trial used Radio-Oracle Desktop **1.0.60g**, Radio-Oracle
 Registration **0.3.1c**, WordPress **7.2** and Ecwid Shopping Cart **7.0.11**.
@@ -2012,7 +2017,7 @@ races. The last column shows the separate, fully reviewed series.
 
 **Before repeating the trial**
 
-1. Check whether a new director can use the [competitor count](#competitor-count-for-the-selected-race)
+1. Check whether a new event director can use the [competitor count](#competitor-count-for-the-selected-race)
    and [registrations requiring review](#registrations-requiring-review)
    to explain the 13 remaining entries, review one and cancel, then approve
    a correction across named races. Explain store mappings in
@@ -2020,7 +2025,7 @@ races. The last column shows the separate, fully reviewed series.
 2. Label which token each window needs. Show how to replace a lost token
    and retire the old one. Display the full expiration date, local time
    and time remaining. Add [printing for authorized organizers](#print-all-check-in-information).
-3. Have a webmaster and a new director start without preassigned access
+3. Have a webmaster and a new event director start without preassigned access
    and use the five sample series without coaching. Test token replacement,
    natural expiration and a computer disconnected from the network. Verify
    what stays available offline and what clears on reconnection. Record
@@ -2051,7 +2056,9 @@ testing only. It is separate from the club's production store.
 
 #### WordPress Plugin And Access
 
-- Grant no registration access by default. Use existing WordPress identities
+- A new WordPress account starts without registration access. When the
+  administrator assigns an event director, include registration access for
+  the approved events and dates. Use existing WordPress identities
   and plugin capabilities without changing a member's site role. Keep store
   configuration, access administration and participant access separate.
   For **Authorized Users**, offer a one-year default with an explicit end
@@ -2070,7 +2077,7 @@ testing only. It is separate from the club's production store.
   Keep event logistics behind separate, explicit organizer authorization.
 - Support sites where [Wordfence disables WordPress application passwords](https://www.wordfence.com/help/firewall/brute-force/).
   Pair devices over HTTPS without changing site security settings. The
-  administrator sets the date range. Directors can revoke their devices in
+  administrator sets the date range. Event directors can revoke their devices in
   WordPress and disconnect the saved **Roster token** in Radio-Oracle.
 - Save the **Events URL** and offer to keep the **Roster token** in
   the operating system's secure storage. Keep credentials out of Race Files,
@@ -2172,53 +2179,53 @@ Count race selections before applying payment or check-in rules.
 
 ### Online Event Management
 
-Let a director set up a race or series once in Radio-Oracle and manage it
+Let an event director set up a race or series once in Radio-Oracle and manage it
 through the club's WordPress plugin. After initial setup, a typical event
 should require no help from a website or store administrator. Keep today's
 manual setup and read-only registration import available independently.
 
-Complete the [independent and hosted Gray Owl tests](#gray-owl-director-trial-results)
+Complete the [independent and hosted Gray Owl tests](#gray-owl-event-director-trial-results)
 and the next plugin revision's mapping improvements first. Use these phases for
 event management, separate from the numbered registration import milestones.
 Apply the [plain-English guidance](#plain-english-throughout-both-products)
 to every preview, permission and recovery step.
 
-- **Phase A · Director access and club defaults.** A webmaster sets up the
+- **Phase A · Event director access and club defaults.** A webmaster sets up the
   club's templates, fees, policies, WordPress categories and time zone.
   Give a WordPress member, including a Subscriber, **Event Director**
-  permission once, with optional expiration. The director pairs each device
-  once. Allow roster import for events the director creates or is assigned.
+  permission once, with optional expiration. The event director pairs each device
+  once. Include registration access for events the event director creates or is assigned.
   Require separate approval for private registrant information. Keep the
-  **Roster token** and **Organizer token** read-only. Check the director's permission
+  **Roster token** and **Organizer token** read-only. Check the event director's permission
   on every change to an event, its posts and its products. Block changes to
   unrelated items, deletion and access administration.
   Record who changed what and save linked IDs so a failed step can be
   retried without creating duplicates or overwriting someone else's edits.
 - **Phase B · Draft the announcement.** Fill in a WordPress draft from the club
   template and the race or series name, date, venue, courses and registration
-  deadline. Let directors edit directions, instructions and other details
+  deadline. Let event directors edit directions, instructions and other details
   and preview the post in Radio-Oracle. Show where the registration link
   will go and keep the draft private until the link works.
-- **Phase C · Set up registration.** Let directors adjust fees, pass discounts,
+- **Phase C · Set up registration.** Let event directors adjust fees, pass discounts,
   course choices, rentals, questions and approved waiver options. Use those
   same choices to create a disabled [Ecwid product](https://docs.ecwid.com/api-reference/rest-api/products/create-product)
   and a matching plugin event with the product ID, registration window and
   field mappings. Also support linking an existing product assigned to the
-  director. Validate the mappings and preview the form and resulting race
+  event director. Validate the mappings and preview the form and resulting race
   entries before opening.
   Keep the existing order reader intact. Use a separate server-side Ecwid
   app with [catalog permissions](https://docs.ecwid.com/develop-apps/app-settings)
   (`read_catalog`, `create_catalog`, `update_catalog`) and no order writes.
   Block deletion in the plugin because `update_catalog` also permits it.
   Radio-Oracle talks only to the plugin and never receives the store key.
-- **Phase D · Publish and close on schedule.** On the director's confirmation,
+- **Phase D · Publish and close on schedule.** On the event director's confirmation,
   enable registration, verify the link opens the correct product and publish
   the announcement. At the deadline, disable that product and verify that
   checkout stops, including for items already in a cart. After the event,
   hide or archive the announcement separately. Preserve orders and results.
   Use a [server schedule](https://developer.wordpress.org/plugins/cron/hooking-wp-cron-into-the-system-task-scheduler/)
   in the club's time zone so neither a running laptop nor site visits are
-  required. Alert the director if a step fails and offer retry, manual
+  required. Alert the event director if a step fails and offer retry, manual
   closure and reopening.
 - **Phase E · Publish results.** Reuse Radio-Oracle's shared public results export
   and the IOF XML Results display where available. Preview standings, splits

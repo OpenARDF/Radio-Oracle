@@ -8,9 +8,9 @@ handles the store connection and translates the club's field names.
 
 If you also administer the website, open **Radio-Oracle → Getting Started**
 in the WordPress dashboard. Check which events the club has already set up
-and which account you’re using. You can [grant director access](#authorize-a-director)
-to another member without granting yourself access. Give your own account
-access only if you’ll use it to retrieve registrations in the app.
+and [give each event director access](#authorize-an-event-director) to their
+registrations, even if they plan to use Radio-Oracle later. Include your own
+account if you’re also an event director.
 
 For the first import on this computer, go to [Connect](#connect). If the
 club has already set up your event and authorized your WordPress account,
@@ -24,18 +24,21 @@ token field empty. Select **Retrieve registrations**, choose your event if
 asked, then [review and add](#review-and-add). You can skip **Test connection**,
 **Device access** and **Organizer Check-in** for a competitor import.
 
-Practice with the [standard Gray Owl import](gray-owl-director-trial.md#standard-director-import).
+Practice with the [standard Gray Owl import](gray-owl-director-trial.md#standard-event-director-import).
 
-## Authorize a director
+<a id="authorize-a-director"></a>
 
-In the WordPress registration plugin (evaluation build 0.3.1j), open
+## Authorize an event director
+
+In the WordPress registration plugin (evaluation build 0.3.1k), open
 **Radio-Oracle → Authorized Users** as the site administrator. Select an
 existing member and choose **Review access**. New members start with no
 access. Their regular WordPress roles stay unchanged.
 
-1. Choose **Roster** for registration counts and competitor imports.
-   Choose **Organizer (includes private registrant information)** for check-in.
-2. Select **All current and future events** for a club director, **Selected
+1. Registration access is included. Check **Include private registrant
+   information** only if the event director also needs private details for
+   check-in. Clearing this option and saving revokes their **Organizer tokens**.
+2. Select **All current and future events** for club-wide access, **Selected
    events** for specific assignments, or **Named series**. To create a
    series first, open **New series**, name it, check its events and save.
    Editing that group changes access for everyone assigned to it. Each
@@ -130,7 +133,7 @@ computers. Neither action deletes competitors already in a Race File.
   Resolve conflicting cards, group quantities and incomplete names before
   importing. Approve corrections to existing competitors separately at every level.
 
-The roster has no gender field. A named category supplies its configured
+WordPress registrations have no gender field. A named category supplies its configured
 setting. When a Practice registration omits the category and the race has
 just one category set to Open, Radio-Oracle uses it. Open requires no gender
 selection in Practice. The Race File still stores a gender, so the dialog
@@ -171,12 +174,12 @@ race count as one entry.
    An earlier import remains in place.
 
 Choose **Finish** to return to the race. The **Competitors** heading shows
-the roster size for the selected race on desktop and Android. On Android a
+the competitor count for the selected race on desktop and Android. On Android a
 filter that hides competitors shows both the visible and total counts.
 
 ## Refresh and review changes
 
-Reopen **Retrieve registrations from WordPress...** to fetch a new roster, or
+Reopen **Retrieve registrations from WordPress...** to retrieve the latest registrations, or
 use **Refresh now** in an open review. A saved registration ID identifies
 the same entrant in each race. Radio-Oracle recognizes previously linked
 Race Files even when a race no longer appears in WordPress. **Show unchanged**
@@ -193,7 +196,7 @@ and blocks changes until a successful refresh. Saved races work offline.
 | Keep race-day edit | The local value differs from the last reviewed source. Use the competitor editor if a correction is still needed. An assigned SI number or a readout also protects the card. |
 | Possible replacement | A line disappeared and another appeared on the same order. Confirm the person before linking the new line. A family order can have several candidates. Add separately only for a distinct entrant. |
 | Cancelled, refunded or other payment issue | Check with the organizer. Marking it reviewed records the revision and keeps the competitor. A refund can concern a different person on the order. |
-| Missing or no longer entered | Verify the registration and race mapping. Even a complete empty response leaves the roster intact. |
+| Missing or no longer entered | Verify the registration and race mapping. Even a complete empty response leaves the competitor list intact. |
 | Older import | Phase 1 links lack field and order comparisons. Verify the data, mark it reviewed and save to establish the reference for future refreshes. Until then, check differences manually. |
 
 **Awaiting approval** means the selected change will stay out of the batch
@@ -223,7 +226,7 @@ status line shows the last successful check and flags changes. Reopen the
 import to review them. A timer never applies changes.
 
 Choose **Automatic checks off** to stop the timer, or **Stop and disconnect session**
-to clear the in-memory roster and **Roster token**. Changing races stops automatic checks. Within the same
+to clear the downloaded registrations and **Roster token**. Changing races stops automatic checks. Within the same
 series you can still review the last download. Closing the app, switching
 series, losing access or reaching the known expiration clears that review. To remove a
 saved **Roster token** as well, use **Disconnect** on the connection screen.
@@ -268,7 +271,7 @@ entry is enough` is preserved. Searching does not change the event totals.
 
 Choose **Refresh** after a correction in the store. The summary shows new,
 updated and missing registrations since the last read. A failed or partial
-read keeps the previous view. Roster polling never downloads these private
+read keeps the previous view. Checking for new registrations never downloads these private
 details. They stay out of Race Files, series archives, scores, results,
 printouts, exports and diagnostics.
 
@@ -285,7 +288,7 @@ printouts, exports and diagnostics.
   an internet connection. Verify a known entry. Keep the **Organizer token**
   separate from the computer.
 - At event end choose **Purge offline copy → Confirm purge** on each
-  computer. Lock or close the view. Revoke organizer access separately
+  computer. Lock or close the view. Revoke access to private registrant information separately
   in **Connect Radio-Oracle** or have the administrator revoke the temporary
   **Organizer token** in **Device access**. Locking alone retains the saved copy.
 - A denial from WordPress clears the view and removes the matching local
@@ -301,7 +304,7 @@ authorized for all three test events. Save a **Roster token** in a private file
 outside the checkout. Run `just wordpress-lab /path/to/private-token-file`.
 Revoke the grant in WordPress and remove the temporary file afterward.
 The lab selects the unique Gray Owl fixture by name and pins its event ID.
-The interactive app lets the director make that choice.
+The interactive app lets the event director make that choice.
 
 For the private check as well, issue a separate **Organizer token** and run
 `just wordpress-organizer-lab /path/to/roster-file /path/to/organizer-file`.
@@ -313,7 +316,7 @@ store. The temporary encrypted copy is purged. For a manual check, search
 for `LAB301` and verify Aster Owl. Birch Owl shares that order.
 
 The test verifies two independent reads and uses a third live read to
-refresh a simulated earlier roster. It advances the polling timer in the
+refresh a simulated earlier set of registrations. It advances the polling timer in the
 test. No order changes are needed. It writes five `.roseries` files under
 `desktopApp/build/reports/wordpress-lab/`. Use copies for evaluation.
 

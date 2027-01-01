@@ -1,4 +1,4 @@
-# Gray Owl director trial
+# Gray Owl event director trial
 
 Practice the handoff from a club webmaster to an event director. Use only the
 private OpenARDF lab, the Ecwid development store and copies of the five
@@ -12,7 +12,7 @@ foot course. The exercise needs no checkout or edits to orders.
 ## Independent first-use test
 
 Begin at the [local WordPress dashboard](http://127.0.0.1:8787/wp-admin/).
-The goal is to let the designated director build a competitor list for
+The goal is to let the designated event director build a competitor list for
 Gray Owl alone. Use only the guidance inside WordPress and Radio-Oracle.
 Close this guide until the attempt ends. If you have to guess, record the
 page title, the wording and what you expected to happen.
@@ -20,16 +20,18 @@ page title, the wording and what you expected to happen.
 Afterward, use the checks below to verify the result. Keep the first
 unassisted attempt separate from any guided follow-up.
 
-## Standard director import
+<a id="standard-director-import"></a>
+
+## Standard event director import
 
 Use **Connect Radio-Oracle** for this exercise. The administrator prepares
-the event and grants access. The director pairs each computer once, then
+the event and grants access. The event director pairs each computer once, then
 retrieves registrations for the events they manage. Temporary assistant
 access, private check-in and testing a connection separately are optional.
 
 ### 1. Administrator · prepare the event and grant access
 
-Skip this section if the director already has access to the prepared event.
+Skip this section if the event director already has access to the prepared event.
 
 - [ ] In the [local WordPress dashboard](http://127.0.0.1:8787/wp-admin/),
   open **Radio-Oracle → Getting Started**. For a preview, select
@@ -39,12 +41,13 @@ Skip this section if the director already has access to the prepared event.
   **Store connection** and **Event setup** are already prepared for this lab.
 - [ ] Under [Authorized Users](http://127.0.0.1:8787/wp-admin/admin.php?page=ror-authorized-users)
   choose **gray-owl-director** under **Site member**, then **Review access**.
-  For the trial, use **Roster**, **Selected events** and **Gray Owl registration lab**
+  Leave **Include private registrant information** unchecked. Choose
+  **Selected events** and **Gray Owl registration lab**
   alone. Set **Through** to the last trial day, select **Save access** and
   check **Active**. Keep the Subscriber role. A club-wide grant can cover
   future events without a new assignment for every event.
 
-### 2. Director · connect this computer once
+### 2. Event director · connect this computer once
 
 - [ ] In Radio-Oracle, open a fresh working copy of **Gray Owl - Prepared.roseries**
   using **Setup → Race File → Load Race File...**. Select a race in the series.
@@ -55,8 +58,8 @@ Skip this section if the director already has access to the prepared event.
 - [ ] Otherwise, sign in to WordPress as **gray-owl-director** in a separate
   browser window. Open [Connect Radio-Oracle](http://127.0.0.1:8787/wp-admin/admin.php?page=ror-connect).
   Verify Gray Owl under **Available events**. Keep or edit the proposed
-  **Device name** and select **Pair device**. Roster access needs no token
-  choice. Choose **Copy Events URL and Roster token**.
+  **Device name** and select **Pair device**. The plugin automatically selects the
+  **Roster token**. Choose **Copy Events URL and Roster token**.
 - [ ] In Radio-Oracle open **Setup → Competitors → Retrieve registrations from
   WordPress...**. If the earlier assistant preview opens, choose **Stop and
   disconnect session** to return to the two fields. When pairing, select
@@ -65,7 +68,7 @@ Skip this section if the director already has access to the prepared event.
   unchecked so the trial preserves any saved token. Never put a token in
   feedback or screenshots.
 
-### 3. Director · retrieve and apply registrations
+### 3. Event director · retrieve and apply registrations
 
 - [ ] Select **Retrieve registrations**. With only Gray Owl assigned, the
   preview should open directly. With several events, choose Gray Owl when
@@ -92,7 +95,7 @@ Skip this section if the director already has access to the prepared event.
   entries for later. On returning to **Competitors**, check the saved totals.
 
 **End of the standard import.** When all planned lab tests are finished,
-remove only the test access you issued. A director using continuing club
+remove only the test access you issued. An event director using continuing club
 access can keep the pairing. The following checks are separate tests.
 
 ## Additional review and refresh tests
@@ -134,12 +137,12 @@ access can keep the pairing. The following checks are separate tests.
 
 ## Optional · Organizer Check-in
 
-- [ ] Only for this test, have the administrator authorize the test member
-  for **Organizer (includes private registrant information)**. Keep the
+- [ ] Only for this test, have the administrator check **Include private
+  registrant information** for the test member and select **Save access**. Keep the
   **Roster token** for the access denial check.
 - [ ] With **Imported** open, use **Setup → Competitors → Organizer Check-in...**.
   Enter the **Events URL** and try the **Roster token**. Choose **Load check-in**
-  and verify access is denied. Pair a device in a second director tab with
+  and verify access is denied. Pair a device in a second event director tab with
   **Organizer token** selected. Use **Copy Events URL and Organizer token**
   in WordPress. In Radio-Oracle, choose **Paste Events URL and Organizer token**
   and **Load check-in**. Search
@@ -150,16 +153,16 @@ access can keep the pairing. The following checks are separate tests.
   offline copy → Confirm purge**, then lock. Offline access can outlast
   online revocation until the next denial or the local deadline.
 
-## Optional · administrator and director verify withdrawal
+## Optional · administrator and event director verify withdrawal
 
 - [ ] For the multi-event test, begin with access to several lab events.
   The administrator changes the assignment to **Selected events** with only
-  Gray Owl checked. Reload **Connect Radio-Oracle** as director. Expect one
+  Gray Owl checked. Reload **Connect Radio-Oracle** as the event director. Expect one
   event. Check **Suspend access** and save. Test both devices online. Expect
   denial. Resume and verify access returns.
 - [ ] Choose **Revoke access and all devices**. Look for red **Failed** and a
   recovery instruction when trying each old token. Confirm both old tokens fail
-  online and the director can no longer pair. If you saved the test connection,
+  online and the event director can no longer pair. If you saved the test connection,
   disconnect it in the app. Close private tabs, clear copied tokens and sign
   out of both accounts. Imported competitors remain available.
 - [ ] Record which step needed help, the expected and actual counts, app
