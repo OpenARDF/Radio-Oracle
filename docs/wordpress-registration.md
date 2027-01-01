@@ -22,7 +22,7 @@ Practice with the [standard Gray Owl import](gray-owl-director-trial.md#standard
 
 ## Authorize a director
 
-In the WordPress registration plugin (evaluation build 0.3.1g), open
+In the WordPress registration plugin (evaluation build 0.3.1h), open
 **Radio-Oracle → Authorized Users** as the site administrator. Select an
 existing member and choose **Review access**. New members start with no
 access. Their regular WordPress roles stay unchanged.
@@ -44,14 +44,20 @@ access. Their regular WordPress roles stay unchanged.
 
 ## Give a volunteer temporary access
 
-**Device access** is optional. Use it for an assistant who needs temporary,
-read-only access to one event. A director with access through **Authorized Users**
-can go straight to **Connect Radio-Oracle**.
+As the website administrator, you can use **Device access** to give an
+assistant temporary, read-only access to one event without a WordPress
+account. The assistant needs the **Events URL** and the token you issue.
+Give them both privately to enter in the desktop version of Radio-Oracle.
+Members who already have access through **Authorized Users** can go
+straight to **Connect Radio-Oracle**.
 
 In **Radio-Oracle → Device access**, choose the event. **Issue 30-day Roster token**
 allows competitor retrieval. **Issue 30-day Organizer token** also allows
 access to private registrant information. Check the estimated expiration
 before issuing and the actual date, time and time zone afterward.
+
+Saving changes to that event in **Event setup** cancels both temporary
+tokens. Members keep the permissions you set in **Authorized Users**.
 
 **Renew** creates a different token valid for 30 days from renewal.
 Replace it on each computer using that token. The old token stops working

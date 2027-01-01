@@ -417,11 +417,14 @@ Repeat this check for every item the guides ask someone to identify.
 
 #### Explain Each WordPress Page
 
-In the next plugin revision, put a short explanation directly below the
+Put a short explanation directly below the
 heading of every page and tab, above the first control. Say why someone
 would come here, when to change a setting and what the change affects.
 If the page is for looking things up, say so and point to where a problem
-can be fixed. Apply this rule to new pages too.
+can be fixed. Name the person who makes each choice and explain what
+others must do afterward. When a setting is optional, say who can skip
+it and how they already have the access or information they need.
+Apply this rule to new pages too.
 
 Use these introductions as starting points.
 
@@ -440,11 +443,12 @@ Use these introductions as starting points.
   read registrations for all your events. Set this up once. Return here
   if the connection fails or Ecwid replaces the store access token.
   Adding an event does not require reconnecting the store.
-- **Device access** — This page is optional. Use it when an assistant needs
-  temporary, read-only access to registrations for one event. Directors with
-  access through **Authorized Users** can skip this page and use **Connect
-  Radio-Oracle**. Choose the event and the information the assistant needs.
-  Revoke the token when the work is done.
+- **Device access** — As the website administrator, you can give an assistant
+  temporary, read-only access to one event without a WordPress account.
+  The assistant needs the **Events URL** and the token you issue. They enter
+  both in the desktop version of Radio-Oracle. Revoke the token when the
+  work is done. Members with access through **Authorized Users** can use
+  **Connect Radio-Oracle**.
 - **Authorized Users** — Give a WordPress member access when they become
   an event director. Choose which events and details they can see and
   for how long. Update or revoke access when their duties change. Their
@@ -1731,13 +1735,15 @@ and keep Ecwid credentials off race-day devices.
    registration API use the same event permissions. Members can check
    names and short event IDs before pairing. A member with no available
    event cannot pair. Each new token identifies the desktop menu to use.
-7. **[Plugin evaluation 0.3.1g](https://github.com/OpenARDF/Radio-Oracle-Registration/pull/7).**
+7. **[Plugin evaluation 0.3.1h](https://github.com/OpenARDF/Radio-Oracle-Registration/pull/7).**
    The seven WordPress screens distinguish administrator setup, director
    pairing and optional access. The plugin suggests an editable device name,
    explains how to reuse a saved Roster token and shows why a registration
    needs review. In Gray Owl, Pine Owl's pending payment and missing SI number
    count as one registration in WordPress. Radio-Oracle reviews race entries
-   separately. Check the director's first and repeat imports in the next trial.
+   separately. The revised instructions explain who grants access, what each
+   person needs and which settings can cancel temporary tokens. Check the
+   director's first and repeat imports in the next trial.
 8. **Next plugin revision · Simplify event setup and device access.** Apply feedback from
    the [Gray Owl director trial](gray-owl-director-trial.md).
    - [Make routine decisions automatically and show how to continue](#make-routine-decisions-automatically-and-show-how-to-continue)
