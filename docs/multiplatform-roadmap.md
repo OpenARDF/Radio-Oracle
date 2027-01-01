@@ -256,6 +256,42 @@ make the decision.
   to predict the outcome of an action and resolve a warning from the text
   on the screen alone.
 
+#### Make routine decisions automatically and show how to continue
+
+Apply this rule throughout the desktop and Android apps and the WordPress
+plugin. Remove prompts the software can answer safely from the available
+information. Reuse valid selections.
+Ask only for missing information, genuine choices or required approvals.
+Explain exceptions where they occur and preserve deliberate user choices.
+
+Keep the task, event or race, current step and next action visible together.
+Distinguish a preview from a saved result. Explain why an action is disabled
+and how to proceed. When switching products, name the destination, page and
+control. When users return, show what is already done and what remains.
+
+- **WordPress.** Reuse valid store mappings and check them against the
+  selected product. Ask only about gaps or conflicts that need a decision. After
+  copying the Events URL and Roster token, direct the user to Radio-Oracle
+  → Setup → Competitors → **Retrieve registrations from WordPress...** →
+  **Paste Events URL and Roster token**. For the Organizer token, direct
+  the user to Radio-Oracle → Setup → Competitors → **Organizer Check-in...**
+  → **Paste Events URL and Organizer token**.
+- **Radio-Oracle.** During Gray Owl, closing the preview left **Competitors
+  (0)** beside **Registrations requiring review (32)**. Neither explained
+  how to finish the import. On returning to Competitors with an unfinished
+  import, show the event and progress, for example “Gray Owl registration
+  lab · 32 race entries downloaded · No competitors added yet.” Offer
+  **Resume import** there while the download remains available. Open the
+  first unfinished step directly, without another download or a detour
+  through individual registrations.
+- **Verify recovery.** Leave the preview before **Apply**, switch races
+  within the series and return. A first-time director should be able to
+  resume without coaching, see the [race matches](#check-race-matches)
+  and tell what **Apply** will do. Discard canceled approvals. After
+  **Apply**, show the actual outcome and remaining review count. If access
+  expires or the session ends, clear the download and explain how to
+  reconnect without exposing private information.
+
 #### Clear results and next steps in every workflow
 
 Use the OpenARDF feedback rules for every new or revised workflow across
@@ -331,6 +367,7 @@ name changes, update both products and their documentation together.
 | **Show Organizer token** | Reveal the Organizer token for manual copying. |
 | **Test connection** | Check whether Radio-Oracle can reach WordPress and which events it can access. |
 | **Event ID** | The identifier WordPress assigns to an event. Radio-Oracle displays its first eight characters. |
+| **Resume import** | Continue an unfinished import using the registrations already downloaded for this event. |
 | **WordPress race** | The race offered to participants when they register. |
 | **Radio-Oracle race** | The race whose competitor list will receive those entries. |
 | **Check race matches** | The part of the import preview that shows where each race's entries will go. |
@@ -1660,6 +1697,8 @@ and keep Ecwid credentials off race-day devices.
    event cannot pair. Each new token identifies the desktop menu to use.
 7. **Next plugin revision · Simplify event setup and device access.** Apply feedback from
    the [Gray Owl director trial](gray-owl-director-trial.md).
+   - [Make routine decisions automatically and show how to continue](#make-routine-decisions-automatically-and-show-how-to-continue)
+     across the plugin, including the switch to Radio-Oracle.
    - **[Give every item a visible name](#give-every-item-a-visible-name).**
      Check all five tabs, **Authorized Users** and **Connect Radio-Oracle**,
      including the information displayed after an action.
@@ -1841,9 +1880,10 @@ add, then choose **Apply**.”
      The revised desktop build [separates retrieval from review](#separate-retrieval-from-review)
      and shows the outstanding race entry count on the review button.
      In the next revision, [fill in clear race matches automatically](#check-race-matches)
-     and ask the director only about exceptions. Follow with clearer device
-     pairing and access recovery, organizer printing, and the plugin's
-     inherited mappings, validation and configurable rentals.
+     and let the director [resume an unfinished import](#make-routine-decisions-automatically-and-show-how-to-continue).
+     Follow with clearer device pairing and access recovery, organizer
+     printing, and the plugin's inherited mappings, validation and
+     configurable rentals.
      Repeat the trial on private staging before club use.
    - **Phase 3.3 · Traditional orienteering registrations.** Align the
      plugin and shared importer with the newer race editor and scoring
