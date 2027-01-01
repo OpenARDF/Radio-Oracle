@@ -6,6 +6,11 @@ handles the store connection and translates the club's field names.
 
 ## Event directors start here
 
+If you also administer the website, open **Radio-Oracle → Getting Started**
+in the WordPress dashboard. Check which events the club has already set up
+and whether your account has director access. You can [grant director access](#authorize-a-director)
+to your own account or to another member.
+
 For the first import on this computer, go to [Connect](#connect). If the
 club has already set up your event and authorized your WordPress account,
 **Connect Radio-Oracle** is the only WordPress page you need. Ask the
@@ -22,7 +27,7 @@ Practice with the [standard Gray Owl import](gray-owl-director-trial.md#standard
 
 ## Authorize a director
 
-In the WordPress registration plugin (evaluation build 0.3.1h), open
+In the WordPress registration plugin (evaluation build 0.3.1i), open
 **Radio-Oracle → Authorized Users** as the site administrator. Select an
 existing member and choose **Review access**. New members start with no
 access. Their regular WordPress roles stay unchanged.

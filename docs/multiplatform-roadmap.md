@@ -1735,21 +1735,28 @@ and keep Ecwid credentials off race-day devices.
    registration API use the same event permissions. Members can check
    names and short event IDs before pairing. A member with no available
    event cannot pair. Each new token identifies the desktop menu to use.
-7. **[Plugin evaluation 0.3.1h](https://github.com/OpenARDF/Radio-Oracle-Registration/pull/7).**
-   The seven WordPress screens distinguish administrator setup, director
-   pairing and optional access. The plugin suggests an editable device name,
-   explains how to reuse a saved Roster token and shows why a registration
+7. **[Plugin evaluation 0.3.1i](https://github.com/OpenARDF/Radio-Oracle-Registration/pull/7).**
+   The first dashboard trial opened an unrelated event’s registrations
+   before explaining how to build a competitor list. **Getting Started**
+   now opens first. It separates the club’s saved setup from the signed-in
+   account’s access, explains the roles and suggests a next step. Opening
+   the page reads no orders. Event pages remember an explicit selection
+   between event tabs and use a single event automatically. The plugin
+   suggests an editable device name, explains how to reuse a saved
+   Roster token and shows why a registration
    needs review. In Gray Owl, Pine Owl's pending payment and missing SI number
    count as one registration in WordPress. Radio-Oracle reviews race entries
    separately. The revised instructions explain who grants access, what each
-   person needs and which settings can cancel temporary tokens. Check the
-   director's first and repeat imports in the next trial.
+   person needs and which settings can cancel temporary tokens. Next, repeat
+   the [independent first-use test](gray-owl-director-trial.md#independent-first-use-test)
+   from the WordPress dashboard. Record the first point of uncertainty,
+   then check the director’s first and repeat imports.
 8. **Next plugin revision · Simplify event setup and device access.** Apply feedback from
    the [Gray Owl director trial](gray-owl-director-trial.md).
    - [Make routine decisions automatically and show how to continue](#make-routine-decisions-automatically-and-show-how-to-continue)
      across the plugin, including the switch to Radio-Oracle.
    - **[Give every item a visible name](#give-every-item-a-visible-name).**
-     Check all five tabs, **Authorized Users** and **Connect Radio-Oracle**,
+     Check **Getting Started**, all five settings tabs, **Authorized Users** and **Connect Radio-Oracle**,
      including the information displayed after an action.
    - **[Explain each WordPress page](#explain-each-wordpress-page).** Give
      each page and tab its own introduction. On **Device access**, also

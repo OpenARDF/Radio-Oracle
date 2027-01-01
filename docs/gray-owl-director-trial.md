@@ -9,6 +9,17 @@ controls and an Open category. Keep the originals for another run.
 entered both radio races and a foot course. The other 11 entered only a
 foot course. The exercise needs no checkout or edits to orders.
 
+## Independent first-use test
+
+Begin at the [local WordPress dashboard](http://127.0.0.1:8787/wp-admin/).
+The goal is to let the designated director build a competitor list for
+Gray Owl alone. Use only the guidance inside WordPress and Radio-Oracle.
+Close this guide until the attempt ends. If you have to guess, record the
+page title, the wording and what you expected to happen.
+
+Afterward, use the checks below to verify the result. Keep the first
+unassisted attempt separate from any guided follow-up.
+
 ## Standard director import
 
 Use **Connect Radio-Oracle** for this exercise. The administrator prepares
@@ -21,7 +32,8 @@ access, private check-in and testing a connection separately are optional.
 Skip this section if the director already has access to the prepared event.
 
 - [ ] In the [local WordPress dashboard](http://127.0.0.1:8787/wp-admin/),
-  open **Radio-Oracle → Registrations** and choose **Gray Owl registration lab**.
+  open **Radio-Oracle → Getting Started**. For a preview, select
+  **Registrations** and choose **Gray Owl registration lab**.
   Check 17 orders, 18 participants, 32 race entries and seven registrations
   requiring review. Pine Owl should have two explanations beside the name.
   **Store connection** and **Event setup** are already prepared for this lab.
