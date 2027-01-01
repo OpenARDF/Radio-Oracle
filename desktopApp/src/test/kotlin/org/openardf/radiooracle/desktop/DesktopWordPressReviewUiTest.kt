@@ -3,7 +3,9 @@ package org.openardf.radiooracle.desktop
 
 import androidx.compose.material.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import org.junit.Assert.*
@@ -136,8 +138,10 @@ class DesktopWordPressReviewUiTest {
         val session = mutableStateOf(work)
         var saved = project
         var cancelled = false
+        var attempts = 0
         rule.setContent { MaterialTheme {
             DesktopWordPressDialog(session.value, { source, approved ->
+                if (++attempts == 1) error("synthetic write failure")
                 saved = session.value.apply(source, approved) {}.values.single()
             }, { cancelled = true }, monitor, onReview = { matches ->
                 session.value = DesktopWordPressImport(listOf(work.targets.single().copy(projectFile = saved)),
@@ -147,7 +151,13 @@ class DesktopWordPressReviewUiTest {
         rule.onNodeWithText("Choose Race File").performScrollTo().performClick()
         rule.onNodeWithText("Radio · Classic 80m").performClick()
         rule.onNodeWithTag("wordpress-apply").performClick()
+        rule.onNodeWithText("Failed").assertIsDisplayed()
+        rule.onNodeWithText("Check the Race Files", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Success").assertDoesNotExist()
+        rule.onNodeWithText("synthetic write failure", substring = true).assertDoesNotExist()
+        rule.onNodeWithTag("wordpress-apply").performClick()
         rule.onNodeWithText("Registration import complete").assertIsDisplayed()
+        rule.onNodeWithText("Success").assertIsDisplayed()
         rule.onNodeWithText("1 registrant · 1 race entry", substring = true).assertExists()
         capture("receipt")
         rule.onNodeWithText("Finish").assertIsDisplayed()
@@ -239,19 +249,77 @@ class DesktopWordPressReviewUiTest {
         rule.onNodeWithText("Approve club removal for Day two").assertExists()
     }
 
+    private fun openConnection(site: String, token: String): DesktopWordPressMonitor {
+        val project = EventProjectFactory.createEmptyProject("target", "Radio", "2026-12-12T10:00:00")
+        val work = DesktopWordPressImport(listOf(DesktopSpreadsheetCompetitorImportTarget("target", "Radio", null, project)), null)
+        val monitor = DesktopWordPressMonitor()
+        rule.setContent { MaterialTheme { DesktopWordPressDialog(work, { _, _ -> error("No changes") }, {}, monitor) } }
+        val fields = rule.onAllNodes(hasSetTextAction())
+        fields[0].performTextReplacement(site)
+        fields[1].performTextInput(token)
+        return monitor
+    }
+
+    private fun checkResult(label: String, color: Color) {
+        rule.waitUntil(10_000) {
+            rule.onAllNodes(hasText("Test connection") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText(label).assertIsDisplayed()
+        // Sample the banner padding, independent of font size and glyph rendering.
+        val banner = rule.onNodeWithTag("wordpress-connection-result").assertIsDisplayed()
+        val pixels = banner.captureToImage().toPixelMap()
+        assertEquals(color, pixels[pixels.width / 2, 2])
+    }
+
+    @Test
+    fun singleEventTestExplainsHowToRecoverThenShowsTheNextAction() {
+        WordPressTestSite.serve { site, paths ->
+            val monitor = openConnection(site, "1".repeat(64))
+            val test = rule.onNodeWithText("Test connection")
+            val fields = rule.onAllNodes(hasSetTextAction())
+            test.performClick()
+            checkResult("Failed", DesktopPalette.Error)
+            rule.onNodeWithText("Access denied.", substring = true).assertIsDisplayed()
+            rule.onNodeWithText("Copy a current Roster token", substring = true).assertIsDisplayed()
+            rule.onNodeWithText("site administrator", substring = true).assertIsDisplayed()
+            capture("connection-denied")
+            fields[1].performTextReplacement(WordPressTestSite.token)
+            rule.onNodeWithText("Failed").assertDoesNotExist()
+            test.performClick()
+            checkResult("Success", Color(0xFF2E7D32))
+            rule.onNodeWithText("Connected to Test event").assertIsDisplayed()
+            rule.onNodeWithText("Select Retrieve registrations to review the entries.").assertIsDisplayed()
+            capture("connection-success")
+            fields[0].performTextReplacement("invalid")
+            rule.onNodeWithText("Success").assertDoesNotExist()
+            fields[1].performTextReplacement(WordPressTestSite.token)
+            test.performClick()
+            checkResult("Failed", DesktopPalette.Error)
+            rule.onNodeWithText("Copy the Events URL", substring = true).assertIsDisplayed()
+            assertTrue(paths.size == 2 && paths.all { it.endsWith("/events") })
+            assertNull(monitor.current)
+        }
+    }
+
+    @Test
+    fun incompleteRosterTokenGetsSpecificHelpBeforeSending() {
+        WordPressTestSite.serve { site, paths ->
+            openConnection(site, "123")
+            rule.onNodeWithText("Test connection").performClick()
+            checkResult("Failed", DesktopPalette.Error)
+            rule.onNodeWithText("Copy the Roster token", substring = true).assertIsDisplayed()
+            assertTrue(paths.isEmpty())
+        }
+    }
+
     // Exercise both actions through the same modal with the desired event listed last.
     private fun chooseEvent(action: String, check: (DesktopWordPressMonitor, List<String>) -> Unit) {
         WordPressTestSite.serve(events = { WordPressTestSite.multiple }) { site, paths ->
-            val project = EventProjectFactory.createEmptyProject("target", "Radio", "2026-12-12T10:00:00")
-            val work = DesktopWordPressImport(listOf(DesktopSpreadsheetCompetitorImportTarget("target", "Radio", null, project)), null)
-            val monitor = DesktopWordPressMonitor()
-            rule.setContent { MaterialTheme { DesktopWordPressDialog(work, { _, _ -> error("No changes") }, {}, monitor) } }
-            val fields = rule.onAllNodes(hasSetTextAction())
-            fields[0].performTextReplacement(site)
-            fields[1].performTextInput(WordPressTestSite.token)
+            val monitor = openConnection(site, WordPressTestSite.token)
             rule.onNodeWithText(action).performClick()
             rule.waitUntil(10_000) { rule.onAllNodesWithText("Choose WordPress event").fetchSemanticsNodes().isNotEmpty() }
             assertEquals(1, paths.size)
+            rule.onNodeWithTag("wordpress-connection-result").assertDoesNotExist()
             rule.onNodeWithText("Choose WordPress event").performScrollTo().performClick()
             rule.onNodeWithText("Test event", substring = true).performClick()
             check(monitor, paths)
@@ -263,8 +331,11 @@ class DesktopWordPressReviewUiTest {
         chooseEvent("Retrieve registrations") { monitor, paths ->
             // Choosing an event should finish the original request without a second click.
             rule.waitUntil(10_000) { monitor.current != null }
+            rule.onNodeWithText("Success").assertIsDisplayed()
+            rule.onNodeWithText("Match each race", substring = true).assertIsDisplayed()
             rule.onNodeWithText("Refresh now").performScrollTo().performClick()
             rule.waitUntil(10_000) { !monitor.busy && paths.size == 5 }
+            rule.onNodeWithText("Registrations refreshed.").assertIsDisplayed()
             assertEquals(2, paths.count { it.endsWith("/lab/registrations") })
         }
     }
@@ -273,6 +344,7 @@ class DesktopWordPressReviewUiTest {
     fun choosingWhileTestingChecksTheEventWithoutLoadingItsRoster() {
         chooseEvent("Test connection") { monitor, paths ->
             rule.waitUntil(10_000) { rule.onAllNodesWithText("Connected to Test event").fetchSemanticsNodes().isNotEmpty() }
+            checkResult("Success", Color(0xFF2E7D32))
             assertTrue(paths.all { it.endsWith("/events") })
             assertNull(monitor.current)
             rule.onNodeWithText("Retrieve registrations").performClick()
@@ -365,13 +437,7 @@ class DesktopWordPressReviewUiTest {
     @Test
     fun connectingRefreshingAndStoppingDoesNotLeaveAFalseConnectionMessage() {
         WordPressTestSite.serve { site, paths ->
-            val project = EventProjectFactory.createEmptyProject("target", "Radio", "2026-12-12T10:00:00")
-            val work = DesktopWordPressImport(listOf(DesktopSpreadsheetCompetitorImportTarget("target", "Radio", null, project)), null)
-            val monitor = DesktopWordPressMonitor()
-            rule.setContent { MaterialTheme { DesktopWordPressDialog(work, { _, _ -> error("No changes") }, {}, monitor) } }
-            val fields = rule.onAllNodes(hasSetTextAction())
-            fields[0].performTextReplacement(site)
-            fields[1].performTextInput(WordPressTestSite.token)
+            val monitor = openConnection(site, WordPressTestSite.token)
             rule.onNodeWithText("Retrieve registrations").performClick()
             rule.waitUntil(10_000) { monitor.current != null }
             rule.onNodeWithText("Refresh now").performScrollTo().performClick()

@@ -57,24 +57,27 @@ internal fun DesktopWordPressDialog(
     var url by remember { mutableStateOf(addressBook.value.ifEmpty { saved }) }
     var token by remember { mutableStateOf("") }
     var retain by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("") }
+    // Show a previous denial on return, but discard it as soon as the operator corrects either field.
+    var status by remember(monitor.failure) { mutableStateOf<DesktopFeedback?>(monitor.failure.asRegistrationFailure()) }
     var busy by remember { mutableStateOf(false) }
 
     fun runRequest(operation: suspend () -> Unit) {
         if (busy) return
         busy = true
-        status = "Connecting…"
+        status = DesktopFeedback.Hint("Connecting…")
         scope.launch {
             try {
                 operation()
             } catch (problem: WordPressFailure) {
                 if (problem.choices.isNotEmpty() || problem.denied) choice.reset(problem.choices)
                 if (problem.denied) monitor.denied(problem.message ?: "Access denied.")
-                status = problem.message.orEmpty()
+                status = problem.feedback()
+            } catch (_: InvalidWordPressToken) {
+                status = DesktopFeedback.Failed(RegistrationLabels.invalidToken(RegistrationLabels.ROSTER))
             } catch (_: IllegalArgumentException) {
-                status = "Check the Events URL and Roster token. Use HTTPS outside the local lab."
+                status = DesktopFeedback.Failed(RegistrationLabels.INVALID_URL)
             } catch (_: Exception) {
-                status = "Connection failed. Your competitor lists are unchanged."
+                status = DesktopFeedback.Failed("Radio-Oracle could not finish the request. Check the Events URL and Roster token, then try again. Your competitor lists are unchanged.")
             } finally {
                 busy = false
             }
@@ -101,7 +104,8 @@ internal fun DesktopWordPressDialog(
         }
         addressBook.value = address
         choice.selected = event
-        status = if (test) "Connected to ${event.name}" else ""
+        status = if (test) DesktopFeedback.Success("Connected to ${event.name}",
+            "Select ${RegistrationLabels.DOWNLOAD} to review the entries.") else null
         if (roster != null) {
             token = ""
             choice.reset()
@@ -117,11 +121,14 @@ internal fun DesktopWordPressDialog(
     } else if (current == null) {
         DesktopAlertDialog(
             onDismissRequest = { if (!busy) onCancel() },
-            title = { Text(RegistrationLabels.RETRIEVE) },
+            title = {
+                Text(RegistrationLabels.RETRIEVE)
+                DesktopActionFeedback(status, Modifier.testTag("wordpress-connection-result"))
+            },
             text = {
                 Text("Download registrations and preview changes before adding competitors. Your Race Files stay unchanged until you select Apply.")
                 Text("Open Connect Radio-Oracle or Device access in WordPress. " + RegistrationLabels.steps(RegistrationLabels.ROSTER))
-                PasteConnection(RegistrationLabels.ROSTER, !busy, { status = it }) { site, secret ->
+                PasteConnection(RegistrationLabels.ROSTER, !busy, { status = it.asRegistrationFailure() }) { site, secret ->
                     choice.reset()
                     url = site
                     token = secret
@@ -130,7 +137,7 @@ internal fun DesktopWordPressDialog(
                 Text("The Events URL tells Radio-Oracle where to find your events. You can also enter the two fields separately.")
                 OutlinedTextField(url, edit@{
                     if (containsCredential(it)) {
-                        status = RegistrationLabels.wrongField(RegistrationLabels.ROSTER)
+                        status = DesktopFeedback.Failed(RegistrationLabels.wrongField(RegistrationLabels.ROSTER))
                         return@edit
                     }
                     // A pasted grant must not follow a changed destination, even before saving it.
@@ -140,14 +147,13 @@ internal fun DesktopWordPressDialog(
                         retain = false
                     }
                     url = it
-                    status = ""
+                    status = null
                 }, Modifier.fillMaxWidth(), enabled = !busy,
                     label = { Text(RegistrationLabels.URL) }, singleLine = true)
-                OutlinedTextField(token, { choice.reset(); token = it; status = "" }, Modifier.fillMaxWidth(), enabled = !busy,
+                OutlinedTextField(token, { choice.reset(); token = it; status = null }, Modifier.fillMaxWidth(), enabled = !busy,
                     label = { Text(RegistrationLabels.ROSTER) },
                     visualTransformation = PasswordVisualTransformation(), singleLine = true)
                 if (saved.isNotEmpty() && saved == url.trim()) Text("Roster token · Saved. Leave the field empty to use it or paste a replacement.")
-                if (monitor.failure.isNotEmpty() && status.isBlank()) Text(monitor.failure, color = MaterialTheme.colors.error)
                 choice.Picker(!busy) { connect(testing) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(retain, { retain = it }, enabled = !busy && (saved.isEmpty() || saved == url.trim()))
@@ -165,17 +171,17 @@ internal fun DesktopWordPressDialog(
                             url = ""
                             token = ""
                             retain = false
-                            status = "Disconnected. Saved access removed from this computer."
+                            status = DesktopFeedback.Success("Saved access removed from this computer.",
+                                "Select ${RegistrationLabels.paste(RegistrationLabels.ROSTER)} to reconnect.")
                         }
                     }) { Text("Disconnect") }
                 }
                 Text("Test connection checks which events you can open. Retrieve registrations downloads the selected event for review.")
-                if (status.isNotBlank()) Text(status)
             },
             dismissButton = { TextButton(onClick = onCancel, enabled = !busy) { Text("Cancel") } },
             confirmButton = {
                 OutlinedButton(onClick = { connect(true) }, enabled = !busy) { Text("Test connection") }
-                Button(onClick = { connect(false) }, enabled = !busy) { Text("Retrieve registrations") }
+                Button(onClick = { connect(false) }, enabled = !busy) { Text(RegistrationLabels.DOWNLOAD) }
             }
         )
     } else {
@@ -225,7 +231,8 @@ internal fun WordPressReviewPanel(
     SideEffect {
         monitor?.record(roster, WordPressRaceMatches(roster.event.id, roster.snapshotId, selectedFiles), queue.tasks.size)
     }
-    var problem by remember { mutableStateOf("") }
+    // Retire an earlier write failure when the operator changes the proposed import.
+    var problem by remember(selectedFiles, approvals, monitor?.busy) { mutableStateOf("") }
     val additions = approvals.values.sumOf { it.rows.size }
     val updates = approvals.values.sumOf { it.edits.size }
     val total = additions + updates
@@ -251,10 +258,10 @@ internal fun WordPressReviewPanel(
                     Text(if (focused) "All registrations" else "Registrations requiring review")
                 }
             }
-            if (monitor != null) WordPressRefreshNotice(monitor)
+            if (problem.isNotEmpty()) DesktopActionFeedback(DesktopFeedback.Failed(problem))
+            else if (monitor != null) WordPressRefreshNotice(monitor, !work.reviewOnly && !focused)
             if (conflict) Text("Choose one action for each replacement line.", color = MaterialTheme.colors.error)
             if (duplicate) Text("Choose a different Race File for each race.", color = MaterialTheme.colors.error)
-            if (problem.isNotEmpty()) Text(problem, color = MaterialTheme.colors.error)
         },
         text = {
             monitor?.deadline?.let {
@@ -300,7 +307,7 @@ internal fun WordPressReviewPanel(
                         onApply(approvals.toMap())
                         onComplete(result)
                     } catch (_: Exception) {
-                        problem = "Could not complete the import. Check the Race Files and reload before retrying."
+                        problem = "Could not complete the import. Check the Race Files for changes and reload them before trying again."
                     }
                 }) { Text("Apply · $additions new · $updates reviewed") }
         }

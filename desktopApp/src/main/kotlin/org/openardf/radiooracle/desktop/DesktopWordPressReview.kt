@@ -60,7 +60,15 @@ internal fun WordPressImportReceipt(
 ) {
     DesktopAlertDialog(
         onDismissRequest = finish,
-        title = { Text("Registration import complete", style = MaterialTheme.typography.h6) },
+        title = {
+            // Applying to a standalone file updates the editor. Only a series saves the files here.
+            val next = when {
+                standalone -> "Save this Race File to keep your changes."
+                receipt.pending.isNotEmpty() -> "Changes saved. Select ${RegistrationLabels.REVIEW} to continue."
+                else -> "Changes saved to the selected Race Files. Select Finish."
+            }
+            DesktopActionFeedback(DesktopFeedback.Success("Registration import complete", next))
+        },
         text = {
             val summary = receipt.roster.summary
             Text(receipt.roster.event.name, fontWeight = FontWeight.Bold)
@@ -81,7 +89,6 @@ internal fun WordPressImportReceipt(
             totals("Total", listOf(rows.sumOf { it.added }, rows.sumOf { it.reviewed }, rows.sumOf { it.pending }).map { it.toString() })
             Text(if (receipt.pending.isEmpty()) "No registrations need review."
                 else "Still to review · ${reviewCount(receipt.pending)}", fontWeight = FontWeight.Medium)
-            Text(if (standalone) "Save this Race File to keep your changes." else "Changes saved to the selected Race Files.")
         },
         dismissButton = { TextButton(onClick = finish) { Text("Finish") } },
         confirmButton = {

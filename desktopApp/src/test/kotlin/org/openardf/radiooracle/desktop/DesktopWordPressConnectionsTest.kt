@@ -20,6 +20,7 @@ class DesktopWordPressConnectionsTest {
         assertTrue(pasted)
         for (label in listOf("Roster token", "Organizer token")) {
             val message = readConnection("wrong clipboard", label) { _, _ -> error("Unexpected paste") }
+            assertTrue(message.contains("clipboard"))
             assertTrue(message.contains("Copy Events URL and $label"))
             assertTrue(message.contains("Paste Events URL and $label"))
         }
@@ -49,7 +50,8 @@ class DesktopWordPressConnectionsTest {
             assertEquals(listOf(url), prefs.keys().map { prefs.get(it, "") })
             val reopened = WordPressConnections(prefs, vault)
             assertEquals(token, reopened.resolve(url, ""))
-            assertThrows(WordPressFailure::class.java) { reopened.resolve("$url/other", "") }
+            val missing = assertThrows(WordPressFailure::class.java) { reopened.resolve("$url/other", "") }
+            assertTrue(missing.message.orEmpty().contains("Paste Events URL and Roster token"))
             reopened.disconnect()
             assertTrue(secrets.isEmpty())
             assertEquals("", settings.address)

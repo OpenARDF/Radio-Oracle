@@ -24,7 +24,9 @@ usual event director workflow, start with section 1.
   Check **Expires** and verify that the **Events URL** stayed the same.
 - [ ] Select **Copy Events URL and Roster token**. In **Retrieve registrations from WordPress...**,
   choose **Paste Events URL and Roster token**. Check **Events URL** and the
-  masked **Roster token**. Clear the clipboard. Choose **Test connection**, then **Retrieve registrations**.
+  masked **Roster token**. Clear the clipboard. Choose **Test connection**.
+  Check for green **Success**, **Gray Owl registration lab** and the suggestion
+  to select **Retrieve registrations**. Then select **Retrieve registrations**.
   Match all three races to their Race Files and continue with section 3.
 - [ ] Revoke the temporary **Roster token** after the trial. Use sections 1
   and 2 for the separate member access exercise before testing section 4.
@@ -60,7 +62,8 @@ usual event director workflow, start with section 1.
   WordPress...**. Select **Paste Events URL and Roster token** and check the **Events URL**.
   Leave the option to save the **Roster token** unchecked for this exercise.
 - [ ] Choose **Test connection**, then Gray Owl. Check the name and **Event ID**.
-  The test finishes on selection without reading participants. Choose
+  Choosing an event is an intermediate step. Check that **Failed** does not
+  appear while you are choosing. The test finishes with **Success** without reading participants. Choose
   **Retrieve registrations**. If prompted to choose an event, selecting it
   completes the action. Match each selection to the Race File of the same
   name. Repeat this connection step for the other series as needed.
@@ -126,7 +129,8 @@ usual event director workflow, start with section 1.
   Gray Owl checked. Reload **Connect Radio-Oracle** as director. Expect one
   event. Check **Suspend access** and save. Test both devices online. Expect
   denial. Resume and verify access returns.
-- [ ] Choose **Revoke access and all devices**. Confirm both old tokens fail
+- [ ] Choose **Revoke access and all devices**. Look for red **Failed** and a
+  recovery instruction when trying each old token. Confirm both old tokens fail
   online and the director can no longer pair. If you saved the test connection,
   disconnect it in the app. Close private tabs, clear copied tokens and sign
   out of both accounts. Imported competitors remain available.

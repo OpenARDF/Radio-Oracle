@@ -256,13 +256,40 @@ make the decision.
   to predict the outcome of an action and resolve a warning from the text
   on the screen alone.
 
+#### Clear results and next steps in every workflow
+
+Use the OpenARDF feedback rules for every new or revised workflow across
+desktop, Android and WordPress. Keep the same control names in the product,
+its companion software and the operator guide.
+
+- Show **Success** in green, confirm what happened and name the next useful
+  action. Show **Failed** in red, give a likely cause and a specific fix.
+  When files or private data are involved, explain what changed or remains
+  available. Keep sensitive values out of messages.
+- Keep results in view, use explicit words, and announce changes to screen
+  readers. Clear obsolete results during edits and retries. Keep warnings,
+  work in progress, partial results and pending choices distinct.
+- Check successful completion, a realistic failure and a successful retry
+  in each workflow. Verify readable contrast, visibility with a small window,
+  and usability without color. Record remaining gaps during each review.
+
+The first pass covers WordPress registration retrieval, import and
+Organizer Check-in on desktop, and registration setup, access, copy and
+refresh messages in the plugin. Continue through existing desktop and Android
+workflows, starting with file operations, imports, device connections,
+readout and results publishing. Include the same checks in other OpenARDF
+apps and plugins as each workflow is updated.
+
 #### Gray Owl restart with consistent names
 
 Radio-Oracle Registration **0.3.1e** and the revised desktop build name
 both items on every copy and paste button. The automated replay with 0.3.1d
 through the local plugin verified 17 orders, 18 participants and 32 race
 entries. The two access levels, offline check-in and cleanup also passed.
-The repeat walkthrough with a director is still pending. Repeat the [Gray Owl quick start](gray-owl-director-trial.md#quick-start-with-device-access)
+The director confirmed that one paste populated both fields and **Test
+connection** selected Gray Owl. The original confirmation was easy to miss.
+The next evaluation adds explicit results and corrective instructions.
+Continue the [Gray Owl quick start](gray-owl-director-trial.md#quick-start-with-device-access)
 with a clean Practice series. Check both the one-click copy and manual entry. Confirm that the same Events URL works for both types of access.
 
 - For competitor lists, use **Copy Events URL and Roster token** in WordPress

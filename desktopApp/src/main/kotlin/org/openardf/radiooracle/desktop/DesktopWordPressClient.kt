@@ -14,12 +14,16 @@ internal class WordPressFailure(
     message: String, val denied: Boolean = false, val choices: List<RegistrationEvent> = emptyList()
 ) : Exception(message)
 
+// The caller can identify the affected field without echoing a rejected credential or URI.
+internal class InvalidWordPressToken : IllegalArgumentException("Check the token you copied from WordPress.")
+internal val wordPressTokenPattern = Regex("[a-fA-F0-9]{64}")
+
 internal class DesktopWordPressClient(address: String, private val token: String, selection: String? = null) {
     private val endpoint: String
     private var pinnedEvent: String?
 
     init {
-        require(token.matches(Regex("[a-fA-F0-9]{64}"))) { "Check the token you copied from WordPress." }
+        if (!wordPressTokenPattern.matches(token)) throw InvalidWordPressToken()
         val url = address.trim().trimEnd('/')
         val uri = runCatching { URI(url) }.getOrNull()
         require(uri != null && uri.host != null && uri.userInfo == null && uri.fragment == null &&
@@ -43,7 +47,7 @@ internal class DesktopWordPressClient(address: String, private val token: String
     fun test(): RegistrationEvent = select(null)
 
     private fun select(allowedEvents: Set<String>?): RegistrationEvent = guarded {
-        val catalog = WordPressRegistrations.catalog(get(endpoint))
+        val catalog = WordPressRegistrations.catalog(get(endpoint, organizer = allowedEvents != null))
         // Only the check-in flow may accept a known organizer secret. Early v1
         // servers omitted the level, so the private route still enforces permission.
         if (allowedEvents == null && catalog.accessLevel == "organizer") {
@@ -58,7 +62,7 @@ internal class DesktopWordPressClient(address: String, private val token: String
             throw WordPressFailure("Access denied for the selected event. Reconnect to choose another.", denied = true)
         }
         val choices = catalog.choices(id, allowedEvents.orEmpty())
-        if (choices.isEmpty()) throw WordPressFailure("This token belongs to a different event from the open race.")
+        if (choices.isEmpty()) throw WordPressFailure("This token belongs to a different event. Open the matching Race File or copy a token for this event.")
         val event = choices.singleOrNull() ?: throw WordPressFailure("Choose an event to continue.", choices = choices)
         // Pin even an initially single event. A later grant edit must never redirect polling.
         pinnedEvent = event.id
@@ -74,9 +78,9 @@ internal class DesktopWordPressClient(address: String, private val token: String
     // linked race's event before retrieving any private fields.
     fun organizer(allowedEvents: Set<String> = emptySet()): OrganizerSnapshot = guarded {
         val event = select(allowedEvents)
-        val snapshot = WordPressRegistrations.organizer(get("$endpoint/${event.id}/organizer"), event.id)
+        val snapshot = WordPressRegistrations.organizer(get("$endpoint/${event.id}/organizer", organizer = true), event.id)
         if (snapshot.accessDeadlineMillis <= System.currentTimeMillis()) {
-            throw WordPressFailure("Access denied. Organizer access expired.", denied = true)
+            throw WordPressFailure("Access denied. Organizer access expired. Ask the site administrator to renew access.", denied = true)
         }
         snapshot
     }
@@ -86,12 +90,12 @@ internal class DesktopWordPressClient(address: String, private val token: String
     } catch (error: WordPressFailure) {
         throw error
     } catch (_: IOException) {
-        throw WordPressFailure("Could not reach WordPress. Check the site address and connection.")
+        throw WordPressFailure("Could not reach WordPress. Check your internet connection and the Events URL, then try again.")
     } catch (_: Exception) {
-        throw WordPressFailure("Check the event, plugin version and response. A complete v1 response is required.")
+        throw WordPressFailure("Radio-Oracle could not read the registration data. Ask the site administrator to check the event and the Radio-Oracle plugin.")
     }
 
-    private fun get(url: String): String {
+    private fun get(url: String, organizer: Boolean = false): String {
         val connection = URI(url).toURL().openConnection() as HttpURLConnection
         try {
             // A redirected request must never take the bearer token to a different endpoint.
@@ -103,7 +107,12 @@ internal class DesktopWordPressClient(address: String, private val token: String
             connection.setRequestProperty("Accept", "application/json")
             when (connection.responseCode) {
                 200 -> Unit
-                401, 403 -> throw WordPressFailure("Access denied. Check your access to this event in WordPress and copy a current token.", denied = true)
+                401, 403 -> {
+                    val label = if (organizer) RegistrationLabels.ORGANIZER else RegistrationLabels.ROSTER
+                    throw WordPressFailure("Access denied. Copy a current $label from WordPress. " +
+                        "If access is still denied, ask the site administrator to check your event access.", denied = true)
+                }
+                404 -> throw WordPressFailure("WordPress could not find the registration page. Copy the Events URL again and check that the plugin is active.")
                 in 300..399 -> throw WordPressFailure("Copy the Events URL again from WordPress. Radio-Oracle cannot follow redirects.")
                 else -> throw WordPressFailure("Registration service unavailable. Check the site and try again.")
             }

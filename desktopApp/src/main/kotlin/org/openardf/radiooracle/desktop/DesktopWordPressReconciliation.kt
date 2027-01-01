@@ -35,12 +35,19 @@ internal fun WordPressRefreshControls(monitor: DesktopWordPressMonitor) {
 }
 
 @Composable
-internal fun WordPressRefreshNotice(monitor: DesktopWordPressMonitor) {
-    if (monitor.failure.isNotEmpty()) {
-        Text("${monitor.failure} Last good list retained. Refresh before applying.", color = MaterialTheme.colors.error)
+internal fun WordPressRefreshNotice(monitor: DesktopWordPressMonitor, showDownload: Boolean) {
+    // A cached review is not a new download. A newer snapshot needs a decision before applying.
+    if (monitor.busy) {
+        DesktopActionFeedback(DesktopFeedback.Hint("Checking for changes…"))
+    } else if (monitor.failure.isNotEmpty()) {
+        DesktopActionFeedback(DesktopFeedback.Failed("${monitor.failure} The previous list is still shown. Select Refresh now before applying."))
     } else if (monitor.pending != null) {
         Text("New data available. Reviewing it clears the current approvals.")
         Button(onClick = { monitor.openLatest() }, enabled = !monitor.busy) { Text("Review latest") }
+    } else if (showDownload && monitor.connected) {
+        val message = if (monitor.refreshed) "Registrations refreshed." else "Registrations downloaded."
+        DesktopActionFeedback(DesktopFeedback.Success(message,
+            "Match each race to its Race File or check the existing matches."))
     }
 }
 

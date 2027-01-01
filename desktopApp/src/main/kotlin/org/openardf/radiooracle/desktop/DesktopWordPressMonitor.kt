@@ -22,6 +22,9 @@ internal class DesktopWordPressMonitor {
         private set
     var connected by mutableStateOf(false)
         private set
+    // A repeat read can succeed with an identical snapshot and timestamp.
+    var refreshed by mutableStateOf(false)
+        private set
     val statusPrefix: String
         get() {
             if (minutes == 0 && failure.isEmpty()) return ""
@@ -57,6 +60,7 @@ internal class DesktopWordPressMonitor {
 
     fun detach() {
         generation++
+        refreshed = false
         minutes = 0
         reader = null
         busy = false
@@ -112,6 +116,7 @@ internal class DesktopWordPressMonitor {
             // An HTTP request may finish after disconnection, cancellation or a site change.
             if (ticket != generation) return
             session = session?.receive(received)
+            refreshed = true
             deadline = received.accessExpiresAt
             failure = ""
             expire()

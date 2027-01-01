@@ -40,6 +40,8 @@ object DesktopPalette {
     const val BLACK_ARGB = 0xFF000000L
     const val WHITE_ARGB = 0xFFFFFFFFL
     const val ERROR_ARGB = 0xFFC62828L
+    // Match green_card_present. The bright hardware connection indicator cannot carry white text.
+    const val SUCCESS_ARGB = 0xFF2E7D32L
     const val DISCONNECTED_ARGB = 0xFF505050L
     const val READING_ARGB = 0xFFFD8204L
     const val ORIENTEERING_FLAG_ORANGE_ARGB = 0xFFFF7A00L
@@ -60,6 +62,7 @@ object DesktopPalette {
     val Black = Color(BLACK_ARGB)
     val White = Color(WHITE_ARGB)
     val Error = Color(ERROR_ARGB)
+    val Success = Color(SUCCESS_ARGB)
     val Disconnected = Color(DISCONNECTED_ARGB)
     val Reading = Color(READING_ARGB)
     val OrienteeringFlagOrange = Color(ORIENTEERING_FLAG_ORANGE_ARGB)

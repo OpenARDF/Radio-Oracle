@@ -64,7 +64,11 @@ Personal tokens from **Connect Radio-Oracle** follow the member's access dates.
 4. Select **Test connection**. If **Choose WordPress event** appears, pick
    the right event. Compare the first eight characters of the **Event ID** to distinguish similar names.
    The action continues automatically. Testing checks the event without
-   fetching participants. **Retrieve registrations**
+   fetching participants. Look for green **Success** and the event name.
+   If you see red **Failed**, follow the instructions and select **Test connection**
+   again. For example, if access is denied, copy a current **Roster token**.
+   If that fails, ask the site administrator to check your access to the event.
+   After **Success**, select **Retrieve registrations**. Radio-Oracle
    reads the complete roster, including the totals for that same snapshot.
    Either action can save the connection if you check **Save the Roster token in this computer’s
    password manager** first. Radio-Oracle never needs your

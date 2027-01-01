@@ -185,13 +185,17 @@ class DesktopWordPressClientTest {
         server.start()
         try {
             val client = DesktopWordPressClient("http://127.0.0.1:" + server.address.port, token)
-            for (code in listOf(302, 401, 403, 502, 200)) {
+            // Offer a safe corrective action even if the server returns private text instead of event data.
+            val guidance = mapOf(302 to "Copy the Events URL", 401 to "site administrator",
+                403 to "site administrator", 404 to "Events URL", 502 to "try again", 200 to "Radio-Oracle plugin")
+            for ((code, action) in guidance) {
                 status = code
                 val failure = assertThrows(WordPressFailure::class.java) { client.load() }
                 assertFalse(failure.toString().contains(token))
                 assertFalse(failure.toString().contains("private"))
                 assertNull(failure.cause)
                 assertEquals(code == 401 || code == 403, failure.denied)
+                assertTrue(failure.message.orEmpty().contains(action))
             }
             assertFalse(leaked)
         } finally {

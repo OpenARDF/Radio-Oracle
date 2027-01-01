@@ -27,7 +27,7 @@ private class OrganizerDesk(
     val offline get() = view != null && access == null
     var changes by mutableStateOf<OrganizerChanges?>(null)
     var until by mutableStateOf<Long?>(null)
-    var message by mutableStateOf("")
+    var feedback by mutableStateOf<DesktopFeedback?>(null)
     var busy by mutableStateOf(false)
     var query by mutableStateOf("")
     var address by mutableStateOf(addressBook.value)
@@ -41,13 +41,13 @@ private class OrganizerDesk(
         token = ""
         query = ""
         view = null
-        message = ""
+        feedback = null
     }
 
     private fun request(block: suspend () -> Unit) {
         if (busy) return
         busy = true
-        message = ""
+        feedback = null
         scope.launch {
             try {
                 block()
@@ -56,11 +56,15 @@ private class OrganizerDesk(
             } catch (failure: WordPressFailure) {
                 if (failure.denied) lock()
                 if (failure.choices.isNotEmpty()) choice.reset(failure.choices)
-                message = failure.message.orEmpty() + if (view != null) " Showing the last successful read." else ""
+                // Only say we retained a view after handling revocation and clearing private details.
+                feedback = failure.feedback(retained = view != null)
+            } catch (_: InvalidWordPressToken) {
+                feedback = DesktopFeedback.Failed(RegistrationLabels.invalidToken(RegistrationLabels.ORGANIZER))
             } catch (_: IllegalArgumentException) {
-                message = "Check the Events URL and Organizer token."
+                feedback = DesktopFeedback.Failed(if (view == null) RegistrationLabels.INVALID_URL
+                    else "Could not update the offline copy. Check your access dates and select Refresh.")
             } catch (_: Exception) {
-                message = "Unable to update the offline copy. Check storage and retry."
+                feedback = DesktopFeedback.Failed("Unable to update the offline copy. Check available disk space and try again.")
             } finally {
                 busy = false
                 checkExpiry()
@@ -70,16 +74,16 @@ private class OrganizerDesk(
 
     suspend fun checkExpiry() {
         val expiry = withContext(Dispatchers.IO) { runCatching { cache.expires() } }
-        if (expiry.isFailure) message = "Cannot check the offline copy. Check storage and retry purge."
+        if (expiry.isFailure) feedback = DesktopFeedback.Failed("Cannot check the offline copy. Check the file permissions and reopen Organizer Check-in.")
         until = expiry.getOrNull()
         // Enforce a known server deadline even if the director leaves the online view open.
         if ((view?.accessDeadlineMillis ?: Long.MAX_VALUE) <= System.currentTimeMillis()) {
             lock()
-            message = "Organizer access expired."
+            feedback = DesktopFeedback.Failed("Organizer access expired. Ask the site administrator to renew access.")
         }
         if (offline && until == null) {
             lock()
-            message = "Offline copy expired or unavailable."
+            feedback = DesktopFeedback.Failed("Offline copy expired or unavailable. Connect to WordPress and select Load check-in.")
         }
     }
 
@@ -95,6 +99,8 @@ private class OrganizerDesk(
             access = session
         }
         token = ""
+        feedback = DesktopFeedback.Success(if (offlineOnly) "Offline copy opened." else "Check-in list loaded.",
+            "Use Search registrations to find a participant.")
     }
 
     fun refresh() = request {
@@ -103,19 +109,21 @@ private class OrganizerDesk(
         val next = withContext(Dispatchers.IO) { session.read() }
         changes = next.changesFrom(previous)
         view = next
+        feedback = DesktopFeedback.Success("Check-in list refreshed.", "Use Search registrations to find a participant.")
     }
 
     fun save() = request {
         val snapshot = requireNotNull(view)
         val session = requireNotNull(access)
         until = withContext(Dispatchers.IO) { session.save(snapshot) }
+        feedback = DesktopFeedback.Success("Offline copy saved.", "Use Open offline with this Organizer token before the copy expires.")
     }
 
     fun purge() = request {
         withContext(Dispatchers.IO) { cache.purge() }
         if (offline) lock()
         until = null
-        message = "Offline copy removed."
+        feedback = DesktopFeedback.Success("Offline copy removed.", "Select Close when you are finished.")
     }
 }
 
@@ -135,7 +143,7 @@ internal fun DesktopOrganizerDialog(race: EventRaceData, cache: DesktopOrganizer
         onDismissRequest = onClose,
         title = {
             Text("Organizer Check-in", style = MaterialTheme.typography.h6)
-            if (desk.message.isNotEmpty()) Text(desk.message)
+            DesktopActionFeedback(desk.feedback)
             if (desk.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             desk.until?.let { Text("Offline copy expires " + localTime(Instant.ofEpochMilli(it)), style = MaterialTheme.typography.caption) }
             if (current != null) {
@@ -156,7 +164,7 @@ internal fun DesktopOrganizerDialog(race: EventRaceData, cache: DesktopOrganizer
 private fun OrganizerSignIn(desk: OrganizerDesk) {
     Text("Private registrant information helps you contact participants, identify vehicles and check extra map requests. It stays out of competitor lists and results.")
     Text("Open Connect Radio-Oracle or Device access in WordPress. " + RegistrationLabels.steps(RegistrationLabels.ORGANIZER))
-    PasteConnection(RegistrationLabels.ORGANIZER, !desk.busy, { desk.message = it }) { site, secret ->
+    PasteConnection(RegistrationLabels.ORGANIZER, !desk.busy, { desk.feedback = it.asRegistrationFailure() }) { site, secret ->
         desk.choice.reset()
         desk.address = site
         desk.token = secret
@@ -164,7 +172,7 @@ private fun OrganizerSignIn(desk: OrganizerDesk) {
     Text("The Events URL finds your events. You can enter both fields separately. A Roster token cannot open Organizer Check-in.")
     OutlinedTextField(desk.address, edit@{
         if (containsCredential(it)) {
-            desk.message = RegistrationLabels.wrongField(RegistrationLabels.ORGANIZER)
+            desk.feedback = DesktopFeedback.Failed(RegistrationLabels.wrongField(RegistrationLabels.ORGANIZER))
             return@edit
         }
         if (desk.address.trim() != it.trim()) {
@@ -172,10 +180,10 @@ private fun OrganizerSignIn(desk: OrganizerDesk) {
             desk.choice.reset()
         }
         desk.address = it
-        desk.message = ""
+        desk.feedback = null
     }, Modifier.fillMaxWidth().testTag("organizer-address"), enabled = !desk.busy,
         singleLine = true, label = { Text(RegistrationLabels.URL) })
-    OutlinedTextField(desk.token, { desk.choice.reset(); desk.token = it; desk.message = "" },
+    OutlinedTextField(desk.token, { desk.choice.reset(); desk.token = it; desk.feedback = null },
         Modifier.fillMaxWidth().testTag("organizer-token"), enabled = !desk.busy, singleLine = true,
         visualTransformation = PasswordVisualTransformation(), label = { Text(RegistrationLabels.ORGANIZER) })
     // Only the online request opens a picker. Offline reads never contact WordPress.

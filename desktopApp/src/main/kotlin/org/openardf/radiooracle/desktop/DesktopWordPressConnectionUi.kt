@@ -14,29 +14,40 @@ internal object RegistrationLabels {
     const val ROSTER = "Roster token"
     const val ORGANIZER = "Organizer token"
     const val RETRIEVE = "Retrieve registrations from WordPress"
+    const val DOWNLOAD = "Retrieve registrations"
     const val REVIEW = "Registrations requiring review"
 
     // Keep the button name identical in the instructions and in any recovery message.
     fun paste(tokenName: String) = "Paste $URL and $tokenName"
     fun steps(tokenName: String) =
         "Select Copy $URL and $tokenName in WordPress, then select " + paste(tokenName) + " here."
-    fun wrongField(tokenName: String) = "Use " + paste(tokenName) + " or enter only the $URL here."
+    fun wrongField(tokenName: String) = "The $URL field cannot contain a token. Use " + paste(tokenName) + " or enter only the $URL here."
+    fun invalidToken(tokenName: String) = "The $tokenName is incomplete or invalid. Copy the $tokenName again from WordPress."
+    const val INVALID_URL = "The Events URL is invalid. Copy the Events URL from WordPress. Use HTTPS outside the local lab."
 }
+
+// Multiple authorized events require a decision before the original action can finish.
+internal fun WordPressFailure.feedback(retained: Boolean = false): DesktopFeedback {
+    val reason = message.orEmpty()
+    return if (choices.isNotEmpty()) DesktopFeedback.Hint(reason)
+        else DesktopFeedback.Failed(reason + if (retained) " Showing the last successful read." else "")
+}
+
+internal fun String.asRegistrationFailure() = takeIf { it.isNotBlank() }?.let { DesktopFeedback.Failed(it) }
 
 // The only state shared by check-in and retrieval is the last successful address.
 // A new address must never inherit a token or a decision to save it.
 internal class RegistrationAddress(var value: String = "")
 
 // Keep accidentally pasted credentials out of the unmasked address field.
-private val tokenInAddress = Regex("[a-fA-F0-9]{64}")
 internal fun containsCredential(value: String) =
-    value.contains("Radio-Oracle · ") || tokenInAddress.containsMatchIn(value)
+    value.contains("Radio-Oracle · ") || wordPressTokenPattern.containsMatchIn(value)
 
 // Validate both fields before updating either. Building the client checks its normal
 // address restrictions without making a request. Never echo the clipboard in errors.
 internal fun readConnection(text: String, label: String, accept: (String, String) -> Unit): String {
     val parts = text.trim().lines()
-    val problem = RegistrationLabels.steps(label)
+    val problem = "The clipboard does not contain a valid Events URL and $label. " + RegistrationLabels.steps(label)
     if (parts.size != 3 || parts.first() != "Radio-Oracle · $label") return problem
     val (_, url, token) = parts
     if (containsCredential(url) || !url.endsWith("/radio-oracle/v1/events") ||
