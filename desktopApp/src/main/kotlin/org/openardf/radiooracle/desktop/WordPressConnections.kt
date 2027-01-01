@@ -17,7 +17,7 @@ internal class WordPressConnections(private val prefs: Preferences, private val 
     fun resolve(url: String, entered: String): String = when {
         entered.isNotBlank() -> entered.trim()
         url.isNotEmpty() && url == address -> secure { vault.read(account(url)) }
-        else -> throw WordPressFailure("The Roster token is missing. Select ${RegistrationLabels.paste(RegistrationLabels.ROSTER)} or enter the Roster token for this site.")
+        else -> throw WordPressFailure("The ${RegistrationLabels.REGISTRATION} is missing. Select ${RegistrationLabels.paste(RegistrationLabels.REGISTRATION)} or enter the ${RegistrationLabels.REGISTRATION} for this site.")
     }
 
     fun remember(url: String, token: String) {
@@ -42,7 +42,7 @@ internal class WordPressConnections(private val prefs: Preferences, private val 
     private fun account(url: String) = courseFileDigest(url.toByteArray())
 
     private fun <T> secure(action: () -> T): T {
-        val unavailable = "Could not open your computer’s password manager. Unlock it or enter the Roster token without saving."
+        val unavailable = "Could not open your computer’s password manager. Unlock it or enter the ${RegistrationLabels.REGISTRATION} without saving."
         return try {
             action()
         } catch (_: Exception) {

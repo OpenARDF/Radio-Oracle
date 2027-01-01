@@ -13,20 +13,29 @@ class DesktopWordPressConnectionsTest {
     @Test
     fun pasteRequiresTheRightTokenAndNeverConnectsOnItsOwn() {
         val address = "$url/wp-json/radio-oracle/v1/events"
-        val clipboard = "Radio-Oracle · Roster token\n$address\n$token"
+        val clipboard = "Radio-Oracle · Registration token\n$address\n$token"
         var pasted = false
         val accept: (String, String) -> Unit = { site, key -> pasted = site == address && key == token }
-        assertTrue(readConnection(clipboard, "Roster token", accept).isEmpty())
+        assertTrue(readConnection(clipboard, "Registration token", accept).isEmpty())
         assertTrue(pasted)
-        for (label in listOf("Roster token", "Organizer token")) {
+        // Older plugins still copy the original label. Neither format can authorize check-in.
+        val legacy = clipboard.replace("Registration token", "Roster token")
+        pasted = false
+        assertTrue(readConnection(legacy, "Registration token", accept).isEmpty())
+        assertTrue(pasted)
+        for (text in listOf(clipboard, legacy)) {
+            val error = readConnection(text, "Organizer token") { _, _ -> error("Unexpected paste") }
+            assertTrue(error.contains("Organizer token") && !error.contains(token))
+        }
+        for (label in listOf("Registration token", "Organizer token")) {
             val message = readConnection("wrong clipboard", label) { _, _ -> error("Unexpected paste") }
             assertTrue(message.contains("clipboard"))
             assertTrue(message.contains("Copy Events URL and $label"))
             assertTrue(message.contains("Paste Events URL and $label"))
         }
-        for (invalid in listOf(clipboard.replace("Roster", "Organizer"), "$clipboard\nextra",
+        for (invalid in listOf(clipboard.replace("Registration", "Organizer"), "$clipboard\nextra",
             clipboard.replace("https:", "http:"), clipboard.replace(address, "$address?$token"), token)) {
-            val error = readConnection(invalid, "Roster token") { _, _ -> error("Unexpected paste") }
+            val error = readConnection(invalid, "Registration token") { _, _ -> error("Unexpected paste") }
             assertTrue(error.isNotBlank() && !error.contains(token))
         }
     }
@@ -51,7 +60,7 @@ class DesktopWordPressConnectionsTest {
             val reopened = WordPressConnections(prefs, vault)
             assertEquals(token, reopened.resolve(url, ""))
             val missing = assertThrows(WordPressFailure::class.java) { reopened.resolve("$url/other", "") }
-            assertTrue(missing.message.orEmpty().contains("Paste Events URL and Roster token"))
+            assertTrue(missing.message.orEmpty().contains("Paste Events URL and Registration token"))
             reopened.disconnect()
             assertTrue(secrets.isEmpty())
             assertEquals("", settings.address)

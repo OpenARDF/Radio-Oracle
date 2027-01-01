@@ -65,7 +65,7 @@ internal class DesktopOrganizerCache(
         require(events.isEmpty() || fields[2] in events)
         WordPressRegistrations.organizer(fields[3], fields[2])
     } catch (_: Exception) {
-        throw WordPressFailure("Cannot open this offline copy. Check the event, organizer token and expiration.")
+        throw WordPressFailure("Cannot open this offline copy. Check the event, ${RegistrationLabels.ORGANIZER} and expiration.")
     }
 
     @Synchronized

@@ -73,11 +73,11 @@ internal fun DesktopWordPressDialog(
                 if (problem.denied) monitor.denied(problem.message ?: "Access denied.")
                 status = problem.feedback()
             } catch (_: InvalidWordPressToken) {
-                status = DesktopFeedback.Failed(RegistrationLabels.invalidToken(RegistrationLabels.ROSTER))
+                status = DesktopFeedback.Failed(RegistrationLabels.invalidToken(RegistrationLabels.REGISTRATION))
             } catch (_: IllegalArgumentException) {
                 status = DesktopFeedback.Failed(RegistrationLabels.INVALID_URL)
             } catch (_: Exception) {
-                status = DesktopFeedback.Failed("Radio-Oracle could not finish the request. Check the Events URL and Roster token, then try again. Your competitor lists are unchanged.")
+                status = DesktopFeedback.Failed("Radio-Oracle could not finish the request. Check the Events URL and ${RegistrationLabels.REGISTRATION}, then try again. Your competitor lists are unchanged.")
             } finally {
                 busy = false
             }
@@ -127,8 +127,8 @@ internal fun DesktopWordPressDialog(
             },
             text = {
                 Text("Download registrations and preview changes before adding competitors. Your Race Files stay unchanged until you select Apply.")
-                Text("Open Connect Radio-Oracle or Device access in WordPress. " + RegistrationLabels.steps(RegistrationLabels.ROSTER))
-                PasteConnection(RegistrationLabels.ROSTER, !busy, { status = it.asRegistrationFailure() }) { site, secret ->
+                Text("Open Connect Radio-Oracle or Device access in WordPress. " + RegistrationLabels.steps(RegistrationLabels.REGISTRATION))
+                PasteConnection(RegistrationLabels.REGISTRATION, !busy, { status = it.asRegistrationFailure() }) { site, secret ->
                     choice.reset()
                     url = site
                     token = secret
@@ -137,7 +137,7 @@ internal fun DesktopWordPressDialog(
                 Text("The Events URL tells Radio-Oracle where to find your events. You can also enter the two fields separately.")
                 OutlinedTextField(url, edit@{
                     if (containsCredential(it)) {
-                        status = DesktopFeedback.Failed(RegistrationLabels.wrongField(RegistrationLabels.ROSTER))
+                        status = DesktopFeedback.Failed(RegistrationLabels.wrongField(RegistrationLabels.REGISTRATION))
                         return@edit
                     }
                     // A pasted grant must not follow a changed destination, even before saving it.
@@ -151,13 +151,13 @@ internal fun DesktopWordPressDialog(
                 }, Modifier.fillMaxWidth(), enabled = !busy,
                     label = { Text(RegistrationLabels.URL) }, singleLine = true)
                 OutlinedTextField(token, { choice.reset(); token = it; status = null }, Modifier.fillMaxWidth(), enabled = !busy,
-                    label = { Text(RegistrationLabels.ROSTER) },
+                    label = { Text(RegistrationLabels.REGISTRATION) },
                     visualTransformation = PasswordVisualTransformation(), singleLine = true)
-                if (saved.isNotEmpty() && saved == url.trim()) Text("Roster token · Saved. Leave the field empty to use it or paste a replacement.")
+                if (saved.isNotEmpty() && saved == url.trim()) Text("${RegistrationLabels.REGISTRATION} · Saved. Leave the field empty to use it or paste a replacement.")
                 choice.Picker(!busy) { connect(testing) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(retain, { retain = it }, enabled = !busy && (saved.isEmpty() || saved == url.trim()))
-                    Text("Save the Roster token in this computer’s password manager")
+                    Text("Save the ${RegistrationLabels.REGISTRATION} in this computer’s password manager")
                 }
                 if (saved.isNotEmpty()) {
                     Text("Events URL · Saved · $saved")
@@ -172,7 +172,7 @@ internal fun DesktopWordPressDialog(
                             token = ""
                             retain = false
                             status = DesktopFeedback.Success("Saved access removed from this computer.",
-                                "Select ${RegistrationLabels.paste(RegistrationLabels.ROSTER)} to reconnect.")
+                                "Select ${RegistrationLabels.paste(RegistrationLabels.REGISTRATION)} to reconnect.")
                         }
                     }) { Text("Disconnect") }
                 }
@@ -265,7 +265,7 @@ internal fun WordPressReviewPanel(
         },
         text = {
             monitor?.deadline?.let {
-                Text("Roster token · Expires " + localTime(java.time.Instant.ofEpochSecond(it)))
+                Text("${RegistrationLabels.REGISTRATION} · Expires " + localTime(java.time.Instant.ofEpochSecond(it)))
             }
             if (focused) {
                 Text("Downloaded · ${monitor?.lastSuccess ?: roster.retrievedAt}")

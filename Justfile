@@ -343,8 +343,8 @@ wordpress-lab token_file:
     just gradle :desktopApp:test --rerun --tests '*DesktopWordPressImportTest.grayOwlThroughWordPress' -PwordpressLabToken={{quote(token_file)}}
 
 # Both files must be private and outside this checkout. Use only the isolated Gray Owl lab.
-wordpress-organizer-lab roster_file organizer_file:
-    just gradle :desktopApp:test --rerun --tests '*DesktopWordPressImportTest.grayOwlThroughWordPress' --tests '*DesktopOrganizerTest.grayOwlOrganizerThroughWordPress' -PwordpressLabToken={{quote(roster_file)}} -PwordpressOrganizerToken={{quote(organizer_file)}}
+wordpress-organizer-lab registration_file organizer_file:
+    just gradle :desktopApp:test --rerun --tests '*DesktopWordPressImportTest.grayOwlThroughWordPress' --tests '*DesktopOrganizerTest.grayOwlOrganizerThroughWordPress' -PwordpressLabToken={{quote(registration_file)}} -PwordpressOrganizerToken={{quote(organizer_file)}}
 
 desktop-check: compile test
 

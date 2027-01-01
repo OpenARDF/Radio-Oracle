@@ -169,7 +169,7 @@ private fun OrganizerSignIn(desk: OrganizerDesk) {
         desk.address = site
         desk.token = secret
     }
-    Text("The Events URL finds your events. You can enter both fields separately. A Roster token cannot open Organizer Check-in.")
+    Text("The Events URL finds your events. You can enter both fields separately. A ${RegistrationLabels.REGISTRATION} cannot open Organizer Check-in.")
     OutlinedTextField(desk.address, edit@{
         if (containsCredential(it)) {
             desk.feedback = DesktopFeedback.Failed(RegistrationLabels.wrongField(RegistrationLabels.ORGANIZER))

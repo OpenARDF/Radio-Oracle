@@ -51,7 +51,7 @@ internal class DesktopWordPressClient(address: String, private val token: String
         // Only the check-in flow may accept a known organizer secret. Early v1
         // servers omitted the level, so the private route still enforces permission.
         if (allowedEvents == null && catalog.accessLevel == "organizer") {
-            throw WordPressFailure("Use a Roster token here. Use the Organizer token in Organizer Check-in.")
+            throw WordPressFailure("Use a ${RegistrationLabels.REGISTRATION} here. Use the Organizer token in Organizer Check-in.")
         }
         // Explain a swapped credential before offering events it cannot open privately.
         if (allowedEvents != null && catalog.accessLevel == "roster") {
@@ -108,7 +108,7 @@ internal class DesktopWordPressClient(address: String, private val token: String
             when (connection.responseCode) {
                 200 -> Unit
                 401, 403 -> {
-                    val label = if (organizer) RegistrationLabels.ORGANIZER else RegistrationLabels.ROSTER
+                    val label = if (organizer) RegistrationLabels.ORGANIZER else RegistrationLabels.REGISTRATION
                     throw WordPressFailure("Access denied. Copy a current $label from WordPress. " +
                         "If access is still denied, ask the site administrator to check your event access.", denied = true)
                 }

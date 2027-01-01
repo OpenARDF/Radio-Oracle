@@ -71,7 +71,7 @@ class DesktopWordPressClientTest {
     private val token = WordPressTestSite.token
 
     @Test
-    fun rosterTokenInCheckInExplainsHowToPairBeforeShowingAnEventPicker() {
+    fun registrationTokenInCheckInExplainsHowToPairBeforeShowingAnEventPicker() {
         // The grant type is known at discovery, even for a club-wide device.
         val listing = WordPressTestSite.multiple.dropLast(1) + ""","access_level":"roster"}"""
         WordPressTestSite.serve(events = { listing }) { site, paths ->

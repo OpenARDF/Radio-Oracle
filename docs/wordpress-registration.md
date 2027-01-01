@@ -4,13 +4,13 @@ Use the desktop app to add registrations and review changes in an existing
 Race File or Race Series. The [Radio-Oracle Registration plugin](https://github.com/OpenARDF/Radio-Oracle-Registration)
 handles the store connection and translates the club's field names.
 
-## Event directors start here
+## Event Directors start here
 
 If you also administer the website, open **Radio-Oracle → Getting Started**
 in the WordPress dashboard. Check which events the club has already set up
-and [give each event director access](#authorize-an-event-director) to their
+and [give each Event Director access](#authorize-an-event-director) to their
 registrations, even if they plan to use Radio-Oracle later. Include your own
-account if you’re also an event director.
+account if you’re also an Event Director.
 
 For the first import on this computer, go to [Connect](#connect). If the
 club has already set up your event and authorized your WordPress account,
@@ -19,7 +19,7 @@ administrator to check **Authorized Users** if the page or event is missing.
 
 For later events, open the prepared race or series, then **Setup →
 Competitors → Retrieve registrations from WordPress...**. If the correct
-**Events URL** and your personal **Roster token** are saved, leave the
+**Events URL** and your personal **Registration token** are saved, leave the
 token field empty. Select **Retrieve registrations**, choose your event if
 asked, then [review and add](#review-and-add). You can skip **Test connection**,
 **Device access** and **Organizer Check-in** for a competitor import.
@@ -28,16 +28,18 @@ Practice with the [standard Gray Owl import](gray-owl-director-trial.md#standard
 
 <a id="authorize-a-director"></a>
 
-## Authorize an event director
+## Authorize an Event Director
 
-In the WordPress registration plugin (evaluation build 0.3.1k), open
+In the WordPress registration plugin (evaluation build 0.3.1l), open
 **Radio-Oracle → Authorized Users** as the site administrator. Select an
 existing member and choose **Review access**. New members start with no
 access. Their regular WordPress roles stay unchanged.
 
-1. Registration access is included. Check **Include private registrant
-   information** only if the event director also needs private details for
-   check-in. Clearing this option and saving revokes their **Organizer tokens**.
+1. The Event Director is responsible for running the event. For a new
+   assignment, **Include private registrant information** starts checked
+   so they can see all mapped answers in **Organizer Check-in**. Clear it
+   for someone who only needs competitor lists. Saving that restriction
+   revokes their **Organizer tokens**. Existing restrictions stay in place.
 2. Select **All current and future events** for club-wide access, **Selected
    events** for specific assignments, or **Named series**. To create a
    series first, open **New series**, name it, check its events and save.
@@ -48,8 +50,25 @@ access. Their regular WordPress roles stay unchanged.
    only for continuing assignments. Select **Save access**.
 4. Review the member again to suspend or resume access, revoke a lost
    device, or revoke all access. After full revocation, restoring permission
-   requires pairing again. A **Roster token** never grants access to private
+   requires pairing again. A **Registration token** never grants access to private
    registrant information.
+
+### Club privacy
+
+To stop private downloads for all events, open **Authorized Users → Club
+privacy** and choose **Block private downloads**. This blocks Organizer
+Check-in on the next request, even for assistants. Registration tokens
+keep working. Website administrators can still use **Organizer** in WordPress.
+An offline copy can remain usable until its deadline or an online denial.
+
+Review **Current permissions** and **Device access** before choosing
+**Allow private downloads**. Still-valid Organizer tokens will work again.
+Anyone given registration access during the block keeps that restriction.
+
+For one event, leave an unwanted field empty under **Event setup → Private
+registrant information** to omit that answer from check-in. To stop asking
+the question, have the store administrator remove it from the Ecwid
+registration item. Neither step erases past orders.
 
 ## Give a volunteer temporary access
 
@@ -60,7 +79,7 @@ Give them both privately to enter in the desktop version of Radio-Oracle.
 Members who already have access through **Authorized Users** can go
 straight to **Connect Radio-Oracle**.
 
-In **Radio-Oracle → Device access**, choose the event. **Issue 30-day Roster token**
+In **Radio-Oracle → Device access**, choose the event. **Issue 30-day Registration token**
 allows competitor retrieval. **Issue 30-day Organizer token** also allows
 access to private registrant information. Check the estimated expiration
 before issuing and the actual date, time and time zone afterward.
@@ -76,40 +95,44 @@ Personal tokens from **Connect Radio-Oracle** follow the member's access dates.
 
 ## Connect
 
+Updating the plugin leaves saved tokens unchanged. Use Radio-Oracle
+1.0.60l or later for one-click pasting from plugin 0.3.1l. An older
+desktop build can still accept the two values in their separate fields.
+
 1. Open the Race File or a member of the series. Prepare controls and
    categories first so the Competitors menu is enabled. Save any series edits.
 2. In WordPress, open **Connect Radio-Oracle**, check **Available events**,
-   keep or edit the **Device name**, choose **Roster token** if prompted and select
+   keep or edit the **Device name**, choose **Registration token** if prompted and select
    **Pair device**. If the event is missing, ask the administrator to check
-   your assignment. If you are using **Device access**, use the **Roster token**
-   for your event. Choose **Copy Events URL and Roster token** before leaving the page.
+   your assignment. If you are using **Device access**, use the **Registration token**
+   for your event. Choose **Copy Events URL and Registration token** before leaving the page.
 3. In Radio-Oracle, open **Setup → Competitors → Retrieve registrations from
-   WordPress...** and choose **Paste Events URL and Roster token**.
+   WordPress...** and choose **Paste Events URL and Registration token**.
    This fills in both fields. Check the address before connecting. Clear
    your clipboard afterward. To enter them separately, paste **Events URL**,
-   then select **Show Roster token** and paste the value into **Roster token**.
+   then select **Show Registration token** and paste the value into **Registration token**.
    Use HTTPS. The isolated lab also accepts HTTP on the loopback address.
 4. Select **Retrieve registrations**. If **Choose WordPress event** appears, pick
    the right event. Compare the first eight characters of the **Event ID** to distinguish similar names.
    The download continues automatically. Verify the event name and counts
    before matching races. If access is denied, check the **Events URL** and
-   **Roster token** or ask the site administrator to check your assignment.
+   **Registration token** or ask the site administrator to check your assignment.
 
 **Test connection** optionally checks access without downloading participants.
 After **Success**, select **Retrieve registrations**. Either action can save
-the connection if you check **Save the Roster token in this computer’s
+the connection if you check **Save the Registration token in this computer’s
 password manager** first. Radio-Oracle never needs your
-WordPress password. Use a separate **Roster token** for each paired computer.
+WordPress password. Use a separate **Registration token** for each paired computer.
 
 The connection can be reused across events. The active session keeps
 refreshing only the event selected for that session. To switch, choose
 **Stop and disconnect session** and reconnect. If access is withdrawn,
 polling stops and the existing Race File stays intact.
 
-A saved **Roster token** belongs to one exact address. Leave the field blank
+A saved **Registration token** belongs to one exact address. Leave the field blank
 to use it again. If the computer’s password manager is unavailable, enter
-the **Roster token** and leave the box unchecked. **Disconnect** removes local saved
-access. Revoke the **Roster token** in WordPress to stop its use on other
+the **Registration token** and leave the box unchecked. **Disconnect** removes local saved
+access. Revoke the **Registration token** in WordPress to stop its use on other
 computers. Neither action deletes competitors already in a Race File.
 
 ## Review and add
@@ -226,10 +249,10 @@ status line shows the last successful check and flags changes. Reopen the
 import to review them. A timer never applies changes.
 
 Choose **Automatic checks off** to stop the timer, or **Stop and disconnect session**
-to clear the downloaded registrations and **Roster token**. Changing races stops automatic checks. Within the same
+to clear the downloaded registrations and **Registration token**. Changing races stops automatic checks. Within the same
 series you can still review the last download. Closing the app, switching
 series, losing access or reaching the known expiration clears that review. To remove a
-saved **Roster token** as well, use **Disconnect** on the connection screen.
+saved **Registration token** as well, use **Disconnect** on the connection screen.
 The private check-in view uses its own connection. Android import remains
 [a later phase](multiplatform-roadmap.md#radio-oracle-client-milestones).
 
@@ -239,8 +262,10 @@ Use a trusted desktop with the appropriate Race File open. This read-only
 view helps the check-in team look up participants. It does not record
 attendance, decide eligibility or edit competitors.
 
-1. In WordPress, open **Connect Radio-Oracle** and choose **Organizer token**
-   when pairing to get an **Organizer token**. Use the same **Events URL**.
+1. In WordPress, open **Connect Radio-Oracle**, choose **Organizer token**
+   under **Token type** and select **Pair device**. If the choice is missing,
+   ask the website administrator to check your assignment and **Club privacy**.
+   Use the same **Events URL**.
    An administrator can also issue a temporary **Organizer token** under
    **Radio-Oracle → Device access**. This replaces only the previous
    temporary **Organizer token** for that event.
@@ -250,7 +275,7 @@ attendance, decide eligibility or edit competitors.
    **Show Organizer token**. You can reuse the **Events URL** from the last
    successful connection and enter only the **Organizer token**. Choose
    **Load check-in**. If prompted, choose an event to continue loading
-   check-in. A **Roster token** cannot authorize this view. Radio-Oracle
+   check-in. A **Registration token** cannot authorize this view. Radio-Oracle
    keeps the **Organizer token** in memory only.
 3. Verify the event name and last refresh. Search by name, SI number,
    email, phone, vehicle, plate or notes. Select a name to reveal the
@@ -300,14 +325,14 @@ printouts, exports and diagnostics.
 
 Use only the isolated WordPress lab at `http://127.0.0.1:8787` with the
 anonymized Gray Owl fixture. Use either a temporary grant or a lab member
-authorized for all three test events. Save a **Roster token** in a private file
+authorized for all three test events. Save a **Registration token** in a private file
 outside the checkout. Run `just wordpress-lab /path/to/private-token-file`.
 Revoke the grant in WordPress and remove the temporary file afterward.
 The lab selects the unique Gray Owl fixture by name and pins its event ID.
-The interactive app lets the event director make that choice.
+The interactive app lets the Event Director make that choice.
 
 For the private check as well, issue a separate **Organizer token** and run
-`just wordpress-organizer-lab /path/to/roster-file /path/to/organizer-file`.
+`just wordpress-organizer-lab /path/to/registration-file /path/to/organizer-file`.
 Keep both files outside the checkout. Revoke both grants and remove the
 files when done. The two tests verify all 18 fictional contacts and vehicles,
 17 orders, 32 local race links, separate permissions and offline reopening.

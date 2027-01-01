@@ -280,7 +280,7 @@ class DesktopWordPressReviewUiTest {
             test.performClick()
             checkResult("Failed", DesktopPalette.Error)
             rule.onNodeWithText("Access denied.", substring = true).assertIsDisplayed()
-            rule.onNodeWithText("Copy a current Roster token", substring = true).assertIsDisplayed()
+            rule.onNodeWithText("Copy a current Registration token", substring = true).assertIsDisplayed()
             rule.onNodeWithText("site administrator", substring = true).assertIsDisplayed()
             capture("connection-denied")
             fields[1].performTextReplacement(WordPressTestSite.token)
@@ -302,12 +302,12 @@ class DesktopWordPressReviewUiTest {
     }
 
     @Test
-    fun incompleteRosterTokenGetsSpecificHelpBeforeSending() {
+    fun incompleteRegistrationTokenGetsSpecificHelpBeforeSending() {
         WordPressTestSite.serve { site, paths ->
             openConnection(site, "123")
             rule.onNodeWithText("Test connection").performClick()
             checkResult("Failed", DesktopPalette.Error)
-            rule.onNodeWithText("Copy the Roster token", substring = true).assertIsDisplayed()
+            rule.onNodeWithText("Copy the Registration token", substring = true).assertIsDisplayed()
             assertTrue(paths.isEmpty())
         }
     }
@@ -412,9 +412,9 @@ class DesktopWordPressReviewUiTest {
         val work = DesktopWordPressImport(listOf(DesktopSpreadsheetCompetitorImportTarget("target", "Radio", null, project)), null)
         rule.setContent { MaterialTheme { DesktopWordPressDialog(work, { _, _ -> error("Unexpected apply") }, {}) } }
         rule.onNodeWithText("Events URL").assertExists()
-        rule.onNodeWithText("Paste Events URL and Roster token").assertExists()
-        rule.onNodeWithText("Copy Events URL and Roster token", substring = true).assertExists()
-        rule.onNodeWithText("Roster token").assertExists()
+        rule.onNodeWithText("Paste Events URL and Registration token").assertExists()
+        rule.onNodeWithText("Copy Events URL and Registration token", substring = true).assertExists()
+        rule.onNodeWithText("Registration token").assertExists()
         rule.onNodeWithText("Retrieve registrations from WordPress").assertExists()
         rule.onNodeWithText("Test connection").assertExists()
         rule.onNodeWithText("Device access", substring = true).assertExists()
@@ -429,9 +429,9 @@ class DesktopWordPressReviewUiTest {
         retain.assertIsOff()
         token.assertTextContains("")
         // A combined clipboard value must never appear in the visible address.
-        url.performTextReplacement("Radio-Oracle · Roster token\nhttps://club.invalid/wp-json/radio-oracle/v1/events\n" + "a".repeat(64))
+        url.performTextReplacement("Radio-Oracle · Registration token\nhttps://club.invalid/wp-json/radio-oracle/v1/events\n" + "a".repeat(64))
         url.assertTextContains("https://other.invalid")
-        rule.onNodeWithText("Use Paste Events URL and Roster token", substring = true).assertExists()
+        rule.onNodeWithText("Use Paste Events URL and Registration token", substring = true).assertExists()
     }
 
     @Test

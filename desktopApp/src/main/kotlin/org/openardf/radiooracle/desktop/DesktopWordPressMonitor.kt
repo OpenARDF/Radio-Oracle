@@ -85,7 +85,7 @@ internal class DesktopWordPressMonitor {
     }
 
     fun expire(now: Long = System.currentTimeMillis() / 1000) {
-        if (now >= (deadline ?: return)) denied("Roster token expired. Get a new Roster token in WordPress.")
+        if (now >= (deadline ?: return)) denied("${RegistrationLabels.REGISTRATION} expired. Get a new ${RegistrationLabels.REGISTRATION} in WordPress.")
     }
 
     fun record(roster: RegistrationRoster, selection: WordPressRaceMatches, count: Int) {
