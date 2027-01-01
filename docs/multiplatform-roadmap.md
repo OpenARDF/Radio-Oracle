@@ -549,6 +549,31 @@ when repeating the trial.
   to two. Approving it for 80m and Sprint raises it to four. Preserve
   Fern's local surname and SI card 654321 in all three races.
 
+#### Why this registration requires review
+
+In the Gray Owl trial, the director found both issues for Pine Owl but
+could not tell which details triggered the review. In the next revision,
+when the director selects **Review**, show the registrant and race above
+a prominent **Why this registration requires review** heading. Keep routine
+details such as club and course separate. List each issue once, with a
+warning icon, a plain-English label and a specific next step. Explain
+what blocks approval and which decisions the director can make now.
+
+For **Pine Owl · Sprint**, show both reasons together.
+
+- **SI number is missing.** Enter the number in **SI number for Sprint**.
+  You can leave it empty if you plan to assign a card later.
+- **Payment is pending.** Check with the organizer before approving this
+  entry. If you are still waiting for confirmation, choose **Leave for later**.
+  Approving an entry in Radio-Oracle does not change the payment in WordPress.
+
+Repeat the [Gray Owl trial](gray-owl-director-trial.md) with **Sprint**
+selected and search for `payment`. Verify that a first-time director can
+identify both issues and the next action for each without relying on color.
+After **Leave for later**, Pine Owl must remain visible and count as one
+pending Sprint entry. The competitor list and all 13 pending race entries
+must remain unchanged.
+
 #### Separate Retrieval From Review
 
 In the Phase 3.2.1 trial, both review buttons opened a connection window
@@ -1879,8 +1904,9 @@ add, then choose **Apply**.”
 
      The revised desktop build [separates retrieval from review](#separate-retrieval-from-review)
      and shows the outstanding race entry count on the review button.
-     In the next revision, [fill in clear race matches automatically](#check-race-matches)
-     and let the director [resume an unfinished import](#make-routine-decisions-automatically-and-show-how-to-continue).
+     In the next revision, [fill in clear race matches automatically](#check-race-matches),
+     let the director [resume an unfinished import](#make-routine-decisions-automatically-and-show-how-to-continue)
+     and [explain each reason for review](#why-this-registration-requires-review).
      Follow with clearer device pairing and access recovery, organizer
      printing, and the plugin's inherited mappings, validation and
      configurable rentals.
