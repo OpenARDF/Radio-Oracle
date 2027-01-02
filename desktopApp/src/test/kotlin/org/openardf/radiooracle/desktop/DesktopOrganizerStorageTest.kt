@@ -120,12 +120,26 @@ class DesktopOrganizerStorageTest {
     }
 
     @Test
+    fun eventChangeDoesNotSuggestAnOfflineCopyExists() {
+        var next = view
+        val desk = DesktopOrganizerAccess(token, cache()) { next }
+        desk.read()
+        next = view.copy(event = RegistrationEvent("another", "Different race"))
+        val message = assertThrows(WordPressFailure::class.java) { desk.read() }.message.orEmpty()
+        assertFalse(message.contains("Your offline copy"))
+        assertTrue(message.contains("Lock") && message.contains("Load check-in"))
+        assertFalse(Files.exists(path))
+    }
+
+    @Test
     fun anotherEventCannotReplaceTheOfflineCopyOnRefresh() {
         var next = view
         val desk = DesktopOrganizerAccess(token, cache()) { next }
         desk.save(desk.read())
         next = view.copy(event = RegistrationEvent("another", "Different race"))
-        assertThrows(WordPressFailure::class.java) { desk.read() }
+        val message = assertThrows(WordPressFailure::class.java) { desk.read() }.message.orEmpty()
+        assertTrue(message.contains("Lock") && message.contains("Load check-in"))
+        assertTrue(message.contains("No offline copy was replaced"))
         assertEquals(view, cache().open(token, setOf("lab")))
     }
 

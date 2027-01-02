@@ -281,7 +281,7 @@ class DesktopWordPressReviewUiTest {
             checkResult("Failed", DesktopPalette.Error)
             rule.onNodeWithText("Access denied.", substring = true).assertIsDisplayed()
             rule.onNodeWithText("Copy a current Registration token", substring = true).assertIsDisplayed()
-            rule.onNodeWithText("site administrator", substring = true).assertIsDisplayed()
+            rule.onNodeWithText("website administrator", substring = true).assertIsDisplayed()
             capture("connection-denied")
             fields[1].performTextReplacement(WordPressTestSite.token)
             rule.onNodeWithText("Failed").assertDoesNotExist()
@@ -417,7 +417,8 @@ class DesktopWordPressReviewUiTest {
         rule.onNodeWithText("Registration token").assertExists()
         rule.onNodeWithText("Retrieve registrations from WordPress").assertExists()
         rule.onNodeWithText("Test connection").assertExists()
-        rule.onNodeWithText("Device access", substring = true).assertExists()
+        rule.onNodeWithText("Device access", substring = true).assertTextContains("assistant", substring = true)
+        rule.onNodeWithText("Connect Radio-Oracle", substring = true).assertExists()
         val fields = rule.onAllNodes(hasSetTextAction())
         val url = fields[0]
         val token = fields[1]

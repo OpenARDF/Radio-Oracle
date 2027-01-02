@@ -21,6 +21,11 @@ internal fun OrganizerDirectory(
     val visible = remember(view, links, query) { view.search(query, links).map { it.id }.toSet() }
     val orders = remember(view) { view.orders.sortedBy { it.people.first().name.lowercase() } }
     var expanded by remember(view, query) { mutableStateOf<String?>(null) }
+    // Keep the reminder with the list, including when it was opened offline.
+    Text(RegistrationLabels.PERSONAL, style = MaterialTheme.typography.subtitle2)
+    if (visible.isNotEmpty()) {
+        Text("Select a participant’s name to see their answers. If a participant is overdue, look for their phone number and license plate here.")
+    }
     if (visible.isEmpty()) Text(if (view.count == 0) "No registrations." else "No matching registrations.")
     for (order in orders) {
         val matches = order.people.filter { it.id in visible }

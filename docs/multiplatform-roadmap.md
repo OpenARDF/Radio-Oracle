@@ -255,7 +255,7 @@ make the decision.
 
 #### Explain personal information at check-in
 
-**Next revision of both the WordPress plugin and Radio-Oracle.** During
+**Implemented in plugin 0.3.1o and desktop 1.0.60o for evaluation.** During
 the Gray Owl trial, “Private registrant information” sounded alarming and
 gave no reason for an Event Director to need it. Use **Personal information**
 throughout both products, including help, messages, guides, screenshots
@@ -1761,7 +1761,7 @@ and keep Ecwid credentials off race-day devices.
    on the server. It provides manual field mapping, a registration preview
    and read-only event access. Ecwid's WordPress shopping cart remains optional.
 2. **0.2.0 mapping, merged.** Reusable mappings support foot-only and mixed
-   entries. Separate organizer access protects private check-in information.
+   entries. Separate permission for Organizer Check-in protects personal information.
 3. **0.3.0 snapshots, merged.** The [v1 contract](https://github.com/OpenARDF/Radio-Oracle-Registration/blob/Development1/docs/api-v1.md)
    defines event access, counts, complete snapshots, registration IDs,
    revisions, payment states and independent warnings per selection.
@@ -1779,7 +1779,7 @@ and keep Ecwid credentials off race-day devices.
    registration API use the same event permissions. Members can check
    names and short event IDs before pairing. A member with no available
    event cannot pair. Each new token identifies the desktop menu to use.
-7. **[Plugin evaluation 0.3.1n](https://github.com/OpenARDF/Radio-Oracle-Registration/pull/7).**
+7. **[Plugin evaluation 0.3.1o](https://github.com/OpenARDF/Radio-Oracle-Registration/pull/7).**
    The first dashboard trial opened an unrelated event’s registrations
    before explaining how to build a competitor list. **Getting Started**
    now opens first. The second attempt showed that “No access” could
@@ -1789,8 +1789,8 @@ and keep Ecwid credentials off race-day devices.
    now includes registrations for each assigned Event Director, whether
    or not they connect a computer. New Event Directors receive access to
    all mapped information for their assigned events by default. A website
-   administrator can restrict one person or use **Club privacy → Block
-   private downloads** for everyone. A store
+   administrator can restrict one person or use **Club-wide access settings →
+   Block downloads of personal information** for everyone. A store
    administrator can omit questions in Ecwid to avoid collecting answers.
    The welcome distinguishes current features from
    [Online Event Management](#online-event-management).
@@ -1804,16 +1804,18 @@ and keep Ecwid credentials off race-day devices.
    **One Registration token per computer** now supports import and authorized
    Organizer Check-in in desktop 1.0.60n. The Gray Owl replay used one pairing
    for both tasks. A desktop test verified reuse through the password manager
-   and reopening the offline copy. Earlier evaluation pairings must be replaced
-   so previously shared computers cannot inherit private access. Next, repeat
+   and reopening the offline copy. Keep valid pairings from 0.3.1n.
+   Computers paired before 0.3.1n need a new pairing.
+   **Plugin 0.3.1o** puts the navigation under the current page title on
+   every screen, including Getting Started. The selected event follows
+   the administrator through Authorized Users. Both products now
+   [explain personal information at check-in](#explain-personal-information-at-check-in).
+   Next, repeat
    the [independent first-use test](gray-owl-director-trial.md#independent-first-use-test)
    from the WordPress dashboard. Record the first point of uncertainty,
    then check the Event Director’s first and repeat imports.
 8. **Next plugin revision · Simplify event setup and device access.** Apply feedback from
    the [Gray Owl Event Director trial](gray-owl-director-trial.md).
-   - [Explain personal information at check-in](#explain-personal-information-at-check-in).
-     Update **Authorized Users**, **Event setup**, **Organizer**, **Device access**
-     and **Connect Radio-Oracle** alongside the app and guides.
    - [Make routine decisions automatically and show how to continue](#make-routine-decisions-automatically-and-show-how-to-continue)
      across the plugin, including the switch to Radio-Oracle.
    - **[Give every item a visible name](#give-every-item-a-visible-name).**
@@ -1917,10 +1919,12 @@ and keep Ecwid credentials off race-day devices.
 
 #### Radio-Oracle Client Milestones
 
-In the next Radio-Oracle revision, [explain personal information at
-check-in](#explain-personal-information-at-check-in). Use the same wording
-in registration import, **Organizer Check-in**, offline copy notices,
-access errors and the operator guide.
+Desktop 1.0.60o [explains personal information at
+check-in](#explain-personal-information-at-check-in) in registration import,
+**Organizer Check-in**, offline copy notices, access errors and the operator
+guide. A registration-only response confirms that competitor lists remain
+available. A rejected token requires a separate check of event access.
+Verify the guidance in the independent Gray Owl trial.
 
 Apply the [plain-English guidance](#plain-english-throughout-both-products) to the
 whole app. For example, explain the effect of **Apply** using the current
@@ -2060,7 +2064,7 @@ races. The last column shows the separate, fully reviewed series.
   online and after locking and reopening the encrypted offline copy. The
   operator deleted that copy and verified it could no longer be opened.
 - **Access changes.** Restricting access reduced three events to one.
-  In the original trial, suspension blocked both tasks on the next request. The open private view
+  In the original trial, suspension blocked both tasks on the next request. The open check-in list
   remained visible until refresh, then cleared. Restoring access allowed the
   same computer to connect again. Revocation blocked both tasks and removed the pairing
   menu. Saved competitors were still available after disconnecting and

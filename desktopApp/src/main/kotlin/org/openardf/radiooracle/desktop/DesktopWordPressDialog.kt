@@ -128,7 +128,7 @@ internal fun DesktopWordPressDialog(
             },
             text = {
                 Text("Download registrations and preview changes before adding competitors. Your Race Files stay unchanged until you select Apply.")
-                Text("Open Connect Radio-Oracle or Device access in WordPress. " + RegistrationLabels.STEPS)
+                Text("In WordPress, open Connect Radio-Oracle. " + RegistrationLabels.STEPS)
                 PasteConnection(!busy, { status = it.asRegistrationFailure() }) { site, secret ->
                     choice.reset()
                     url = site
@@ -175,6 +175,8 @@ internal fun DesktopWordPressDialog(
                     }) { Text("Disconnect") }
                 }
                 Text("Test connection checks which events you can open. Retrieve registrations downloads the selected event for review.")
+                Text("With permission, use the same Registration token in ${RegistrationLabels.CHECK_IN} to see personal information. Phone numbers and license plates stay out of competitor lists, scoring and published results.")
+                Text("Temporary assistants use the Events URL and Registration token provided through Device access. This lets them build competitor lists for one event.")
             },
             dismissButton = { TextButton(onClick = onCancel, enabled = !busy) { Text("Cancel") } },
             confirmButton = {

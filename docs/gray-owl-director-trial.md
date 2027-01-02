@@ -27,7 +27,7 @@ unassisted attempt separate from any guided follow-up.
 Use **Connect Radio-Oracle** for this exercise. The administrator prepares
 the event and grants access. The Event Director pairs each computer once, then
 retrieves registrations for the events they manage. Temporary assistant
-access, private check-in and testing a connection separately are optional.
+access, **Organizer Check-in** and testing a connection separately are optional.
 
 ### 1. Administrator · prepare the event and grant access
 
@@ -41,7 +41,7 @@ Skip this section if the Event Director already has access to the prepared event
   **Store connection** and **Event setup** are already prepared for this lab.
 - [ ] Under [Authorized Users](http://127.0.0.1:8787/wp-admin/admin.php?page=ror-authorized-users)
   choose **gray-owl-director** under **Site member**, then **Review access**.
-  Keep **Include private registrant information** checked for this new assignment. Choose
+  Keep **Include personal information** (recommended) checked for this new assignment. Choose
   **Selected events** and **Gray Owl registration lab**
   alone. Set **Through** to the last trial day, select **Save access** and
   check **Active**. Keep the Subscriber role. A club-wide grant can cover
@@ -52,7 +52,7 @@ Skip this section if the Event Director already has access to the prepared event
 - [ ] In Radio-Oracle, open a fresh working copy of **Gray Owl - Prepared.roseries**
   using **Setup → Race File → Load Race File...**. Select a race in the series.
   Under **Setup → Competitors**, expect **Competitors (0)**.
-- [ ] If this computer already has a valid personal **Registration token** saved with this build
+- [ ] If this computer already has a valid personal **Registration token** saved with 1.0.60n or later
   for the correct **Events URL**, skip pairing and pasting. A temporary
   assistant token from an earlier trial does not test member access.
 - [ ] Otherwise, sign in to WordPress as **gray-owl-director** in a separate
@@ -103,7 +103,7 @@ access can keep the pairing. The following checks are separate tests.
 ## Additional review and refresh tests
 
 - [ ] To verify the original registration setup, inspect the five expert
-  colors, 80m Classic, radio Sprint, both rental choices and private fields
+  colors, 80m Classic, radio Sprint, both rental choices and personal information
   in **Event setup**. Expect 16 paid orders, one pending, two SI rentals and
   two receiver rentals. Aster and Birch have separate lines on one order.
 - [ ] For a multi-event assignment, try **Test connection**. Pick the event
@@ -139,21 +139,26 @@ access can keep the pairing. The following checks are separate tests.
 
 ## Optional · Organizer Check-in
 
-- [ ] Confirm **Include private registrant information** is checked for the
-  test member and that the club allows private downloads.
+- [ ] Under **Authorized Users**, confirm **Include personal information**
+  is checked for the test member. Verify that **Club-wide access settings**
+  shows **Organizer Check-in allowed**. Can the administrator explain how to change access
+  for this person and for the whole club?
 - [ ] With **Imported** open, choose **Setup → Competitors → Organizer Check-in...**.
   Verify the **Events URL** and **Registration token · Saved**. Leave the
   field empty. If you skipped saving, enter the same **Registration token**.
   Choose **Load check-in**. Expect all 18 participants without another
-  pairing. Search for `LAB301` and open Aster Owl.
+  pairing. Imagine a participant is overdue. Search for `LAB301` and select
+  Aster Owl under **Personal information**. Find the phone number and license
+  plate. Verify that both stay out of competitor lists and published results.
 - [ ] Choose **Save offline up to 24 hours**, then **Lock**. Skip this save
   if it would replace an unrelated offline copy. Choose **Open offline**,
   reusing the same Registration token, and repeat the search. Select
   **Purge offline copy → Confirm purge**, then lock. Offline access can
   outlast online revocation until the next denial or the local deadline.
-- [ ] Have the administrator clear **Include private registrant information**
-  for the test member and save. Confirm **Load check-in** is denied while
-  **Retrieve registrations** still works. Restore permission and reopen
+- [ ] Have the administrator clear **Include personal information**
+  for the test member and save. Confirm **Load check-in** explains that the
+  Event Director can still build competitor lists and who can authorize
+  check-in. Verify **Retrieve registrations** still works. Restore permission and reopen
   check-in with the same Registration token.
 
 ## Optional · administrator and Event Director verify withdrawal
@@ -170,7 +175,7 @@ access can keep the pairing. The following checks are separate tests.
   out of both accounts. Imported competitors remain available.
 - [ ] Record which step needed help, the expected and actual counts, app
   and plugin versions, and whether you could finish independently. Omit
-  credentials, order identifiers and private fields from feedback.
+  credentials, order identifiers and personal information from feedback.
 
 ## Quick start with Device access
 

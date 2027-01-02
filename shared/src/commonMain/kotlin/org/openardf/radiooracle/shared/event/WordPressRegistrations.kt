@@ -113,7 +113,7 @@ object WordPressRegistrations {
     fun event(text: String): RegistrationEvent = catalog(text).events.single()
 
     // Even an empty roster is not an organizer response. Keep parser errors containing
-    // fragments of the private body out of exception reports and diagnostics.
+    // fragments of personal information out of exception reports and diagnostics.
     fun organizer(text: String, expectedId: String): OrganizerSnapshot = try {
         val body = json.parseToJsonElement(text).jsonObject
         require(body.keys.none { it in setOf("summary", "payment_counts", "unobserved_fields") })
@@ -127,7 +127,7 @@ object WordPressRegistrations {
         }
         snapshot
     } catch (_: Exception) {
-        throw IllegalArgumentException("A complete private check-in response for this event is required.")
+        throw IllegalArgumentException("A complete Organizer Check-in response for this event is required.")
     }
 
     // The registrations response is authoritative. A second summary request could see newer orders.

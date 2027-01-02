@@ -30,15 +30,16 @@ Practice with the [standard Gray Owl import](gray-owl-director-trial.md#standard
 
 ## Authorize an Event Director
 
-In the WordPress registration plugin (evaluation build 0.3.1n), open
-**Radio-Oracle → Authorized Users** as the site administrator. Select an
+In the WordPress registration plugin (evaluation build 0.3.1o), open
+**Radio-Oracle → Authorized Users** as the website administrator. Select an
 existing member and choose **Review access**. New members start with no
 access. Their regular WordPress roles stay unchanged.
 
-1. The Event Director is responsible for running the event. For a new
-   assignment, **Include private registrant information** starts checked
-   so they can see all mapped answers in **Organizer Check-in**. Clear it
-   for someone who only needs competitor lists. Changes apply on the next
+1. By default, Event Directors can view all the registration information
+   your club makes available for their events. **Include personal information**
+   (recommended) starts checked for new assignments when the club allows it.
+   Clear this box to let this person build competitor lists without access
+   to **Organizer Check-in**. Changes apply on the next
    request from every paired computer. The same **Registration token**
    continues to work for competitor lists.
 2. Select **All current and future events** for club-wide access, **Selected
@@ -53,20 +54,21 @@ access. Their regular WordPress roles stay unchanged.
    device, or revoke all access. After full revocation, restoring permission
    requires pairing again. Resuming a suspended assignment keeps its pairings.
 
-### Club privacy
+### Club-wide access settings
 
-To stop private downloads for all events, open **Authorized Users → Club
-privacy** and choose **Block private downloads**. This blocks Organizer
+To stop downloads of personal information for every event, open
+**Authorized Users → Club-wide access settings** and choose
+**Block downloads of personal information**. This blocks Organizer
 Check-in on the next request. Event Directors can still retrieve
 registrations. Website administrators can still use **Organizer** in WordPress.
 An offline copy can remain usable until its deadline or an online denial.
 
-Review **Current permissions** before choosing **Allow private downloads**.
+Review **Current permissions** before choosing **Allow downloads of personal information**.
 The same Registration token will reopen check-in for approved Event Directors.
 Anyone given registration access during the block keeps that restriction.
 
-For one event, leave an unwanted field empty under **Event setup → Private
-registrant information** to omit that answer from check-in. To stop asking
+For one event, leave an unwanted field empty under **Event setup → Personal
+information** to omit that answer from check-in. To stop asking
 the question, have the store administrator remove it from the Ecwid
 registration item. Neither step erases past orders.
 
@@ -95,10 +97,11 @@ Personal tokens from **Connect Radio-Oracle** follow the member's access dates.
 
 ## Connect
 
-For the Gray Owl trial, use Radio-Oracle 1.0.60n with plugin 0.3.1n.
+For the Gray Owl trial, use Radio-Oracle 1.0.60o with plugin 0.3.1o.
 Pair each Event Director computer once. One **Registration token** works
-for competitor lists and, when authorized, **Organizer Check-in**. Pair
-again if this computer used an earlier evaluation build. A computer that
+for competitor lists and, when authorized, **Organizer Check-in**.
+Keep a valid pairing from 0.3.1n. If the computer was last paired before
+0.3.1n, pair it again. A computer that
 was shared with assistants should use **Device access** instead.
 
 1. Open the Race File or a member of the series. Prepare controls and
@@ -122,7 +125,7 @@ was shared with assistants should use **Device access** instead.
    the right event. Compare the first eight characters of the **Event ID** to distinguish similar names.
    The download continues automatically. Verify the event name and counts
    before matching races. If access is denied, check the **Events URL** and
-   **Registration token** or ask the site administrator to check your assignment.
+   **Registration token** or ask the website administrator to check your assignment.
 
 **Test connection** optionally checks access without downloading participants.
 After **Success**, select **Retrieve registrations**. Either successful
@@ -258,27 +261,38 @@ to clear the downloaded registrations and **Registration token**. Changing races
 series you can still review the last download. Closing the app, switching
 series, losing access or reaching the known expiration clears that review. To remove a
 saved **Registration token** as well, use **Disconnect** on the connection screen.
-The private check-in view uses its own connection. Android import remains
+**Organizer Check-in** uses the same Registration token. Radio-Oracle
+requests personal information only when you open or refresh the check-in list.
+Android import remains
 [a later phase](multiplatform-roadmap.md#radio-oracle-client-milestones).
 
 ## Organizer Check-in
 
+Personal information such as phone numbers, email addresses, vehicle
+descriptions and license plate numbers can help keep participants safe.
+If a participant is overdue, the Event Director can use **Organizer Check-in**
+to look up their phone number and identify their car in the parking lot.
+Radio-Oracle keeps these details out of competitor lists, scoring and
+published results.
+
 Use a trusted desktop with the appropriate Race File open. This read-only
-view helps the check-in team look up participants. It does not record
-attendance, decide eligibility or edit competitors.
+view lets you look up answers without changing attendance or competitor records.
 
 1. Choose **Setup → Competitors → Organizer Check-in...**. Check the
    **Events URL**. If **Registration token · Saved** appears, leave the
    field empty. Otherwise enter the same **Registration token** you used
    for import. If this is your first visit, follow [Connect](#connect)
    to pair the computer and paste the two values together here.
-2. Select **Load check-in**. Choose the event if asked. If access is
-   denied, ask the website administrator to check **Include private
-   registrant information** in **Authorized Users** and **Club privacy**.
-   Once permission is restored, select **Load check-in** again.
-   Temporary **Device access** never includes check-in.
-3. Verify the event name and last refresh. Search by name, SI number,
-   email, phone, vehicle, plate or notes. Select a name to reveal the
+2. Select **Load check-in**. Choose the event if asked. With registration
+   access only, you can still build competitor lists. Ask your website
+   administrator to review **Include personal information** and
+   **Club-wide access settings** under **Authorized Users**. After a change
+   to these settings, select **Load check-in** with the same Registration token.
+   If WordPress rejects the token itself, check the token and your event
+   assignment. Temporary **Device access** never includes check-in.
+3. Verify the event name and last refresh. Use **Search registrations** to
+   find a name, SI number, email, phone, vehicle, plate or note. Under
+   **Personal information**, select a name to reveal the
    details. Select it again to collapse them. **Lock** hides the list. A saved Registration
    token can reopen it. Lock the computer when you step away.
 
@@ -295,9 +309,10 @@ An explicit zero remains visible. A caption such as `0~ The map with my
 entry is enough` is preserved. Searching does not change the event totals.
 
 Choose **Refresh** after a correction in the store. The summary shows new,
-updated and missing registrations since the last read. A failed or partial
-read keeps the previous view. Checking for new registrations never downloads these private
-details. They stay out of Race Files, series archives, scores, results,
+updated and missing registrations since the last read. A network failure
+or partial read keeps the previous view. An access denial clears it.
+Checking for new registrations never downloads personal information.
+These details stay out of Race Files, series archives, scores, results,
 printouts, exports and diagnostics.
 
 ### Offline access and cleanup
@@ -332,11 +347,11 @@ Revoke the grant in WordPress and remove the temporary file afterward.
 The lab selects the unique Gray Owl fixture by name and pins its event ID.
 The interactive app lets the Event Director make that choice.
 
-To include check-in, use a test Event Director with private access and
+To include check-in, use a test Event Director with **Include personal information** checked and
 an expiration date. Run `just wordpress-organizer-lab /path/to/private-token-file`
 with a single file outside the checkout. Revoke the test access and remove
 the file afterward. The two tests verify all 18 fictional contacts and vehicles,
-17 orders, 32 local race links, private data separation and offline reopening.
+17 orders, 32 local race links, separation of personal information and offline reopening.
 They simulate a previous phone number locally and refresh from the test
 store. The temporary encrypted copy is purged. For a manual check, search
 for `LAB301` and verify Aster Owl. Birch Owl shares that order.

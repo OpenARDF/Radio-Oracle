@@ -89,6 +89,28 @@ class DesktopWordPressClientTest {
             assertTrue(error.denied)
             assertTrue(error.choices.isEmpty())
             assertTrue(error.message.orEmpty().contains("Authorized Users"))
+            val reason = error.message.orEmpty()
+            assertTrue(reason.contains("You can still build competitor lists"))
+            assertTrue(reason.contains("website administrator"))
+            assertTrue(reason.contains("Include personal information"))
+            assertTrue(reason.contains("Club-wide access settings"))
+            assertTrue(reason.contains("Load check-in"))
+            assertFalse(reason.contains("private", ignoreCase = true))
+            assertTrue(paths.single().endsWith("/events"))
+        }
+    }
+
+    @Test
+    fun deniedTokenDoesNotPromiseRegistrationAccess() {
+        WordPressTestSite.serve { site, paths ->
+            // A rejected catalog never confirms even registration-only access.
+            val rejected = "7".repeat(64)
+            val error = assertThrows(WordPressFailure::class.java) { DesktopWordPressClient(site, rejected).organizer() }
+            val reason = error.message.orEmpty()
+            assertTrue(error.denied)
+            assertTrue(reason.contains("Registration token") && reason.contains("website administrator"))
+            assertTrue(reason.contains("Load check-in"))
+            assertFalse(reason.contains("still build") || reason.contains(rejected))
             assertTrue(paths.single().endsWith("/events"))
         }
     }
@@ -202,8 +224,8 @@ class DesktopWordPressClientTest {
         try {
             val client = DesktopWordPressClient("http://127.0.0.1:" + server.address.port, token)
             // Offer a safe corrective action even if the server returns private text instead of event data.
-            val guidance = mapOf(302 to "Copy the Events URL", 401 to "site administrator",
-                403 to "site administrator", 404 to "Events URL", 502 to "try again", 200 to "Radio-Oracle plugin")
+            val guidance = mapOf(302 to "Copy the Events URL", 401 to "website administrator",
+                403 to "website administrator", 404 to "Events URL", 502 to "try again", 200 to "Radio-Oracle plugin")
             for ((code, action) in guidance) {
                 status = code
                 val failure = assertThrows(WordPressFailure::class.java) { client.load() }

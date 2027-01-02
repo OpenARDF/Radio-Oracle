@@ -19,6 +19,12 @@ internal object RegistrationLabels {
     const val RETRIEVE = "Retrieve registrations from WordPress"
     const val DOWNLOAD = "Retrieve registrations"
     const val REVIEW = "Registrations requiring review"
+    const val PERSONAL = "Personal information"
+    const val CHECK_IN = "Organizer Check-in"
+    const val LOAD_CHECK_IN = "Load check-in"
+    // These are the names an administrator will find in the WordPress plugin.
+    const val CHECK_IN_SETTINGS = "Include personal information and Club-wide access settings under Authorized Users"
+    const val CHECK_IN_EXPIRED = "Access to $CHECK_IN expired. Ask your website administrator to renew your access in Authorized Users. Then select $LOAD_CHECK_IN."
 
     // Keep the button name identical in the instructions and in any recovery message.
     const val PASTE = "Paste $URL and $REGISTRATION"
@@ -67,7 +73,7 @@ internal fun SaveRegistrationToken(checked: Boolean, enabled: Boolean, change: (
         Checkbox(checked, change, enabled = enabled)
         Text("Save the ${RegistrationLabels.REGISTRATION} in this computer’s password manager")
     }
-    if (checked) Text("Save only on a trusted computer. Anyone using this saved token can access the same registrations and any private information you can view.")
+    if (checked) Text("Save only on a trusted computer. Anyone using this saved token can see the same registrations and personal information you can view.")
 }
 
 @Composable

@@ -21,7 +21,7 @@ internal class DesktopOrganizerCache(
     private fun scope(token: String) = courseFileDigest("organizer\n$token".encodeToByteArray())
 
     // Let import notice lost event access without decrypting or downloading any
-    // private answers. Check the event fingerprint against the encrypted ID on open.
+    // personal information. Check the event fingerprint against the encrypted ID on open.
     private fun eventScope(token: String, id: String) = courseFileDigest("check-in-event\n$token\n$id".encodeToByteArray())
 
     @Synchronized
@@ -115,7 +115,8 @@ internal class DesktopOrganizerAccess(
         // A previously unlinked Race File may accept its first event. Pin that choice
         // before refreshing the stored copy, even if the WordPress event listing changes.
         if (verifiedEvent != null && verifiedEvent != latest.event.id) {
-            throw WordPressFailure("The event changed. Lock this view and check the organizer connection.")
+            // The operator may never have saved an offline copy for this event.
+            throw WordPressFailure("The event changed. No offline copy was replaced. Select Lock, check the Events URL and Registration token, then select Load check-in.")
         }
         verifiedEvent = latest.event.id
         // Multi-event credentials can open another event online. Replacing a different
