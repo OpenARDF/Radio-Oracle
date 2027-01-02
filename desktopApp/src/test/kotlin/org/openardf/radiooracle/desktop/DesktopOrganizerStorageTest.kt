@@ -13,7 +13,7 @@ class DesktopOrganizerStorageTest {
     private var now = 1_800_000_000_000L
     private val path get() = folder.root.toPath().resolve("private/check-in.enc")
     private fun cache() = DesktopOrganizerCache(path) { now }
-    private val token = WordPressTestSite.organizerToken
+    private val token = WordPressTestSite.directorToken
 
     @Test
     fun selectingADifferentEventWithTheSameCredentialNeedsExplicitOfflineReplacement() {
@@ -30,6 +30,36 @@ class DesktopOrganizerStorageTest {
     private val view = OrganizerSnapshot(1, RegistrationEvent("lab", "Fictional lab"), true, "one", "2026-12-12T10:00:00Z", 1,
         listOf(OrganizerEntry("person", "a", "order", "Private Name",
             OrganizerDetails(plate = "LAB-555", comments = "Quiet note", email = "secret@example.invalid"))))
+
+    @Test
+    fun importRemovesOnlyTheMatchingPrivateCopyWhenPermissionOrScopeShrinks() {
+        val local = cache()
+        val allowed = java.util.concurrent.atomic.AtomicBoolean(true)
+        val events = java.util.concurrent.atomic.AtomicReference(WordPressTestSite.multiple)
+        WordPressTestSite.serve(allowed::get, events::get) { site, paths ->
+            val client = DesktopWordPressClient(site, token, "lab", local)
+            local.save(view, token)
+            client.load()
+            DesktopWordPressClient(site, WordPressTestSite.token, "lab", local).load()
+            assertTrue(Files.exists(path))
+            allowed.set(false)
+            assertEquals("lab", client.load().event.id)
+            assertFalse(Files.exists(path))
+            allowed.set(true)
+            local.save(view, token)
+            events.set("""{"api_version":1,"events":[{"id":"other","name":"Winter"}]}""")
+            // A valid import for another event must still notice the removed scope.
+            DesktopWordPressClient(site, token, "other", local).load()
+            assertFalse(Files.exists(path))
+            assertFalse(paths.any { it.endsWith("/organizer") })
+            val revoked = "7".repeat(64)
+            local.save(view, revoked)
+            assertTrue(assertThrows(WordPressFailure::class.java) {
+                DesktopWordPressClient(site, revoked, "lab", local).load()
+            }.denied)
+            assertFalse(Files.exists(path))
+        }
+    }
 
     @Test
     fun shorterWordPressGrantBoundsACopyEvenAfterRefreshing() {
@@ -52,7 +82,7 @@ class DesktopOrganizerStorageTest {
     }
 
     @Test
-    fun optInReopensOnlyWithTheOrganizerTokenForTheSameEventAndPurges() {
+    fun optInReopensOnlyWithTheRegistrationTokenForTheSameEventAndPurges() {
         val local = cache()
         assertFalse(Files.exists(path))
         val until = local.save(view, token)
@@ -90,12 +120,26 @@ class DesktopOrganizerStorageTest {
     }
 
     @Test
+    fun eventChangeDoesNotSuggestAnOfflineCopyExists() {
+        var next = view
+        val desk = DesktopOrganizerAccess(token, cache()) { next }
+        desk.read()
+        next = view.copy(event = RegistrationEvent("another", "Different race"))
+        val message = assertThrows(WordPressFailure::class.java) { desk.read() }.message.orEmpty()
+        assertFalse(message.contains("Your offline copy"))
+        assertTrue(message.contains("Lock") && message.contains("Load check-in"))
+        assertFalse(Files.exists(path))
+    }
+
+    @Test
     fun anotherEventCannotReplaceTheOfflineCopyOnRefresh() {
         var next = view
         val desk = DesktopOrganizerAccess(token, cache()) { next }
         desk.save(desk.read())
         next = view.copy(event = RegistrationEvent("another", "Different race"))
-        assertThrows(WordPressFailure::class.java) { desk.read() }
+        val message = assertThrows(WordPressFailure::class.java) { desk.read() }.message.orEmpty()
+        assertTrue(message.contains("Lock") && message.contains("Load check-in"))
+        assertTrue(message.contains("No offline copy was replaced"))
         assertEquals(view, cache().open(token, setOf("lab")))
     }
 

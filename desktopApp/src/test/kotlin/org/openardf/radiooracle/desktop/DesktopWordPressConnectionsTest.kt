@@ -11,6 +11,31 @@ class DesktopWordPressConnectionsTest {
     private val token = "c".repeat(64)
 
     @Test
+    fun pasteRequiresTheRightTokenAndNeverConnectsOnItsOwn() {
+        val address = "$url/wp-json/radio-oracle/v1/events"
+        val clipboard = "Radio-Oracle · Registration token\n$address\n$token"
+        var pasted = false
+        val accept: (String, String) -> Unit = { site, key -> pasted = site == address && key == token }
+        assertTrue(readConnection(clipboard, accept).isEmpty())
+        assertTrue(pasted)
+        // Accept only the label copied by the matching WordPress action.
+        val obsolete = clipboard.replace("Registration token", "Roster token")
+        val advice = readConnection(obsolete) { _, _ -> error("Unexpected paste") }
+        assertTrue(advice.contains("Copy Events URL and Registration token") && !advice.contains(token))
+        val wrong = readConnection(clipboard.replace("Registration", "Organizer")) { _, _ -> error("Unexpected paste") }
+        assertTrue(wrong.contains("Registration token") && !wrong.contains(token))
+        val message = readConnection("wrong clipboard") { _, _ -> error("Unexpected paste") }
+        assertTrue(message.contains("clipboard"))
+        assertTrue(message.contains("Copy Events URL and Registration token"))
+        assertTrue(message.contains("Paste Events URL and Registration token"))
+        for (invalid in listOf(clipboard.replace("Registration", "Organizer"), "$clipboard\nextra",
+            clipboard.replace("https:", "http:"), clipboard.replace(address, "$address?$token"), token)) {
+            val error = readConnection(invalid) { _, _ -> error("Unexpected paste") }
+            assertTrue(error.isNotBlank() && !error.contains(token))
+        }
+    }
+
+    @Test
     fun bindsTheRememberedTokenToOneAddressAndForgetsIt() {
         val prefs = Preferences.userRoot().node("test-" + UUID.randomUUID())
         val secrets = mutableMapOf<String, String>()
@@ -29,7 +54,8 @@ class DesktopWordPressConnectionsTest {
             assertEquals(listOf(url), prefs.keys().map { prefs.get(it, "") })
             val reopened = WordPressConnections(prefs, vault)
             assertEquals(token, reopened.resolve(url, ""))
-            assertThrows(WordPressFailure::class.java) { reopened.resolve("$url/other", "") }
+            val missing = assertThrows(WordPressFailure::class.java) { reopened.resolve("$url/other", "") }
+            assertTrue(missing.message.orEmpty().contains("Paste Events URL and Registration token"))
             reopened.disconnect()
             assertTrue(secrets.isEmpty())
             assertEquals("", settings.address)

@@ -8,7 +8,7 @@
 
 ## Desktop registration
 
-Import registrations from authorized WordPress events, review changes before applying them and use an expiring offline copy for private check-in. See the [registration guide](wordpress-registration.md).
+Import registrations from authorized WordPress events and review changes before applying them. With permission, use the same Registration token in **Organizer Check-in** to find a participant’s phone number or vehicle. An expiring offline copy keeps personal information available at events without internet access. See the [registration guide](wordpress-registration.md).
 
 ## Android release notes
 

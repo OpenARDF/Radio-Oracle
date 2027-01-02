@@ -6,7 +6,7 @@ import org.openardf.radiooracle.shared.files.CompetitorCsvImportRow
 import org.openardf.radiooracle.shared.sportident.SportIdentCodes
 
 /** Explicit choices can override the Practice defaults. The v1 roster supplies no gender. */
-data class RegistrationAssignment(val categoryId: String?, val isMan: Boolean) {
+data class RegistrationAssignment(val categoryId: String?, val isMan: Boolean, val localSi: Int? = null) {
     companion object {
         // Open has no gender restriction. Use its stored Practice default for the required
         // legacy Boolean without inferring anything from a participant's name.
@@ -58,6 +58,21 @@ class RegistrationReview(
         entry.selections.singleOrNull { it.race == race }?.let { entry to it }
     }
     private val cards = selections.mapNotNull { it.first.si.toIntOrNull() }.groupingBy { it }.eachCount()
+
+    // A locally supplied card belongs only to this race. Reserve numbers from the
+    // entire incoming list, including additions and corrections awaiting approval.
+    fun localCardIssue(entry: RegistrationEntry, input: String, approved: Map<String, RegistrationAssignment>): String? {
+        if (input.isBlank()) return null
+        val number = input.toIntOrNull()
+        return when {
+            entry.si.isNotBlank() || entry.siRent -> "Use the competitor editor to change an assigned or rented card."
+            number == null || input.any { it !in '0'..'9' } || !SportIdentCodes.isSINumberValid(number) ->
+                "Enter a valid SI number."
+            number in cards || number in assignedCards || approved.any { it.key != entry.id && it.value.localSi == number } ->
+                "SI number already used in this race."
+            else -> null
+        }
+    }
 
     private val reconciliation = RegistrationChanges(event, race, entries, project, assignedCards, cards)
     val changes = reconciliation.changes
@@ -138,8 +153,11 @@ class RegistrationReview(
                 requireNotNull(project.raceData.categories.singleOrNull { it.category.id == id }?.category)
             }
             require(category?.gender?.isMan == null || category.isMan == assignment.isMan)
+            // Recheck at Apply. Keep the original feed in the link so a refresh
+            // recognizes the director's card assignment as a local change.
+            assignment.localSi?.let { require(localCardIssue(entry, it.toString(), included) == null) }
             CompetitorCsvImportRow(
-                siNumber = entry.si.toIntOrNull(), startNumber = null, firstName = entry.first,
+                siNumber = assignment.localSi ?: entry.si.toIntOrNull(), startNumber = null, firstName = entry.first,
                 lastName = entry.last, categoryName = category?.name.orEmpty(), isMan = assignment.isMan,
                 birthYear = null, club = entry.club, personId = "", startTimeText = null, siRent = entry.siRent,
                 registrationLink = entry.linkFor(event, choice)

@@ -5,17 +5,16 @@ import java.nio.file.Path
 import java.util.UUID
 import org.openardf.radiooracle.shared.event.*
 
-internal data class RaceApproval(
-    val targetId: String,
-    val rows: Map<String, RegistrationAssignment>,
-    val edits: Map<String, RegistrationEdit> = emptyMap()
-)
+// Retain matches for races with no additions yet, but only while reviewing this download.
+internal data class WordPressRaceMatches(val eventId: String, val snapshotId: String, val files: Map<String, String>)
 
 /** The modal preview owns a fixed set of targets. A refresh or target change discards approvals. */
 internal class DesktopWordPressImport(
     val targets: List<DesktopSpreadsheetCompetitorImportTarget>,
     val manifest: Path?,
-    private val store: EventSeriesStore = DesktopEventSeriesFiles
+    private val store: EventSeriesStore = DesktopEventSeriesFiles,
+    val reviewOnly: Boolean = false,
+    val priorMatches: WordPressRaceMatches? = null
 ) {
     // Pair the reviewed in-memory model with the actual file contents. Reject an older unsaved
     // view of a series member before recording its fingerprint for the transactional writer.
@@ -35,6 +34,27 @@ internal class DesktopWordPressImport(
             .mapNotNull { it.competitorCategory.competitor.registrationLink }
             .filter { it.eventId == event.id }.map { it.race }.distinct().map { it to target }
     }.groupBy({ it.first }, { it.second })
+
+    // Background refresh and the interactive review must resolve the same targets.
+    // A stored link takes precedence over choices from a previous dialog.
+    fun initialFiles(roster: RegistrationRoster, linked: Map<String, List<DesktopSpreadsheetCompetitorImportTarget>>) =
+        buildMap<String, String> {
+            val prior = priorMatches?.takeIf { it.eventId == roster.event.id && it.snapshotId == roster.snapshotId }
+            prior?.files?.forEach { (race, id) ->
+                val target = targets.singleOrNull { it.targetId == id }
+                if (race !in linked && target != null && roster.entries.any { row ->
+                    row.selections.any { it.race == race && it.raceType == target.projectFile.raceData.race.raceType }
+                }) put(race, id)
+            }
+            linked.forEach { (race, files) -> files.singleOrNull()?.let { put(race, it.targetId) } }
+        }
+
+    fun countPending(roster: RegistrationRoster): Int {
+        val plans = initialFiles(roster, linkedTargets(roster.event)).mapValues { (race, id) ->
+            review(roster, race, targets.single { it.targetId == id })
+        }
+        return RegistrationQueue(roster, plans).tasks.size
+    }
 
     fun review(roster: RegistrationRoster, race: String, target: DesktopSpreadsheetCompetitorImportTarget) =
         RegistrationReview(roster.event, roster.entries, race, target.projectFile)

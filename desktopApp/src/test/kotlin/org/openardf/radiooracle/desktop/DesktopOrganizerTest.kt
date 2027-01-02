@@ -18,29 +18,26 @@ class DesktopOrganizerTest {
             val roster = DesktopWordPressClient(site, WordPressTestSite.token)
             val denial = assertThrows(WordPressFailure::class.java) { roster.organizer() }
             assertTrue(denial.denied)
-            assertTrue(paths.last().endsWith("/lab/organizer"))
+            assertTrue(paths.single().endsWith("/events"))
             assertTrue(roster.load().entries.isEmpty())
-            val privateClient = DesktopWordPressClient(site, WordPressTestSite.organizerToken)
+            val privateClient = DesktopWordPressClient(site, WordPressTestSite.directorToken)
             assertThrows(WordPressFailure::class.java) { privateClient.organizer(setOf("other")) }
             assertTrue(paths.last().endsWith("/events"))
             val details = privateClient.organizer(setOf("lab"))
             assertEquals("LAB-301", details.entries.single().organizer.plate)
-            assertFalse(paths.any { it.contains(WordPressTestSite.organizerToken) })
+            assertFalse(paths.any { it.contains(WordPressTestSite.directorToken) })
         }
     }
 
     @Test
     fun grayOwlOrganizerThroughWordPress() {
-        val privatePath = System.getProperty("radiooracle.wordpressOrganizerToken")
-        org.junit.Assume.assumeTrue("Requires the isolated Gray Owl organizer lab", privatePath != null)
-        val site = "http://127.0.0.1:8787"
-        val token = Files.readString(Path.of(privatePath)).trim()
-        val rosterToken = Files.readString(Path.of(System.getProperty("radiooracle.wordpressLabToken"))).trim()
-        val ordinary = grayOwlRosterClient(rosterToken)
-        assertTrue(assertThrows(WordPressFailure::class.java) { ordinary.organizer() }.denied)
-        val roster = ordinary.load()
+        val file = System.getProperty("radiooracle.wordpressLabToken")
+        org.junit.Assume.assumeTrue("Requires the isolated Gray Owl check-in lab",
+            file != null && java.lang.Boolean.getBoolean("radiooracle.wordpressCheckIn"))
+        val token = Files.readString(Path.of(file)).trim()
+        val client = grayOwlRosterClient(token)
+        val roster = client.load()
         assertEquals("Gray Owl registration lab", roster.event.name)
-        val client = DesktopWordPressClient(site, token)
         val view = client.organizer(setOf(roster.event.id))
         // Both temporary and personal grants in the evaluation lab have an end date.
         assertTrue(requireNotNull(view.accessExpiresAt) > System.currentTimeMillis() / 1000)
@@ -77,7 +74,7 @@ class DesktopOrganizerTest {
         val offline = DesktopOrganizerCache(path).open(token, setOf(roster.event.id))
         assertEquals(latest, offline)
         assertEquals(18, offline.search("Test Wagon").size)
-        assertThrows(WordPressFailure::class.java) { cache.open(rosterToken, emptySet()) }
+        assertThrows(WordPressFailure::class.java) { cache.open("not-the-paired-device", emptySet()) }
         val encrypted = Files.readString(path)
         assertFalse(encrypted.contains(token) || encrypted.contains("example.invalid") || encrypted.contains("Test Wagon"))
         cache.purge()

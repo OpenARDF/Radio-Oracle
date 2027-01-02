@@ -1040,6 +1040,7 @@ class DesktopNavigationTest {
             listOf(
                 "Import",
                 "Export",
+                "Retrieve registrations from WordPress...",
                 "Organizer Check-in...",
                 "Delete All Competitors..."
             ),
@@ -1053,7 +1054,6 @@ class DesktopNavigationTest {
                 "Import Competitors From Race File...",
                 "Import Spreadsheet...",
                 "Import EventReg Website...",
-                "Import Competitors from WordPress...",
                 "Import IOF EntryList XML..."
             ),
             competitorItems.first { it.label == "Import" }.children.map { it.label }
@@ -1092,6 +1092,12 @@ class DesktopNavigationTest {
             DesktopNavAction.DeleteAllCategories,
             categoryItems.first { it.label == "Delete All Categories..." }.action
         )
+        assertCompetitorActions(competitorItems)
+        assertFalse(setupItems.any { it.label == "Imports" })
+        assertFalse(setupItems.any { it.label == "Setup Exports" })
+    }
+
+    private fun assertCompetitorActions(competitorItems: List<DesktopNavItem>) {
         val competitorImportItems = competitorItems.first { it.label == "Import" }.children
         val competitorExportItems = competitorItems.first { it.label == "Export" }.children
         assertEquals(DesktopNavAction.ImportCompetitorsCsv, competitorImportItems.first { it.label == "Import Competitors CSV..." }.action)
@@ -1105,7 +1111,7 @@ class DesktopNavigationTest {
         )
         assertEquals(DesktopNavAction.ImportEventRegCompetitors, competitorImportItems.first { it.label == "Import EventReg Website..." }.action)
         assertTrue(competitorImportItems.first { it.label == "Import EventReg Website..." }.requiresEventFile)
-        val wordpress = competitorImportItems.first { it.label == "Import Competitors from WordPress..." }
+        val wordpress = competitorItems.single { it.label == "Retrieve registrations from WordPress..." }
         // Private access has its own action, outside the import and export groups.
         assertEquals("OrganizerCheckIn", competitorItems.first { it.label == "Organizer Check-in..." }.action?.name)
         assertEquals(DesktopNavAction.ImportWordPressCompetitors, wordpress.action)
@@ -1114,8 +1120,6 @@ class DesktopNavigationTest {
         assertEquals(DesktopNavAction.ExportCompetitorsCsv, competitorExportItems.first { it.label == "Export Competitors CSV..." }.action)
         assertEquals(DesktopNavAction.ExportIofEntryListXml, competitorExportItems.first { it.label == "Export IOF EntryList XML..." }.action)
         assertEquals(DesktopNavAction.DeleteAllCompetitors, competitorItems.first { it.label == "Delete All Competitors..." }.action)
-        assertFalse(setupItems.any { it.label == "Imports" })
-        assertFalse(setupItems.any { it.label == "Setup Exports" })
     }
 
     @Test
@@ -1454,6 +1458,8 @@ class DesktopNavigationTest {
             .mapNotNull { it.action }
             .toSet()
         val panelLocalActions = setOf(
+            // The roster header opens the downloaded review without a second menu command.
+            DesktopNavAction.ReviewWordPressRegistrations,
             // Series Validation owns the results display, so its command belongs in that panel
             // instead of duplicating the same action in the left menu.
             DesktopNavAction.ValidateEventSeries,

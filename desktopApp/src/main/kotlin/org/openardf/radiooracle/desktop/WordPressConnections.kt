@@ -17,12 +17,12 @@ internal class WordPressConnections(private val prefs: Preferences, private val 
     fun resolve(url: String, entered: String): String = when {
         entered.isNotBlank() -> entered.trim()
         url.isNotEmpty() && url == address -> secure { vault.read(account(url)) }
-        else -> throw WordPressFailure("Enter a roster token for this site.")
+        else -> throw WordPressFailure("The ${RegistrationLabels.REGISTRATION} is missing. Select ${RegistrationLabels.PASTE} or enter the ${RegistrationLabels.REGISTRATION} for this site.")
     }
 
     fun remember(url: String, token: String) {
         require(address.isEmpty() || url == address) { "Disconnect the saved site before remembering a different one." }
-        require(url.length <= Preferences.MAX_VALUE_LENGTH && !url.contains(token)) { "Check the site URL." }
+        require(url.length <= Preferences.MAX_VALUE_LENGTH && !url.contains(token)) { "Check the Events URL." }
         secure {
             vault.save(account(url), token)
             prefs.put("url", url)
@@ -42,7 +42,7 @@ internal class WordPressConnections(private val prefs: Preferences, private val 
     private fun account(url: String) = courseFileDigest(url.toByteArray())
 
     private fun <T> secure(action: () -> T): T {
-        val unavailable = "Could not access the OS keyring. Unlock it or use a token without saving."
+        val unavailable = "Could not open your computer’s password manager. Unlock it or enter the ${RegistrationLabels.REGISTRATION} without saving."
         return try {
             action()
         } catch (_: Exception) {

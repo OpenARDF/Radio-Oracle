@@ -17,6 +17,60 @@ class WordPressReviewTest {
     private fun review(file: EventProjectFile, vararg rows: RegistrationEntry) =
         RegistrationReview(event, rows.toList(), "80m", file)
 
+    @Test
+    fun aLocalCardIsValidatedAgainstTheIncomingRosterAndEveryOtherDecisionAtApply() {
+        val missing = entry.copy(si = "")
+        val plan = review(classic, missing, other.copy(siRent = false))
+        val local = RegistrationAssignment(null, true, localSi = 654321)
+        assertFailsWith<IllegalArgumentException> { plan.apply(mapOf("a" to local, "b" to local)) { "id" } }
+        assertFailsWith<IllegalArgumentException> { plan.apply(mapOf("a" to local.copy(localSi = 0))) { "id" } }
+        assertFailsWith<IllegalArgumentException> { review(classic, entry).apply(mapOf("a" to local)) { "id" } }
+        assertFailsWith<IllegalArgumentException> { review(classic, other).apply(mapOf("b" to local)) { "id" } }
+        assertFailsWith<IllegalArgumentException> {
+            review(classic, missing, other.copy(siRent = false, si = "654321")).apply(mapOf("a" to local)) { "id" }
+        }
+        val file = plan.apply(mapOf("a" to local)) { "id" }
+        assertTrue(review(file, missing).rows.single().unchanged)
+        val corrected = review(file, missing.copy(revision = "r2", si = "98765"))
+        assertNotNull(corrected.changes.single().differences.single { it.field == RegistrationField.SI }.protectedReason)
+        assertFailsWith<IllegalArgumentException> { review(file, other.copy(siRent = false)).apply(mapOf("b" to local)) { "id" } }
+    }
+
+    @Test
+    fun sharedOrdersDuplicateNamesAndSeveralWarningsDoNotDistortReviewCounts() {
+        val first = entry.copy(si = "", payment = "pending", issues = listOf("Missing SI number"))
+        val rows = listOf(first, other)
+        val roster = RegistrationRoster(1, event, true, "snapshot", "now", 2, mapOf("pending" to 1), emptyList(),
+            RegistrationSummary(1, 2, 2, mapOf("80m" to 2), 2, 0, 1, 1), rows)
+        val queue = RegistrationQueue(roster, mapOf("80m" to review(classic, first, other)))
+        assertEquals(2, queue.tasks.size)
+        assertEquals(setOf("a", "b"), queue.tasks.map { it.id }.toSet())
+        assertTrue(queue.tasks.first().reasons.containsAll(listOf("Missing SI number", "Payment pending")))
+        assertEquals(RegistrationTotals(0, 0, 2), queue.totals(emptyMap()).getValue("80m"))
+        assertTrue(queue.pending(mapOf("80m" to RaceApproval("local", selected))).isEmpty())
+    }
+
+    @Test
+    fun matchingCorrectionsExcludeLocalEditsAndAlreadyReviewedRaces() {
+        val names = listOf("First", "Second", "Locally edited", "Reviewed")
+        val original = entry.copy(selections = names.map { choice.copy(race = it) })
+        val incoming = original.copy(revision = "r2", club = "")
+        val plans = names.associateWith { race ->
+            val linked = RegistrationReview(event, listOf(original), race, classic)
+                .apply(mapOf("a" to RegistrationAssignment(null, true))) { race }
+            val file = if (race == "Locally edited")
+                EventProjectEditor.updateCompetitorClubPersonId(linked, race, "Local", "") else linked
+            RegistrationReview(event, listOf(incoming), race, file)
+        }
+        val roster = RegistrationRoster(1, event, true, "snapshot", "now", 1, mapOf("paid" to 1), emptyList(),
+            RegistrationSummary(1, 1, 1, names.associateWith { 1 }, 1, 0, 0, 0), listOf(incoming))
+        val approvals = mapOf("Reviewed" to RaceApproval("file", emptyMap(), mapOf("Reviewed" to RegistrationEdit("a", "r2"))))
+        val queue = RegistrationQueue(roster, plans)
+        val fern = plans.getValue("First").changes.single()
+        assertEquals(setOf("First", "Second"), queue.matchingCorrections(fern, setOf(RegistrationField.CLUB), approvals).keys)
+        assertTrue(queue.matchingCorrections(fern, emptySet(), approvals).isEmpty())
+    }
+
     // The destination's level controls inclusion, even if the WordPress event is identical.
     @Test
     fun practiceIncludesCleanNewEntriesAndEveryOtherLevelRequiresApproval() {

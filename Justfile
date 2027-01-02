@@ -342,9 +342,9 @@ event-category-remove event category flags="":
 wordpress-lab token_file:
     just gradle :desktopApp:test --rerun --tests '*DesktopWordPressImportTest.grayOwlThroughWordPress' -PwordpressLabToken={{quote(token_file)}}
 
-# Both files must be private and outside this checkout. Use only the isolated Gray Owl lab.
-wordpress-organizer-lab roster_file organizer_file:
-    just gradle :desktopApp:test --rerun --tests '*DesktopWordPressImportTest.grayOwlThroughWordPress' --tests '*DesktopOrganizerTest.grayOwlOrganizerThroughWordPress' -PwordpressLabToken={{quote(roster_file)}} -PwordpressOrganizerToken={{quote(organizer_file)}}
+# Exercise both operations with one Event Director token file outside the checkout. Loopback only.
+wordpress-organizer-lab token_file port="8787":
+    just gradle :desktopApp:test --rerun --tests '*DesktopWordPressImportTest.grayOwlThroughWordPress' --tests '*DesktopOrganizerTest.grayOwlOrganizerThroughWordPress' -PwordpressLabToken={{quote(token_file)}} -PwordpressCheckIn=true -PwordpressLabPort={{quote(port)}}
 
 desktop-check: compile test
 

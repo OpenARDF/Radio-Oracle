@@ -68,17 +68,27 @@ data class RegistrationRoster(
     @SerialName("payment_counts") val payments: Map<String, Int>,
     @SerialName("unobserved_fields") val unobserved: List<String>,
     val summary: RegistrationSummary,
-    val entries: List<RegistrationEntry>
+    val entries: List<RegistrationEntry>,
+    // Indefinite member grants omit the deadline.
+    @SerialName("access_expires_at") val accessExpiresAt: Long? = null
 )
 
 object WordPressRegistrations {
     private val json = Json { ignoreUnknownKeys = true }
 
+    // Both levels allow registration import. The catalog reports the current
+    // permission on every request, independently of when the device was paired.
+    @Serializable
+    enum class AccessLevel {
+        @SerialName("registration") REGISTRATION,
+        @SerialName("organizer") ORGANIZER
+    }
+
     @Serializable
     data class Listing(
         @SerialName("api_version") val version: Int,
         val events: List<RegistrationEvent>,
-        @SerialName("access_level") val accessLevel: String? = null
+        @SerialName("access_level") val accessLevel: AccessLevel
     ) {
         // A linked race narrows the catalog. Neither a later response nor a link
         // can broaden an existing selection or invent an event for this account.
@@ -95,7 +105,6 @@ object WordPressRegistrations {
     // would make it impossible to pin one event safely across refreshes.
     fun catalog(text: String): Listing {
         val listing = json.decodeFromString<Listing>(text)
-        require(listing.accessLevel in setOf(null, "roster", "organizer"))
         require(listing.version == 1 && listing.events.isNotEmpty() && listing.events.all { it.valid() })
         require(listing.events.distinctBy { it.id }.size == listing.events.size)
         return listing
@@ -104,7 +113,7 @@ object WordPressRegistrations {
     fun event(text: String): RegistrationEvent = catalog(text).events.single()
 
     // Even an empty roster is not an organizer response. Keep parser errors containing
-    // fragments of the private body out of exception reports and diagnostics.
+    // fragments of personal information out of exception reports and diagnostics.
     fun organizer(text: String, expectedId: String): OrganizerSnapshot = try {
         val body = json.parseToJsonElement(text).jsonObject
         require(body.keys.none { it in setOf("summary", "payment_counts", "unobserved_fields") })
@@ -118,7 +127,7 @@ object WordPressRegistrations {
         }
         snapshot
     } catch (_: Exception) {
-        throw IllegalArgumentException("A complete private check-in response for this event is required.")
+        throw IllegalArgumentException("A complete Organizer Check-in response for this event is required.")
     }
 
     // The registrations response is authoritative. A second summary request could see newer orders.
@@ -131,6 +140,7 @@ object WordPressRegistrations {
     fun validate(roster: RegistrationRoster, expectedId: String): RegistrationRoster {
         with(roster) {
             require(version == 1 && event.valid() && event.id == expectedId && complete)
+            require(accessExpiresAt == null || accessExpiresAt in 1..Long.MAX_VALUE / 1000)
             require(snapshotId.isNotBlank() && retrievedAt.isNotBlank() && count == entries.size)
             require(entries.distinctBy { it.id }.size == count)
             val orders = mutableMapOf<String, String>()

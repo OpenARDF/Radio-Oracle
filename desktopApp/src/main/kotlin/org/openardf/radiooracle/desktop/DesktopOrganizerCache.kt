@@ -20,6 +20,25 @@ internal class DesktopOrganizerCache(
     private val lifetime = 86_400_000L
     private fun scope(token: String) = courseFileDigest("organizer\n$token".encodeToByteArray())
 
+    // Let import notice lost event access without decrypting or downloading any
+    // personal information. Check the event fingerprint against the encrypted ID on open.
+    private fun eventScope(token: String, id: String) = courseFileDigest("check-in-event\n$token\n$id".encodeToByteArray())
+
+    @Synchronized
+    fun restrict(token: String, permitted: Set<String>) {
+        try {
+            if (expires(token) == null) return
+            val event = Files.newBufferedReader(path).use { reader ->
+                reader.readLine()
+                reader.readLine()
+                reader.readLine()
+            }
+            if (permitted.none { eventScope(token, it) == event }) purge()
+        } catch (_: Exception) {
+            throw WordPressFailure("Could not check the offline copy. Use Purge offline copy in Organizer Check-in before continuing.", denied = true)
+        }
+    }
+
     // The clock check also runs on every open. A suspended machine need not wake up
     // to enforce the deadline, and the next startup removes any expired ciphertext.
     suspend fun cleanExpiredCopies() = withContext(Dispatchers.IO) {
@@ -48,24 +67,26 @@ internal class DesktopOrganizerCache(
         require(until > clock())
         val encoded = Json.encodeToString(OrganizerSnapshot.serializer(), view)
         // Bind expiry and event inside authenticated ciphertext as well as checking the
-        // public housekeeping deadline. Only the organizer token unlocks this copy.
-        val protected = ProtectedCourseCipher.encrypt("check-in-v1\n$until\n${view.event.id}\n$encoded", token)
-        writeDesktopTextAtomically(path, "$until\n${scope(token)}\n$protected")
+        // public housekeeping deadline. Only the Registration token unlocks this copy.
+        val protected = ProtectedCourseCipher.encrypt("check-in-v2\n$until\n${view.event.id}\n$encoded", token)
+        writeDesktopTextAtomically(path, "$until\n${scope(token)}\n${eventScope(token, view.event.id)}\n$protected")
         return until
     }
 
+    @Synchronized
     fun open(token: String, events: Set<String>): OrganizerSnapshot = try {
         val deadline = requireNotNull(expires(token))
-        val encrypted = Files.newBufferedReader(path).use {
+        val (event, encrypted) = Files.newBufferedReader(path).use {
             require(it.readLine() == deadline.toString() && it.readLine() == scope(token))
-            requireNotNull(it.readLine())
+            requireNotNull(it.readLine()) to requireNotNull(it.readLine())
         }
         val fields = ProtectedCourseCipher.decrypt(encrypted, token).split('\n', limit = 4)
-        require(fields.size == 4 && fields[0] == "check-in-v1" && fields[1] == deadline.toString())
+        require(fields.size == 4 && fields[0] == "check-in-v2" && fields[1] == deadline.toString())
+        require(event == eventScope(token, fields[2]))
         require(events.isEmpty() || fields[2] in events)
         WordPressRegistrations.organizer(fields[3], fields[2])
     } catch (_: Exception) {
-        throw WordPressFailure("Cannot open this offline copy. Check the event, organizer token and expiration.")
+        throw WordPressFailure("Cannot open this offline copy. Check the event, ${RegistrationLabels.REGISTRATION} and expiration.")
     }
 
     @Synchronized
@@ -88,19 +109,14 @@ internal class DesktopOrganizerAccess(
         val latest = try {
             fetch()
         } catch (failure: WordPressFailure) {
-            if (failure.denied) {
-                try {
-                    if (cache.expires(token) != null) cache.purge()
-                } catch (_: Exception) {
-                    throw WordPressFailure("Access denied. Unable to delete the offline copy. Retry purge.", denied = true)
-                }
-            }
+            if (failure.denied) cache.restrict(token, emptySet())
             throw failure
         }
         // A previously unlinked Race File may accept its first event. Pin that choice
         // before refreshing the stored copy, even if the WordPress event listing changes.
         if (verifiedEvent != null && verifiedEvent != latest.event.id) {
-            throw WordPressFailure("The event changed. Lock this view and check the organizer connection.")
+            // The operator may never have saved an offline copy for this event.
+            throw WordPressFailure("The event changed. No offline copy was replaced. Select Lock, check the Events URL and Registration token, then select Load check-in.")
         }
         verifiedEvent = latest.event.id
         // Multi-event credentials can open another event online. Replacing a different

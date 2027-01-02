@@ -27,13 +27,16 @@ class DesktopWordPressMonitorTest {
         assertEquals(next, session.pending)
         assertFalse(session.canApply(initial))
         assertFalse(session.canApply(next))
+        session.countLatest(next, 12)
+        session.countLatest(initial, 13)
+        assertEquals(12, session.reviewCount)
         session.openLatest()
         assertTrue(session.canApply(next))
         assertFalse(session.canApply(initial))
     }
 
     @Test
-    fun badResponseOrDenialKeepsLastGoodDataAndBlocksApplication() = runBlocking {
+    fun badResponsesBlockApplicationAndDenialAlsoClearsDownloadedRecords() = runBlocking {
         var received = next
         var denied = false
         session.connect(initial) {
@@ -56,11 +59,36 @@ class DesktopWordPressMonitorTest {
         assertEquals(0, session.minutes)
         assertTrue(session.statusPrefix.contains("failed"))
         assertTrue(session.failure.contains("denied"))
+        assertNull(session.current)
+        assertNull(session.pending)
         assertFalse(session.canApply(initial))
         assertEquals("10:05", session.lastSuccess)
         session.stop()
         assertNull(session.current)
         assertNull(session.pending)
+    }
+
+    @Test
+    fun reviewRetainsOnlyTheDownloadUntilExpiryOrDisconnect() = runBlocking {
+        val deadline = System.currentTimeMillis() / 1000 + 90
+        val data = initial.copy(accessExpiresAt = deadline)
+        session.connect(data) { error("Reopening a review must not fetch") }
+        val matches = WordPressRaceMatches(data.event.id, data.snapshotId, emptyMap())
+        session.record(data, matches, 13)
+        session.closeDialog()
+        session.refresh()
+        assertFalse(session.connected)
+        assertEquals(13, session.reviewCount)
+        assertTrue(session.canApply(data))
+        session.expire(deadline)
+        assertFalse(session.canApply(data))
+        assertNull(session.reviewCount)
+        assertNull(session.current)
+        assertNull(session.matches)
+        session.connect(initial) { initial }
+        session.record(initial, matches, 0)
+        session.stop()
+        assertNull(session.reviewCount)
     }
 
     @Test

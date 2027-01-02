@@ -25,7 +25,8 @@ class WordPressOrganizerTest {
         val snapshot = read()
         val person = snapshot.entries.single()
         assertEquals("  Bring\nmap  ", person.organizer.comments)
-        assertFails { WordPressRegistrations.organizer(response, "different") }
+        val rejected = assertFailsWith<IllegalArgumentException> { WordPressRegistrations.organizer(response, "different") }
+        assertEquals("A complete Organizer Check-in response for this event is required.", rejected.message)
         listOf(response.replace("complete\":true", "complete\":false"), response.replace("version\":1","version\":2"),
             response.replace("count\":1","count\":0"), response.replace("count\":1","count\":2").replace(row, "$row,$row"),
             response.replace("organizer","wrong"), response.replace("one",""), response.replace("family",""),
